@@ -5,7 +5,90 @@ import { formatDate, peso } from '@/lib/format'
 import { callWhen } from '@/lib/call'
 import { card, btnSecondary, focus, meta, tableHead, th, rowHover } from '@/lib/ui'
 import { display } from '@/lib/fonts'
-import type { PortalSnapshot } from '@/lib/client-portal'
+import type { PortalProject, PortalSnapshot, PortalTask } from '@/lib/client-portal'
+
+function TaskRow({ task }: { task: PortalTask }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-1.5 text-sm">
+      <span className={task.status === 'done' ? 'text-ink-3 line-through' : 'text-ink'}>{task.title}</span>
+      <StatusBadge status={task.status} />
+    </div>
+  )
+}
+
+function ProjectCard({ project }: { project: PortalProject }) {
+  const totalTasks = project.phases.reduce((n, ph) => n + ph.tasks.length, 0) + project.unphasedTasks.length
+  const doneTasks =
+    project.phases.reduce((n, ph) => n + ph.tasks.filter((t) => t.status === 'done').length, 0) +
+    project.unphasedTasks.filter((t) => t.status === 'done').length
+
+  return (
+    <details className={`${card} group p-5`}>
+      <summary
+        className={`flex cursor-pointer list-none items-center justify-between gap-3 rounded-control [&::-webkit-details-marker]:hidden ${focus}`}
+      >
+        <span className="font-medium">{project.name}</span>
+        <span className="flex items-center gap-3">
+          <span className="hidden text-xs text-ink-3 tabular-nums sm:inline">
+            {doneTasks} / {totalTasks} tasks
+          </span>
+          <StatusBadge status={project.status} />
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="shrink-0 text-ink-4 transition-transform group-open:rotate-180"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+      </summary>
+
+      <div className="mt-4 space-y-4 border-t border-line pt-4">
+        {project.description && <p className="text-sm whitespace-pre-line text-ink-2">{project.description}</p>}
+        {project.phases.length === 0 && project.unphasedTasks.length === 0 ? (
+          <p className="text-sm text-ink-3">No tasks yet.</p>
+        ) : (
+          <>
+            {project.phases.map((ph, j) => (
+              <div key={j}>
+                <p className="text-sm font-semibold text-ink-2">{ph.title}</p>
+                <ProgressBar
+                  done={ph.tasks.filter((t) => t.status === 'done').length}
+                  total={ph.tasks.length}
+                  className="mt-1 mb-2"
+                />
+                <div className="divide-y divide-line">
+                  {ph.tasks.length === 0 ? (
+                    <p className="py-1.5 text-sm text-ink-3">No tasks yet.</p>
+                  ) : (
+                    ph.tasks.map((t, k) => <TaskRow key={k} task={t} />)
+                  )}
+                </div>
+              </div>
+            ))}
+            {project.unphasedTasks.length > 0 && (
+              <div>
+                {project.phases.length > 0 && <p className="text-sm font-semibold text-ink-2">Other tasks</p>}
+                <div className="divide-y divide-line">
+                  {project.unphasedTasks.map((t, k) => (
+                    <TaskRow key={k} task={t} />
+                  ))}
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </details>
+  )
+}
 
 /** One figure in the summary strip — mirrors the dashboard's ledger cells. */
 function LedgerCell({ label, value }: { label: string; value: string }) {
@@ -64,29 +147,13 @@ export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; on
 
       <section>
         <h2 className="mb-3 text-lg font-bold tracking-tight">Projects</h2>
+        <p className="mb-3 -mt-1 text-xs text-ink-3">Open a project to see its full task list.</p>
         {projects.length === 0 ? (
           <EmptyBlock>No active projects right now.</EmptyBlock>
         ) : (
           <div className="space-y-3">
             {projects.map((p, i) => (
-              <div key={i} className={`${card} p-5`}>
-                <div className="flex items-center justify-between gap-3">
-                  <span className="font-medium">{p.name}</span>
-                  <StatusBadge status={p.status} />
-                </div>
-                <div className="mt-3 space-y-3">
-                  {p.phases.length === 0 ? (
-                    <p className="text-sm text-ink-3">No phases set up yet.</p>
-                  ) : (
-                    p.phases.map((ph, j) => (
-                      <div key={j}>
-                        <p className="text-sm text-ink-2">{ph.title}</p>
-                        <ProgressBar done={ph.doneTasks} total={ph.totalTasks} className="mt-1" />
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+              <ProjectCard key={i} project={p} />
             ))}
           </div>
         )}
