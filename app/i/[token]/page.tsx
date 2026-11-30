@@ -25,7 +25,7 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
   if (!invoice) notFound()
 
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:py-16">
+    <main className="mx-auto min-h-screen max-w-5xl px-4 py-10 sm:py-16">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <Logo size={28} />
         <div className="flex flex-wrap items-center gap-2 print:hidden">
