@@ -4,10 +4,10 @@ import { createClient } from '@/lib/supabase/server'
 import { InvoiceDocument } from '@/components/invoice-document'
 import { PrintButton } from '@/components/ui/print-button'
 import { BackButton } from '@/components/ui/back-button'
+import { Logo } from '@/components/logo'
 import { snapshotFromPublic } from '@/lib/invoice'
 import { isUuid } from '@/lib/validation'
 import { btnPrimary, focus } from '@/lib/ui'
-import { display } from '@/lib/fonts'
 
 export const metadata: Metadata = {
   title: 'Invoice · WorkSprout',
@@ -27,10 +27,7 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
   return (
     <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:py-16">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-2">
-          <span className="h-2.5 w-2.5 rounded-full bg-sprout" aria-hidden="true" />
-          <span className={`${display.className} text-sm font-extrabold tracking-tight text-ink`}>WorkSprout</span>
-        </div>
+        <Logo size={28} />
         <div className="flex flex-wrap items-center gap-2 print:hidden">
           <BackButton />
           <a href={`/i/${token}/pdf`} className={`${btnPrimary} ${focus}`}>
