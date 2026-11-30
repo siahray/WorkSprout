@@ -2,10 +2,45 @@
 
 import { useActionState, useState } from 'react'
 import { submitPaymentClaim } from './pay-actions'
+import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { paymentMethodCategoryLabel, type PaymentMethod } from '@/lib/payment-methods'
-import { alertError, btnPrimary, card, focus, input } from '@/lib/ui'
+import { alertError, btnPrimary, btnSecondary, card, focus, input } from '@/lib/ui'
+
+// One click to blow the QR up to a size that's actually easy to scan from a
+// phone camera held over a monitor.
+function QrLightbox({ src, alt }: { src: string; alt: string }) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className={`shrink-0 rounded-control ${focus}`}
+        aria-label={`Enlarge ${alt}`}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={src}
+          alt={alt}
+          className="h-32 w-32 cursor-zoom-in rounded-control border border-line bg-white object-contain transition hover:opacity-90"
+        />
+      </button>
+
+      <Dialog open={open} onOpenChange={setOpen} size="lg">
+        <div className="p-6 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt={alt} className="mx-auto h-auto w-full max-w-sm rounded-control bg-white object-contain" />
+          <button type="button" onClick={() => setOpen(false)} className={`mt-5 ${btnSecondary}`}>
+            Close
+          </button>
+        </div>
+      </Dialog>
+    </>
+  )
+}
 
 export function PayForm({
   token,
@@ -55,12 +90,7 @@ export function PayForm({
 
       {selected && (
         <div className="mt-4 flex flex-wrap items-center gap-4 rounded-panel bg-canvas p-4">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={`/i/${token}/qr/${selected.id}`}
-            alt={`${selected.label} QR code`}
-            className="h-32 w-32 shrink-0 rounded-control border border-line bg-white object-contain"
-          />
+          <QrLightbox src={`/i/${token}/qr/${selected.id}`} alt={`${selected.label} QR code`} />
           <dl className="space-y-1 text-sm">
             <div>
               <dt className="text-ink-3">{paymentMethodCategoryLabel(selected.category)}</dt>
