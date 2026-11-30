@@ -21,6 +21,10 @@ const styles: Record<string, string> = {
   todo: 'bg-canvas text-ink-2',
   in_progress: 'bg-mango-wash text-mango-deep',
   done: 'bg-sprout-wash text-sprout-deep',
+  // payment claim
+  pending: 'bg-mango-wash text-mango-deep',
+  confirmed: 'bg-sprout-wash text-sprout-deep',
+  rejected: 'bg-danger-wash text-danger',
 }
 
 const dots: Record<string, string> = {
@@ -36,6 +40,9 @@ const dots: Record<string, string> = {
   todo: 'bg-ink-4',
   in_progress: 'bg-mango',
   done: 'bg-sprout',
+  pending: 'bg-mango',
+  confirmed: 'bg-sprout',
+  rejected: 'bg-danger',
 }
 
 export function StatusBadge({ status }: { status: string }) {

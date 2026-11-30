@@ -80,6 +80,9 @@ export default async function InvoicesPage({
             Export CSV
           </Link>
         )}
+        <Link href="/invoices/payment-methods" className={`${btnSecondary} ${focus}`}>
+          Payment methods
+        </Link>
         <Link href="/invoices/new" className={`${btnPrimary} ${focus}`}>
           New invoice
         </Link>

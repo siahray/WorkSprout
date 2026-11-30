@@ -1,0 +1,43 @@
+// QR-code payment methods a freelancer can list, and the claims clients submit
+// against them. See supabase/migrations/20261201120000_payment_methods.sql.
+
+export type PaymentMethodCategory = 'ewallet' | 'bank'
+
+export const PAYMENT_METHOD_CATEGORIES: { value: PaymentMethodCategory; label: string }[] = [
+  { value: 'ewallet', label: 'E-wallet' },
+  { value: 'bank', label: 'Online bank' },
+]
+
+export function isPaymentMethodCategory(value: unknown): value is PaymentMethodCategory {
+  return value === 'ewallet' || value === 'bank'
+}
+
+export function paymentMethodCategoryLabel(category: string): string {
+  return PAYMENT_METHOD_CATEGORIES.find((c) => c.value === category)?.label ?? category
+}
+
+export const QR_ACCEPT = 'image/png,image/jpeg,image/webp'
+export const MAX_QR_BYTES = 5 * 1024 * 1024
+export const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024
+
+export type PaymentMethod = {
+  id: string
+  category: PaymentMethodCategory
+  label: string
+  accountName: string
+  accountNumber: string
+}
+
+// Objects are namespaced by owner id, matching the `attachments` bucket's
+// storage policies (first folder segment must equal auth.uid()).
+export function buildPaymentMethodQrPath(userId: string, name: string): string {
+  const unique = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
+  const ext = name.includes('.') ? name.split('.').pop()!.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() : 'png'
+  return `${userId}/payment_method/${unique}.${ext}`
+}
+
+export function buildPaymentClaimScreenshotPath(userId: string, invoiceId: string, name: string): string {
+  const unique = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`
+  const ext = name.includes('.') ? name.split('.').pop()!.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() : 'jpg'
+  return `${userId}/payment_claim/${invoiceId}/${unique}.${ext}`
+}
