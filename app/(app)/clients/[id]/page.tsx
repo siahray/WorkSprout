@@ -8,6 +8,7 @@ import { ConfirmAction } from '@/components/ui/confirm-action'
 import { formatDate, peso } from '@/lib/format'
 import { btnPrimary, btnSecondary, btnDanger, card, focus, tableHead, th, rowHover } from '@/lib/ui'
 import { deleteClient, archiveClient, restoreClient } from '../actions'
+import { ClientPortalCard } from './portal-card'
 
 export const metadata: Metadata = {
   title: 'Client · WorkSprout',
@@ -154,6 +155,10 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
               <InfoRow label="Added" value={formatDate(client.created_at)} />
             </dl>
           </section>
+
+          {!client.archived_at && (
+            <ClientPortalCard id={id} portalCode={client.portal_code} portalEnabled={client.portal_enabled} />
+          )}
 
           <section className={`${card} p-5`}>
             <h2 className="text-sm font-semibold text-ink-2">
