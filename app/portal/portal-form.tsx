@@ -24,7 +24,7 @@ export function PortalForm() {
 
   if (state.data) {
     return (
-      <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:py-16">
+      <main className="mx-auto w-full min-h-screen max-w-6xl px-4 py-10 sm:py-16">
         <PortalView snapshot={state.data} onReset={() => window.location.reload()} />
       </main>
     )

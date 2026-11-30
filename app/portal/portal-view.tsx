@@ -47,20 +47,30 @@ function ProjectRow({ project, href }: { project: PortalProject; href: string })
 }
 
 function ProjectDetailView({ project, backHref }: { project: PortalProject; backHref: string }) {
+  const totalTasks = project.phases.reduce((n, ph) => n + ph.tasks.length, 0) + project.unphasedTasks.length
+  const doneTasks =
+    project.phases.reduce((n, ph) => n + ph.tasks.filter((t) => t.status === 'done').length, 0) +
+    project.unphasedTasks.filter((t) => t.status === 'done').length
+
   return (
-    <div className="space-y-6">
-      <div>
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <LogoMark size={40} className="shrink-0" />
         <Link href={backHref} scroll className={`${btnSecondary} ${focus}`}>
           ← Back
         </Link>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-extrabold tracking-tight">{project.name}</h1>
-        <StatusBadge status={project.status} />
+      <div className={`${card} p-6`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-extrabold tracking-tight">{project.name}</h1>
+          <StatusBadge status={project.status} />
+        </div>
+        {project.description && <p className="mt-2 whitespace-pre-line text-ink-2">{project.description}</p>}
+        <p className="mt-3 text-sm text-ink-3 tabular-nums">
+          {doneTasks} / {totalTasks} tasks done
+        </p>
       </div>
-
-      {project.description && <p className="whitespace-pre-line text-ink-2">{project.description}</p>}
 
       {project.phases.length === 0 && project.unphasedTasks.length === 0 ? (
         <div className={`${card} p-6 text-center text-sm text-ink-2`}>No tasks yet.</div>
@@ -121,7 +131,7 @@ export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; on
 
   if (selectedProject) {
     return (
-      <div className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:py-16">
+      <div className="mx-auto w-full min-h-screen max-w-6xl px-4 py-10 sm:py-16">
         <ProjectDetailView project={selectedProject} backHref="/portal" />
       </div>
     )
