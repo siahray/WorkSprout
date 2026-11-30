@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { InvoiceDocument } from '@/components/invoice-document'
 import { PrintButton } from '@/components/ui/print-button'
+import { BackButton } from '@/components/ui/back-button'
 import { snapshotFromPublic } from '@/lib/invoice'
 import { isUuid } from '@/lib/validation'
 import { btnPrimary, focus } from '@/lib/ui'
@@ -31,6 +32,7 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
           <span className={`${display.className} text-sm font-extrabold tracking-tight text-ink`}>WorkSprout</span>
         </div>
         <div className="flex flex-wrap items-center gap-2 print:hidden">
+          <BackButton />
           <a href={`/i/${token}/pdf`} className={`${btnPrimary} ${focus}`}>
             Download PDF
           </a>

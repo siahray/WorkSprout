@@ -14,9 +14,9 @@ import { alertError, btnMango, focus, input, label } from '@/lib/ui'
 const delay = (n: number) => ({ animationDelay: `${150 + n * 90}ms` })
 
 const FEATURES = [
-  { title: 'Project progress', body: 'See each phase move from started to done.' },
-  { title: 'Invoices & balance', body: 'What is owed, what is paid, and what is next.' },
-  { title: 'Upcoming calls', body: 'The next time you are talking, right up front.' },
+  { title: 'Project Progress', body: 'See each phase move from started to done.' },
+  { title: 'Invoices & Balance', body: 'What is owed, what is paid, and what is next.' },
+  { title: 'Upcoming Calls', body: 'The next time you are talking, right up front.' },
 ]
 
 export function PortalForm() {
@@ -31,7 +31,7 @@ export function PortalForm() {
   }
 
   return (
-    <AuthShell heading="See exactly where things stand." text="No account to make — just the code you were given.">
+    <AuthShell heading="See your project progress." text="No account to make — just the code you were given.">
       <div className="mx-auto w-full max-w-md px-6">
         <div className="ws-rise mb-8" style={delay(0)}>
           <Link href="/" className={`inline-block rounded-control ${focus}`}>
@@ -74,7 +74,7 @@ export function PortalForm() {
 
           <div className="ws-rise" style={delay(3)}>
             <button type="submit" disabled={pending} className={`mt-6 w-full ${btnMango}`}>
-              {pending ? 'Checking…' : 'View project details'}
+              {pending ? 'Checking…' : 'View Project Details'}
             </button>
           </div>
         </form>
