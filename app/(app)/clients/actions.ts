@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { createClient as createSupabaseClient } from '@/lib/supabase/server'
 import { attachmentPathsForProjectIds, removeAttachmentObjects } from '@/lib/attachments-server'
 import { createClientRecord } from '@/lib/api-mutations'
+import { generatePortalCode } from '@/lib/client-portal'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
 
 function readClient(formData: FormData) {
@@ -90,6 +91,53 @@ export async function restoreClient(_prev: FormState, formData: FormData): Promi
   const id = text(formData, 'id')
   if (!isUuid(id)) return { error: 'That client could not be found.' }
   return setArchived(id, false)
+}
+
+// Portal codes are retried on a unique-index collision rather than checked
+// up front — at this entropy a collision is astronomically unlikely, so this
+// only ever runs once in practice.
+async function setPortalCode(id: string, enabled: boolean): Promise<FormState> {
+  const supabase = await createSupabaseClient()
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { data, error } = await supabase
+      .from('clients')
+      .update({ portal_code: enabled ? generatePortalCode() : null, portal_enabled: enabled })
+      .eq('id', id)
+      .select('id')
+      .maybeSingle()
+
+    if (!error) {
+      if (!data) return { error: 'That client could not be found.' }
+      revalidatePath(`/clients/${id}`)
+      return { ok: enabled ? 'Client portal enabled.' : 'Client portal disabled.' }
+    }
+    if (error.code !== '23505') {
+      logError('set client portal code failed', { error })
+      return { error: 'Could not update the client portal — please try again.' }
+    }
+    // Unique violation on a freshly generated code: try again with a new one.
+  }
+
+  return { error: 'Could not update the client portal — please try again.' }
+}
+
+export async function enableClientPortal(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That client could not be found.' }
+  return setPortalCode(id, true)
+}
+
+export async function regeneratePortalCode(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That client could not be found.' }
+  return setPortalCode(id, true)
+}
+
+export async function disableClientPortal(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That client could not be found.' }
+  return setPortalCode(id, false)
 }
 
 export async function deleteClient(_prev: FormState, formData: FormData): Promise<FormState> {
