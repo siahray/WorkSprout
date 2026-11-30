@@ -6,7 +6,6 @@ import { formatDate } from '@/lib/format'
 import { SettingsForm } from './settings-form'
 import { PasswordForm } from './password-form'
 import { ApiKeysCard, type ApiKeyRow } from './api-keys'
-import { PaymentMethodsCard, type PaymentMethodRow } from './payment-methods'
 import { FeedbackForm } from '../feedback/feedback-form'
 import { card, eyebrow } from '@/lib/ui'
 
@@ -43,21 +42,6 @@ export default async function SettingsPage() {
     lastUsedAt: row.last_used_at ? formatDate(row.last_used_at as string) : null,
   }))
 
-  const { data: methodRows } = await supabase
-    .from('payment_methods')
-    .select('id, category, label, account_name, account_number')
-    .eq('user_id', userId)
-    .is('archived_at', null)
-    .order('created_at', { ascending: false })
-
-  const paymentMethods: PaymentMethodRow[] = (methodRows ?? []).map((row) => ({
-    id: row.id as string,
-    category: row.category as string,
-    label: row.label as string,
-    accountName: row.account_name as string,
-    accountNumber: row.account_number as string,
-  }))
-
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Settings" description="Business details and taxes used on your invoices.">
@@ -77,13 +61,6 @@ export default async function SettingsPage() {
               <p className="mt-1 text-sm text-ink-2">Change the password you use to sign in.</p>
             </div>
             <PasswordForm />
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <h2 className={eyebrow}>Payments</h2>
-          <div className={`${card} p-6`}>
-            <PaymentMethodsCard methods={paymentMethods} />
           </div>
         </section>
 

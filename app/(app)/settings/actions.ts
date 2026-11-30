@@ -5,8 +5,6 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { generateApiKey } from '@/lib/api-keys'
 import { round2, type Tax } from '@/lib/tax'
-import { ATTACHMENT_BUCKET, isAllowedMimeType } from '@/lib/attachments'
-import { buildPaymentMethodQrPath, isPaymentMethodCategory, MAX_QR_BYTES } from '@/lib/payment-methods'
 import { isUuid, optionalText, text, type FormState } from '@/lib/validation'
 
 export async function updateProfile(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -154,78 +152,6 @@ export async function createApiKey(
     createdKey: raw,
     createdName: name,
   }
-}
-
-export async function createPaymentMethod(_prev: FormState, formData: FormData): Promise<FormState> {
-  const category = text(formData, 'category')
-  const label = text(formData, 'label')
-  const accountName = text(formData, 'account_name')
-  const accountNumber = text(formData, 'account_number')
-  const qr = formData.get('qr_code')
-
-  if (!isPaymentMethodCategory(category)) return { error: 'Choose a category.' }
-  if (!label) return { error: 'Give this method a name, e.g. "GCash".' }
-  if (!accountName) return { error: 'Enter the account name.' }
-  if (!accountNumber) return { error: 'Enter the account number.' }
-  if (!(qr instanceof File) || qr.size === 0) return { error: 'Upload a QR code image.' }
-  if (!isAllowedMimeType(qr.type) || !qr.type.startsWith('image/')) {
-    return { error: 'The QR code must be an image (PNG, JPG or WebP).' }
-  }
-  if (qr.size > MAX_QR_BYTES) return { error: 'That image is too large — keep it under 5 MB.' }
-
-  const supabase = await createClient()
-  const { data } = await supabase.auth.getClaims()
-  const userId = data?.claims?.sub
-  if (!userId) return { error: 'Your session expired — sign in again.' }
-
-  const path = buildPaymentMethodQrPath(userId, qr.name)
-  const { error: uploadError } = await supabase.storage
-    .from(ATTACHMENT_BUCKET)
-    .upload(path, qr, { contentType: qr.type, upsert: false })
-  if (uploadError) {
-    logError('upload payment method qr failed', { error: uploadError })
-    return { error: 'Could not upload the QR code — please try again.' }
-  }
-
-  const { error } = await supabase.from('payment_methods').insert({
-    user_id: userId,
-    category,
-    label,
-    account_name: accountName,
-    account_number: accountNumber,
-    qr_code_path: path,
-  })
-  if (error) {
-    await supabase.storage.from(ATTACHMENT_BUCKET).remove([path])
-    logError('create payment method failed', { error })
-    return { error: 'Could not add that payment method — please try again.' }
-  }
-
-  revalidatePath('/settings')
-  return { ok: 'Payment method added.' }
-}
-
-export async function archivePaymentMethod(_prev: FormState, formData: FormData): Promise<FormState> {
-  const id = text(formData, 'id')
-  if (!isUuid(id)) return { error: 'That payment method could not be found.' }
-
-  const supabase = await createClient()
-  const { data } = await supabase.auth.getClaims()
-  const userId = data?.claims?.sub
-  if (!userId) return { error: 'Your session expired — sign in again.' }
-
-  const { error } = await supabase
-    .from('payment_methods')
-    .update({ archived_at: new Date().toISOString() })
-    .eq('id', id)
-    .eq('user_id', userId)
-  if (error) {
-    logError('archive payment method failed', { error })
-    return { error: 'Could not remove that payment method — please try again.' }
-  }
-
-  revalidatePath('/settings')
-  return { ok: 'Payment method removed.' }
 }
 
 export async function revokeApiKey(id: string): Promise<void> {
