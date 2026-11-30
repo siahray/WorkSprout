@@ -10,11 +10,21 @@ import { InvoiceDocument } from '@/components/invoice-document'
 import { AttachmentSection } from '@/components/attachments/attachment-section'
 import { PaymentForm } from './payment-form'
 import { PaymentEditDialog } from './payment-edit-dialog'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { formatDate, formatDateTime, peso } from '@/lib/format'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
+import { paymentMethodCategoryLabel } from '@/lib/payment-methods'
 import type { Attachment } from '@/lib/attachments'
 import { btnPrimary, btnSecondary, btnDanger, btnGhost, card, focus } from '@/lib/ui'
-import { deleteInvoice, deletePayment, markInvoiceSent, sendInvoice, voidInvoice } from '../actions'
+import {
+  confirmPaymentClaim,
+  deleteInvoice,
+  deletePayment,
+  markInvoiceSent,
+  rejectPaymentClaim,
+  sendInvoice,
+  voidInvoice,
+} from '../actions'
 import { display } from '@/lib/fonts'
 
 export const metadata: Metadata = {
@@ -22,6 +32,17 @@ export const metadata: Metadata = {
 }
 
 type PaymentRow = { id: string; amount: number | string; paid_at: string; method: string | null; note: string | null }
+
+type ClaimRow = {
+  id: string
+  sender_account_name: string
+  sender_account_number: string
+  reference_number: string
+  amount: number | string
+  status: string
+  created_at: string
+  payment_method: { category: string; label: string } | { category: string; label: string }[] | null
+}
 
 export default async function InvoiceDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -46,6 +67,15 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
     .eq('invoice_id', id)
     .order('created_at', { ascending: false })
   const attachments = (attachmentsData ?? []) as Attachment[]
+
+  const { data: claimsRows } = await supabase
+    .from('payment_claims')
+    .select(
+      'id, sender_account_name, sender_account_number, reference_number, amount, status, created_at, payment_method:payment_methods(category, label)',
+    )
+    .eq('invoice_id', id)
+    .order('created_at', { ascending: false })
+  const claims = (claimsRows ?? []) as unknown as ClaimRow[]
 
   const canVoid = invoice.baseStatus !== 'void' && invoice.status !== 'paid'
   const hasEmail = Boolean(invoice.client?.email)
@@ -107,6 +137,66 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
               </p>
             )}
           </section>
+
+          {claims.length > 0 && (
+            <section className={`${card} p-5`}>
+              <h2 className="text-sm font-semibold text-ink-2">Payment claims</h2>
+              <p className="mt-1 text-xs text-ink-3">Submitted by the client from this invoice&rsquo;s QR payment form.</p>
+              <ul className="mt-3 divide-y divide-line">
+                {claims.map((c) => {
+                  const method = Array.isArray(c.payment_method) ? c.payment_method[0] : c.payment_method
+                  return (
+                    <li key={c.id} className="space-y-2 py-3 text-sm">
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <p className="font-semibold tabular-nums">{peso(c.amount)}</p>
+                          <p className="text-xs text-ink-3">
+                            {formatDate(c.created_at)}
+                            {method ? ` · ${paymentMethodCategoryLabel(method.category)} · ${method.label}` : ''}
+                          </p>
+                        </div>
+                        <StatusBadge status={c.status} />
+                      </div>
+                      <dl className="space-y-0.5 text-xs text-ink-2">
+                        <div>
+                          From {c.sender_account_name} · {c.sender_account_number}
+                        </div>
+                        <div>Ref: {c.reference_number}</div>
+                      </dl>
+                      <a
+                        href={`/payment-claims/${c.id}/screenshot`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className={`inline-block text-xs font-medium text-sprout-deep hover:underline ${focus}`}
+                      >
+                        View screenshot
+                      </a>
+                      {c.status === 'pending' && (
+                        <div className="flex gap-2 pt-1">
+                          <ConfirmAction
+                            action={confirmPaymentClaim}
+                            id={c.id}
+                            message={`Confirm this ${peso(c.amount)} payment? It will be recorded against this invoice.`}
+                            className={`${btnPrimary} px-2.5! py-1.5! text-xs`}
+                          >
+                            Confirm
+                          </ConfirmAction>
+                          <ConfirmAction
+                            action={rejectPaymentClaim}
+                            id={c.id}
+                            message="Reject this payment claim?"
+                            className={`${btnGhost} px-2.5! py-1.5! text-xs text-danger hover:bg-danger-wash`}
+                          >
+                            Reject
+                          </ConfirmAction>
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          )}
 
           <section className={`${card} p-5`}>
             <h2 className="text-sm font-semibold text-ink-2">Payments</h2>
