@@ -71,7 +71,7 @@ export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | nu
   return {
     client: { name: p.client.name, company: str(p.client.company) },
     business: {
-      name: str(p.business.business_name) ?? str(p.business.full_name) ?? 'Your freelancer',
+      name: str(p.business.business_name) ?? str(p.business.full_name) ?? 'Your business',
       email: str(p.business.email),
     },
     projects: (p.projects ?? []).map((pr) => ({
