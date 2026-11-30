@@ -36,7 +36,8 @@ as $$
     ),
     'business', jsonb_build_object(
       'business_name', p.business_name,
-      'full_name', p.full_name
+      'full_name', p.full_name,
+      'email', p.email
     ),
     'projects', (
       select coalesce(
@@ -44,17 +45,21 @@ as $$
           jsonb_build_object(
             'name', pr.name,
             'status', pr.status::text,
+            'description', pr.description,
             'phases', (
               select coalesce(
                 jsonb_agg(
                   jsonb_build_object(
                     'title', ph.title,
-                    'done_tasks', (
-                      select count(*) from public.tasks t
-                      where t.project_id = pr.id and t.phase_id = ph.id and t.status = 'done'
-                    ),
-                    'total_tasks', (
-                      select count(*) from public.tasks t
+                    'tasks', (
+                      select coalesce(
+                        jsonb_agg(
+                          jsonb_build_object('title', t.title, 'status', t.status::text)
+                          order by t.position
+                        ),
+                        '[]'::jsonb
+                      )
+                      from public.tasks t
                       where t.project_id = pr.id and t.phase_id = ph.id
                     )
                   )
@@ -64,6 +69,17 @@ as $$
               )
               from public.phases ph
               where ph.project_id = pr.id
+            ),
+            'unphased_tasks', (
+              select coalesce(
+                jsonb_agg(
+                  jsonb_build_object('title', t.title, 'status', t.status::text)
+                  order by t.position
+                ),
+                '[]'::jsonb
+              )
+              from public.tasks t
+              where t.project_id = pr.id and t.phase_id is null
             )
           )
           order by pr.created_at desc

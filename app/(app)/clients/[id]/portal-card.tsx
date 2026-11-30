@@ -44,7 +44,7 @@ export function ClientPortalCard({
 
   return (
     <section className={`${card} p-5`}>
-      <h2 className="text-sm font-semibold text-ink-2">Client portal</h2>
+      <h2 className="text-sm font-semibold text-ink-2">Client Portal</h2>
 
       {portalEnabled && portalCode ? (
         <>

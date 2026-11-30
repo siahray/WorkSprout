@@ -1,56 +1,96 @@
 'use client'
 
 import { useActionState } from 'react'
+import Link from 'next/link'
 import { lookupPortalCode } from './actions'
 import { PortalView } from './portal-view'
-import { alertError, btnMango, focus, input, label } from '@/lib/ui'
+import { AuthShell } from '@/components/auth-shell'
+import { Logo } from '@/components/logo'
 import { display } from '@/lib/fonts'
+import { alertError, btnMango, focus, input, label } from '@/lib/ui'
+
+// Staggered entrance: each block rises in slightly after the previous one —
+// same choreography as the other AuthShell forms (login, signup, reset).
+const delay = (n: number) => ({ animationDelay: `${150 + n * 90}ms` })
+
+const FEATURES = [
+  { title: 'Project Progress', body: 'See each phase move from started to done.' },
+  { title: 'Invoices & Balance', body: 'What is owed, what is paid, and what is next.' },
+  { title: 'Upcoming Calls', body: 'The next time you are talking, right up front.' },
+]
 
 export function PortalForm() {
   const [state, action, pending] = useActionState(lookupPortalCode, {})
 
   if (state.data) {
-    return <PortalView snapshot={state.data} onReset={() => window.location.reload()} />
+    return (
+      <main className="mx-auto w-full min-h-screen max-w-6xl px-4 py-10 sm:py-16">
+        <PortalView snapshot={state.data} onReset={() => window.location.reload()} />
+      </main>
+    )
   }
 
   return (
-    <div className="mx-auto max-w-sm">
-      <div className="mb-6 text-center">
-        <span className="h-2.5 w-2.5 rounded-full bg-sprout" aria-hidden="true" />
-        <h1 className={`${display.className} mt-3 text-2xl font-extrabold tracking-tight`}>
-          Client portal
-        </h1>
-        <p className="mt-1 text-sm text-ink-2">Enter the code your freelancer gave you.</p>
-      </div>
-
-      <form action={action} aria-busy={pending} className="space-y-4">
-        <div>
-          <label htmlFor="code" className={label}>
-            Code
-          </label>
-          <input
-            id="code"
-            name="code"
-            type="text"
-            required
-            autoFocus
-            autoComplete="off"
-            placeholder="XXXX-XXXX"
-            disabled={pending}
-            className={`mt-1.5 text-center font-mono uppercase tracking-widest ${input}`}
-          />
+    <AuthShell heading="See your project progress." text="No account to make — just the code you were given.">
+      <div className="mx-auto w-full max-w-md px-6">
+        <div className="ws-rise mb-8" style={delay(0)}>
+          <Link href="/" className={`inline-block rounded-control ${focus}`}>
+            <Logo />
+          </Link>
         </div>
 
-        {state.error && (
-          <p role="alert" className={alertError}>
-            {state.error}
-          </p>
-        )}
+        <form
+          action={action}
+          aria-busy={pending}
+          className="rounded-panel border border-line bg-panel p-8 shadow-overlay"
+        >
+          <div className="ws-rise" style={delay(1)}>
+            <h1 className={`${display.className} text-3xl font-extrabold tracking-tight`}>Client portal</h1>
+            <p className="mt-1.5 text-ink-2">Enter the code your business gave you.</p>
+          </div>
 
-        <button type="submit" disabled={pending} className={`w-full ${btnMango} ${focus}`}>
-          {pending ? 'Checking…' : 'View my details'}
-        </button>
-      </form>
-    </div>
+          <div className="ws-rise mt-7" style={delay(2)}>
+            <label htmlFor="code" className={label}>
+              Code
+            </label>
+            <input
+              id="code"
+              name="code"
+              type="text"
+              required
+              autoFocus
+              autoComplete="off"
+              placeholder="XXXX-XXXX"
+              disabled={pending}
+              className={`mt-1.5 text-center font-mono uppercase tracking-widest ${input}`}
+            />
+          </div>
+
+          {state.error && (
+            <p role="alert" className={`ws-shake mt-4 ${alertError}`}>
+              {state.error}
+            </p>
+          )}
+
+          <div className="ws-rise" style={delay(3)}>
+            <button type="submit" disabled={pending} className={`mt-6 w-full ${btnMango}`}>
+              {pending ? 'Checking…' : 'View Project Details'}
+            </button>
+          </div>
+        </form>
+
+        <dl className="ws-rise mt-8 space-y-5" style={delay(4)}>
+          {FEATURES.map((f) => (
+            <div key={f.title} className="flex gap-3">
+              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-sprout" aria-hidden="true" />
+              <div>
+                <dt className="text-sm font-semibold text-ink">{f.title}</dt>
+                <dd className="text-sm text-ink-2">{f.body}</dd>
+              </div>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </AuthShell>
   )
 }

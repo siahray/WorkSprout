@@ -25,7 +25,7 @@ export default async function PublicCallPage({ params }: { params: Promise<{ tok
   const cancelled = call.status === 'cancelled'
 
   return (
-    <main className="mx-auto min-h-screen max-w-2xl px-4 py-10 sm:py-16">
+    <main className="mx-auto w-full min-h-screen max-w-2xl px-4 py-10 sm:py-16">
       <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-2">
           <span className="h-2.5 w-2.5 rounded-full bg-sprout" aria-hidden="true" />

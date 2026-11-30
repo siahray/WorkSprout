@@ -22,8 +22,15 @@ export function normalizePortalCode(raw: string): string {
   return `${stripped.slice(0, 4)}-${stripped.slice(4)}`
 }
 
-export type PortalPhase = { title: string; doneTasks: number; totalTasks: number }
-export type PortalProject = { name: string; status: string; phases: PortalPhase[] }
+export type PortalTask = { title: string; status: string }
+export type PortalPhase = { title: string; tasks: PortalTask[] }
+export type PortalProject = {
+  name: string
+  status: string
+  description: string | null
+  phases: PortalPhase[]
+  unphasedTasks: PortalTask[]
+}
 export type PortalInvoice = {
   number: string
   status: string
@@ -37,7 +44,7 @@ export type PortalCall = { title: string; scheduledAt: string; durationMinutes: 
 
 export type PortalSnapshot = {
   client: { name: string; company: string | null }
-  business: { name: string }
+  business: { name: string; email: string | null }
   projects: PortalProject[]
   invoices: PortalInvoice[]
   nextCall: PortalCall | null
@@ -49,8 +56,14 @@ function str(value: unknown): string | null {
 
 type PortalPayload = {
   client: { name: string; company: string | null }
-  business: { business_name: string | null; full_name: string | null }
-  projects: { name: string; status: string; phases: { title: string; done_tasks: unknown; total_tasks: unknown }[] }[]
+  business: { business_name: string | null; full_name: string | null; email: string | null }
+  projects: {
+    name: string
+    status: string
+    description: string | null
+    phases: { title: string; tasks: { title: string; status: string }[] }[]
+    unphased_tasks: { title: string; status: string }[]
+  }[]
   invoices: {
     number: string
     status: string
@@ -70,15 +83,19 @@ export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | nu
 
   return {
     client: { name: p.client.name, company: str(p.client.company) },
-    business: { name: str(p.business.business_name) ?? str(p.business.full_name) ?? 'Your freelancer' },
+    business: {
+      name: str(p.business.business_name) ?? str(p.business.full_name) ?? 'Your business',
+      email: str(p.business.email),
+    },
     projects: (p.projects ?? []).map((pr) => ({
       name: pr.name,
       status: pr.status,
+      description: str(pr.description),
       phases: (pr.phases ?? []).map((ph) => ({
         title: ph.title,
-        doneTasks: Number(ph.done_tasks) || 0,
-        totalTasks: Number(ph.total_tasks) || 0,
+        tasks: (ph.tasks ?? []).map((t) => ({ title: t.title, status: t.status })),
       })),
+      unphasedTasks: (pr.unphased_tasks ?? []).map((t) => ({ title: t.title, status: t.status })),
     })),
     invoices: (p.invoices ?? []).map((inv) => ({
       number: inv.number,

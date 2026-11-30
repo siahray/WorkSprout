@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { Suspense } from 'react'
 import { PortalForm } from './portal-form'
 
 export const metadata: Metadata = {
@@ -8,8 +9,8 @@ export const metadata: Metadata = {
 
 export default function ClientPortalPage() {
   return (
-    <main className="mx-auto min-h-screen max-w-3xl px-4 py-10 sm:py-16">
+    <Suspense fallback={null}>
       <PortalForm />
-    </main>
+    </Suspense>
   )
 }
