@@ -37,7 +37,7 @@ export type PortalCall = { title: string; scheduledAt: string; durationMinutes: 
 
 export type PortalSnapshot = {
   client: { name: string; company: string | null }
-  business: { name: string }
+  business: { name: string; email: string | null }
   projects: PortalProject[]
   invoices: PortalInvoice[]
   nextCall: PortalCall | null
@@ -49,7 +49,7 @@ function str(value: unknown): string | null {
 
 type PortalPayload = {
   client: { name: string; company: string | null }
-  business: { business_name: string | null; full_name: string | null }
+  business: { business_name: string | null; full_name: string | null; email: string | null }
   projects: { name: string; status: string; phases: { title: string; done_tasks: unknown; total_tasks: unknown }[] }[]
   invoices: {
     number: string
@@ -70,7 +70,10 @@ export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | nu
 
   return {
     client: { name: p.client.name, company: str(p.client.company) },
-    business: { name: str(p.business.business_name) ?? str(p.business.full_name) ?? 'Your freelancer' },
+    business: {
+      name: str(p.business.business_name) ?? str(p.business.full_name) ?? 'Your freelancer',
+      email: str(p.business.email),
+    },
     projects: (p.projects ?? []).map((pr) => ({
       name: pr.name,
       status: pr.status,

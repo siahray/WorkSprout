@@ -3,6 +3,7 @@
 import { useActionState } from 'react'
 import { lookupPortalCode } from './actions'
 import { PortalView } from './portal-view'
+import { LogoMark } from '@/components/logo-mark'
 import { alertError, btnMango, focus, input, label } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 
@@ -16,9 +17,9 @@ export function PortalForm() {
   return (
     <div className="mx-auto max-w-sm">
       <div className="mb-6 text-center">
-        <span className="h-2.5 w-2.5 rounded-full bg-sprout" aria-hidden="true" />
+        <LogoMark size={40} className="mx-auto" />
         <h1 className={`${display.className} mt-3 text-2xl font-extrabold tracking-tight`}>
-          Client portal
+          Client Portal
         </h1>
         <p className="mt-1 text-sm text-ink-2">Enter the code your freelancer gave you.</p>
       </div>
@@ -48,7 +49,7 @@ export function PortalForm() {
         )}
 
         <button type="submit" disabled={pending} className={`w-full ${btnMango} ${focus}`}>
-          {pending ? 'Checking…' : 'View my details'}
+          {pending ? 'Checking…' : 'View Project Details'}
         </button>
       </form>
     </div>

@@ -36,7 +36,8 @@ as $$
     ),
     'business', jsonb_build_object(
       'business_name', p.business_name,
-      'full_name', p.full_name
+      'full_name', p.full_name,
+      'email', p.email
     ),
     'projects', (
       select coalesce(
