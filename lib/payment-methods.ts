@@ -41,3 +41,24 @@ export function buildPaymentClaimScreenshotPath(userId: string, invoiceId: strin
   const ext = name.includes('.') ? name.split('.').pop()!.replace(/[^a-zA-Z0-9]/g, '').toLowerCase() : 'jpg'
   return `${userId}/payment_claim/${invoiceId}/${unique}.${ext}`
 }
+
+// Turns the errors the claim RPCs and the dedupe index raise into one readable
+// sentence. The codes are set by the raises in
+// supabase/migrations/20261203120000_claim_review.sql; anything else is a real
+// failure and should not leak Postgres wording to the user.
+export function claimError(error: { code?: string | null; message?: string | null }): string {
+  switch (error.code) {
+    case '28000':
+      return 'Your session expired — sign in again.'
+    case 'P0001':
+      return 'That payment was already reviewed.'
+    case 'P0002':
+      return 'That payment could not be found.'
+    case 'P0003':
+      return 'You cannot record a payment against a void invoice.'
+    case '23505':
+      return 'That payment was already submitted — we\'ll review it.'
+    default:
+      return 'Something went wrong — please try again.'
+  }
+}

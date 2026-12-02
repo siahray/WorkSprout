@@ -444,6 +444,8 @@ components:
         - payment.recorded
         - payment.updated
         - payment.deleted
+        - payment.claimed
+        - payment.claim_reviewed
         - call.created
         - call.updated
         - call.status_changed

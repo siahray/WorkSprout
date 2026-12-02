@@ -3,7 +3,7 @@
 import { logError } from '@/lib/log'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ATTACHMENT_BUCKET, isAllowedMimeType } from '@/lib/attachments'
-import { buildPaymentClaimScreenshotPath, MAX_SCREENSHOT_BYTES } from '@/lib/payment-methods'
+import { buildPaymentClaimScreenshotPath, MAX_SCREENSHOT_BYTES, claimError } from '@/lib/payment-methods'
 import { isUuid, money, text } from '@/lib/validation'
 
 export type PaymentClaimState = { error?: string; ok?: boolean }
@@ -78,7 +78,7 @@ export async function submitPaymentClaim(_prev: PaymentClaimState, formData: For
   if (error) {
     await admin.storage.from(ATTACHMENT_BUCKET).remove([path])
     logError('create payment claim failed', { error })
-    return { error: 'Could not submit that payment — please try again.' }
+    return { error: claimError(error) }
   }
 
   return { ok: true }

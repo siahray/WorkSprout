@@ -61,6 +61,20 @@ export default async function InvoicesPage({
     redirect(listHref('/invoices', { q }, clampedPage(page, pages)))
   }
 
+  // One query for the visible page, not one per row: the list has to show
+  // "2 to review" without opening each invoice.
+  const pendingByInvoice = new Map<string, number>()
+  if (invoices.length > 0) {
+    const { data: pending } = await supabase
+      .from('payment_claims')
+      .select('invoice_id')
+      .in('invoice_id', invoices.map((inv) => inv.id))
+      .eq('status', 'pending')
+    for (const row of (pending ?? []) as { invoice_id: string }[]) {
+      pendingByInvoice.set(row.invoice_id, (pendingByInvoice.get(row.invoice_id) ?? 0) + 1)
+    }
+  }
+
   const outstanding = Number(outstandingData ?? 0)
   // A search box is pointless (and a bit sad) on an empty account — unless
   // the search itself is what emptied it, in which case the box is the way out.
@@ -138,7 +152,14 @@ export default async function InvoicesPage({
                         {inv.due_date ? formatDate(inv.due_date) : '—'}
                       </td>
                       <td className="px-5 py-3.5">
-                        <StatusBadge status={inv.status} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <StatusBadge status={inv.status} />
+                          {pendingByInvoice.get(inv.id) ? (
+                            <span className="rounded-chip bg-mango-wash px-2 py-0.5 text-meta font-semibold text-mango-deep">
+                              {pendingByInvoice.get(inv.id)} to review
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
                       {/* Total is the ask, balance is the answer. The column that
                           still needs chasing is the dark one; a settled ₱0 fades

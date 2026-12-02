@@ -49,23 +49,23 @@ Nothing else matters if email and the API are dead in production.
 The only unfinished feature with a financial failure mode.
 
 ### 1.1 Atomic claim confirmation
-- [ ] Migration: `public.confirm_payment_claim(p_claim_id uuid)` and `public.reject_payment_claim(p_claim_id uuid)`, both `security definer`, `set search_path = ''`, `select … for update`, verify `auth.uid() = user_id` and `status = 'pending'`, insert the payment, update the claim, return the payment id.
-- [ ] Belt-and-braces: unique partial index on `payment_claims(payment_id) where payment_id is not null`.
-- [ ] Rewrite `confirmPaymentClaim` / `rejectPaymentClaim` to call the RPCs. Add the missing explicit auth check to reject.
-- [ ] Dedupe public submissions: partial unique index on `(invoice_id, reference_number)`; map `23505` to "This payment was already submitted — we'll review it."
+- [x] Migration: `public.confirm_payment_claim(p_claim_id uuid)` and `public.reject_payment_claim(p_claim_id uuid)`, both `security definer`, `set search_path = ''`, `select … for update`, verify `auth.uid() = user_id` and `status = 'pending'`, insert the payment, update the claim, return the payment id. *(Shipped in `20261203120000_claim_review.sql`; confirm returns `{payment_id, invoice_id}` so the caller can revalidate the right page.)*
+- [x] Belt-and-braces: unique partial index on `payment_claims(payment_id) where payment_id is not null`.
+- [x] Rewrite `confirmPaymentClaim` / `rejectPaymentClaim` to call the RPCs. The auth check is now inside both functions.
+- [x] Dedupe public submissions: partial unique index on `(invoice_id, reference_number) where status <> 'rejected'`; `23505` maps to "That payment was already submitted — we'll review it." Rejected claims are excluded so a corrected resubmission is allowed.
 
 ### 1.2 Make claims visible
-- [ ] Event trigger: `payment_claims` inserts/updates → `payment.claimed` / `payment.claim_reviewed` events via `record_event`.
-- [ ] Add a `notifications` row on claim insert (Phase 2 table — create the migration here if Phase 2 is not yet started).
-- [ ] Pending-claim badge on the invoices list and a dashboard card ("2 payments to review" → invoice).
-- [ ] Invoices list query joins pending claim count; keep it one query, not N.
+- [x] Event trigger: `payment_claims` inserts/updates → `payment.claimed` / `payment.claim_reviewed` events (dedicated trigger function, `record_event` untouched).
+- [ ] Add a `notifications` row on claim insert. *(Deferred to Phase 2: without the bell UI a row is invisible, so Phase 1 uses the badge + dashboard card.)*
+- [x] Pending-claim badge on the invoices list and a dashboard banner ("N payments to review" → `/invoices`).
+- [x] Invoices list fetches pending counts for the visible page in one query, not N.
 
 ### 1.3 Close the loop for the client
-- [ ] Extend `invoice_public` RPC to return the latest claim status for that invoice.
-- [ ] `/i/[token]` shows: "Payment received — awaiting confirmation", "Payment confirmed", or "We couldn't verify that payment — please contact us."
-- [ ] Keep the screenshot for audit on reject (do not delete).
+- [x] Extend `invoice_public` RPC to return the latest claim status for that invoice.
+- [x] `/i/[token]` shows "Payment submitted — awaiting confirmation", "Payment confirmed", or "We couldn't verify that payment — please contact us." The pay form is hidden while a claim is pending.
+- [x] Keep the screenshot for audit on reject (do not delete).
 
-**Acceptance:** a claim can be confirmed exactly once under a double submit; a second confirm returns an error and creates no payment; the freelancer sees a badge without opening the invoice; the client sees the outcome. Add a test for the duplicate-submit guard.
+**Acceptance:** a claim can be confirmed exactly once under a double submit; a second confirm returns an error and creates no payment; the freelancer sees a badge without opening the invoice; the client sees the outcome. **Verified against the live database in a rolled-back transaction:** first confirm records exactly one payment, second confirm is refused, duplicate reference is blocked, `invoice_public` returns `claim.status = confirmed`. `test/payment-claims-simple.test.ts` covers the error mapping.
 
 ---
 

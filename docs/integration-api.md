@@ -102,6 +102,8 @@ a workflow only cares about one thing.
 | `invoice.deleted` | an invoice is deleted |
 | `payment.recorded` | a payment is added against an invoice |
 | `payment.updated` / `payment.deleted` | a payment is corrected or removed |
+| `payment.claimed` | a client submits QR payment proof for review |
+| `payment.claim_reviewed` | that claim is confirmed or rejected |
 | `call.created` | an appointment is booked |
 | `call.updated` | an appointment's details change |
 | `call.status_changed` | an appointment changes status |

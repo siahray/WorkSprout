@@ -9,6 +9,7 @@ import { attachmentPathsForParent, removeAttachmentObjects } from '@/lib/attachm
 import { decimalHours } from '@/lib/format'
 import { coerceTaxes, round2, taxTotal } from '@/lib/tax'
 import { emailConfigured, sendEmail } from '@/lib/email'
+import { claimError } from '@/lib/payment-methods'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
 import { renderInvoiceEmail } from '@/lib/invoice-email'
 import { buildInvoicePdf } from '@/lib/invoice-pdf'
@@ -685,60 +686,23 @@ export async function deletePayment(_prev: FormState, formData: FormData): Promi
 }
 
 // A client-submitted QR payment claim becomes a normal payments row once
-// confirmed, so the invoice balance updates exactly as it would for one
-// logged by hand. The `status !== 'pending'` check is what stops a second
-// click (or a stale page) from recording the same claim twice.
+// confirmed. The lock and the status check live in the database (see
+// supabase/migrations/20261203120000_claim_review.sql): doing them here would
+// leave a window between reading the claim and inserting the payment, which is
+// exactly how the same claim got recorded twice.
 export async function confirmPaymentClaim(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = text(formData, 'id')
   if (!isUuid(id)) return { error: 'That payment could not be found.' }
 
   const supabase = await createClient()
-  const { data: claimsData } = await supabase.auth.getClaims()
-  const userId = claimsData?.claims?.sub
-  if (!userId) return { error: 'Your session expired — sign in again.' }
-
-  const { data: claim } = await supabase
-    .from('payment_claims')
-    .select('id, invoice_id, amount, reference_number, status, payment_method:payment_methods(label)')
-    .eq('id', id)
-    .maybeSingle()
-  if (!claim) return { error: 'That payment could not be found.' }
-  if (claim.status !== 'pending') return { error: 'That payment was already reviewed.' }
-
-  const { data: invoice } = await supabase.from('invoices').select('status').eq('id', claim.invoice_id).maybeSingle()
-  if (!invoice) return { error: 'That invoice could not be found.' }
-  if (invoice.status === 'void') return { error: 'You cannot record a payment against a void invoice.' }
-
-  const methodRel = claim.payment_method as { label?: string } | { label?: string }[] | null
-  const methodLabel = Array.isArray(methodRel) ? methodRel[0]?.label : methodRel?.label
-
-  const { data: payment, error: paymentError } = await supabase
-    .from('payments')
-    .insert({
-      user_id: userId,
-      invoice_id: claim.invoice_id,
-      amount: claim.amount,
-      paid_at: new Date().toISOString().slice(0, 10),
-      method: methodLabel ?? null,
-      note: `Ref: ${claim.reference_number}`,
-    })
-    .select('id')
-    .maybeSingle()
-  if (paymentError || !payment) {
-    logError('confirm payment claim: insert payment failed', { error: paymentError })
-    return { error: 'Could not confirm the payment — please try again.' }
-  }
-
-  const { error } = await supabase
-    .from('payment_claims')
-    .update({ status: 'confirmed', reviewed_at: new Date().toISOString(), payment_id: payment.id })
-    .eq('id', id)
+  const { data, error } = await supabase.rpc('confirm_payment_claim', { p_claim_id: id })
   if (error) {
-    logError('confirm payment claim: update claim failed', { error })
-    return { error: 'The payment was recorded, but the claim could not be marked confirmed.' }
+    logError('confirm payment claim failed', { error })
+    return { error: claimError(error) }
   }
 
-  revalidatePath(`/invoices/${claim.invoice_id}`)
+  const invoiceId = (data as { invoice_id?: string } | null)?.invoice_id
+  if (invoiceId) revalidatePath(`/invoices/${invoiceId}`)
   revalidatePath('/invoices')
   revalidatePath('/dashboard')
   return { ok: 'Payment confirmed.' }
@@ -749,19 +713,12 @@ export async function rejectPaymentClaim(_prev: FormState, formData: FormData): 
   if (!isUuid(id)) return { error: 'That payment could not be found.' }
 
   const supabase = await createClient()
-  const { data: claim } = await supabase.from('payment_claims').select('invoice_id, status').eq('id', id).maybeSingle()
-  if (!claim) return { error: 'That payment could not be found.' }
-  if (claim.status !== 'pending') return { error: 'That payment was already reviewed.' }
-
-  const { error } = await supabase
-    .from('payment_claims')
-    .update({ status: 'rejected', reviewed_at: new Date().toISOString() })
-    .eq('id', id)
+  const { data, error } = await supabase.rpc('reject_payment_claim', { p_claim_id: id })
   if (error) {
     logError('reject payment claim failed', { error })
-    return { error: 'Could not reject that payment — please try again.' }
+    return { error: claimError(error) }
   }
 
-  revalidatePath(`/invoices/${claim.invoice_id}`)
+  if (data) revalidatePath(`/invoices/${data as string}`)
   return { ok: 'Payment rejected.' }
 }
