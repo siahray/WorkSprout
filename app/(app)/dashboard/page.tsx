@@ -108,6 +108,7 @@ export default async function DashboardPage() {
     clientsListRes,
     expensesRes,
     marginProjectsRes,
+    pendingClaimsRes,
   ] = await Promise.all([
     supabase
       .from('invoice_balances')
@@ -139,6 +140,7 @@ export default async function DashboardPage() {
     supabase.from('clients').select('id, name, company').is('archived_at', null).order('name', { ascending: true }),
     supabase.from('expenses').select('amount, project_id, spent_on'),
     supabase.from('projects').select('id, name').order('name', { ascending: true }),
+    supabase.from('payment_claims').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
   ])
 
   const invoices = invoicesRes.data ?? []
@@ -162,6 +164,7 @@ export default async function DashboardPage() {
   const todayTodos = (todayTodosRes.data ?? []) as TodoRow[]
   const topProjects = (topProjectsRes.data ?? []) as unknown as ProjectRow[]
   const clientsList = (clientsListRes.data ?? []) as ClientRow[]
+  const pendingClaims = pendingClaimsRes.count ?? 0
 
   const expensesAll = (expensesRes.data ?? []) as ExpenseRow[]
   const expensesThisMonth = expensesAll
@@ -235,6 +238,18 @@ export default async function DashboardPage() {
           Log time
         </Link>
       </PageHeader>
+
+      {pendingClaims > 0 && (
+        <Link
+          href="/invoices"
+          className={`${card} mb-4 flex items-center justify-between gap-3 px-5 py-3.5 text-small hover:bg-canvas ${focus}`}
+        >
+          <span className="font-medium text-ink">
+            {pendingClaims} payment{pendingClaims === 1 ? '' : 's'} to review
+          </span>
+          <span className="font-semibold text-sprout-deep">Review &rarr;</span>
+        </Link>
+      )}
 
       {/* One panel, four figures, hairlines between them: fewer containers than
           four separate cards, and the numbers line up as a column would. */}

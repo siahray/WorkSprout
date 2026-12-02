@@ -7,6 +7,7 @@ import { BackButton } from '@/components/ui/back-button'
 import { Logo } from '@/components/logo'
 import { PayForm } from './pay-form'
 import { snapshotFromPublic } from '@/lib/invoice'
+import { peso } from '@/lib/format'
 import { isPaymentMethodCategory, type PaymentMethod } from '@/lib/payment-methods'
 import { isUuid } from '@/lib/validation'
 import { btnPrimary, focus } from '@/lib/ui'
@@ -46,7 +47,14 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
       accountName: m.account_name,
       accountNumber: m.account_number,
     }))
-  const canPay = methods.length > 0 && invoice.balance > 0 && invoice.baseStatus !== 'void'
+  const claim = invoice.claim ?? null
+  // A pending claim is already in the owner's queue; showing the form again
+  // invites a second transfer and a second claim for the same money.
+  const canPay =
+    methods.length > 0 &&
+    invoice.balance > 0 &&
+    invoice.baseStatus !== 'void' &&
+    claim?.status !== 'pending'
 
   return (
     <main className="mx-auto w-full min-h-screen max-w-6xl px-4 py-10 sm:py-16">
@@ -62,6 +70,32 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
       </header>
 
       <InvoiceDocument invoice={invoice} />
+
+      {claim && claim.status !== 'rejected' && (
+        <div
+          className={`mt-6 rounded-panel border border-line p-4 text-sm print:hidden ${
+            claim.status === 'confirmed' ? 'bg-sprout-wash text-sprout-deep' : 'bg-mango-wash text-mango-deep'
+          }`}
+        >
+          <p className="font-semibold">
+            {claim.status === 'confirmed' ? 'Payment confirmed' : 'Payment submitted — awaiting confirmation'}
+          </p>
+          <p className="mt-1">
+            {claim.status === 'confirmed'
+              ? `${peso(claim.amount)} was received and recorded on this invoice.`
+              : `We received your ${peso(claim.amount)} payment details and will confirm them shortly.`}
+          </p>
+        </div>
+      )}
+
+      {claim?.status === 'rejected' && (
+        <div className="mt-6 rounded-panel border border-line bg-danger-wash p-4 text-sm text-danger print:hidden">
+          <p className="font-semibold">We couldn&rsquo;t verify that payment</p>
+          <p className="mt-1">
+            Please check the reference and screenshot, or contact {invoice.business.name} before paying again.
+          </p>
+        </div>
+      )}
 
       {canPay && (
         <div className="mt-6 print:hidden">

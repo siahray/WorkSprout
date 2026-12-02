@@ -28,6 +28,13 @@ export type InvoiceBusiness = {
   email: string | null
 }
 
+export type InvoiceClaim = {
+  status: 'pending' | 'confirmed' | 'rejected'
+  amount: number
+  createdAt: string
+  reviewedAt: string | null
+}
+
 export type InvoiceSnapshot = {
   number: string
   status: string
@@ -47,6 +54,8 @@ export type InvoiceSnapshot = {
   items: InvoiceItem[]
   client: InvoiceParty | null
   business: InvoiceBusiness
+  // Only the public snapshot carries a claim; owner-side snapshots omit it.
+  claim?: InvoiceClaim | null
 }
 
 function num(value: unknown): number {
@@ -167,6 +176,7 @@ type PublicPayload = {
   }
   items?: { description: string; quantity: unknown; unit_rate: unknown; amount: unknown }[]
   payments?: { amount: unknown }[]
+  claim?: { status: string; amount: unknown; created_at: string; reviewed_at: string | null } | null
   client: {
     name: string
     company: string | null
@@ -243,5 +253,13 @@ export function snapshotFromPublic(payload: unknown): InvoiceSnapshot | null {
       phone: str(p.business.business_phone),
       email: str(p.business.email),
     },
+    claim: p.claim
+      ? {
+          status: p.claim.status as InvoiceClaim['status'],
+          amount: num(p.claim.amount),
+          createdAt: p.claim.created_at,
+          reviewedAt: str(p.claim.reviewed_at),
+        }
+      : null,
   }
 }
