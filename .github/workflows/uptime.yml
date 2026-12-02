@@ -1,0 +1,28 @@
+# Zero-account uptime check: pings the liveness probe from GitHub's runners and
+# fails the job when it is not a 200, which emails the repo owner.
+#
+# This is a stopgap, not a real monitor. GitHub delays scheduled runs (often by
+# 5–15 minutes) and disables schedules after 60 days of repo inactivity. Move to
+# UptimeRobot/Better Stack when alerts need to arrive within a minute.
+name: Uptime
+
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    steps:
+      - name: GET /api/health
+        run: |
+          code=$(curl -sS -o /tmp/health.json -w '%{http_code}' --max-time 20 https://work-sprout.vercel.app/api/health)
+          cat /tmp/health.json
+          if [ "$code" != "200" ]; then
+            echo "::error::Health check returned $code"
+            exit 1
+          fi

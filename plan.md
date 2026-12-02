@@ -1,0 +1,213 @@
+# WorkSprout — Finish Plan
+
+The app is feature-rich but uneven: the client-facing money loop is half-closed, email is shipped but switched off, and there is no scheduler or notification layer. This plan finishes what exists before adding anything new.
+
+**Rule for every phase:** ship it, test it, then start the next. No phase is "done" until its acceptance criteria pass.
+
+---
+
+## State of the system (verified)
+
+| Area | Status |
+|---|---|
+| Clients, projects, phases, tasks, subtasks | ✅ complete |
+| Time tracking + timer (start/pause/resume/stop) | ✅ complete |
+| Invoices, tax snapshot, PDF, email, payments | ✅ complete, email env-gated |
+| Expenses + receipts + reports + CSV exports | ✅ complete |
+| Focus (todos, calls), client portal, QR payments | ⚠️ claim review loop unfinished |
+| Integration API (read events, create client/call) | ⚠️ partial — no webhooks, 2 write endpoints |
+| Scheduler / jobs | ❌ none |
+| In-app notifications | ❌ none |
+| Inbound email / AI triage | ❌ none |
+| Tests | ⚠️ 113 unit tests pass; server actions and DB writes untested |
+| Backups | ❌ runbook written, never exercised |
+
+`bun test` → 113 pass. `tsc --noEmit` → clean. So the base is healthy; these are gaps, not breakage.
+
+---
+
+## Phase 0 — Unblock production (1 day)
+
+Nothing else matters if email and the API are dead in production.
+
+- [x] Rotate `RESEND_API_KEY` in Vercel (the old value was the literal `[SENSITIVE]` placeholder) and set `EMAIL_FROM` to `WorkSprout <onboarding@resend.dev>` in Vercel and `.env`. Verified with a real send to the account owner. **Still open:** the Resend account has no verified domain, so this only delivers to the owner — clients are not reachable until a domain is verified.
+- [x] `SUPABASE_SERVICE_ROLE_KEY` is already set in Vercel.
+- [ ] Supabase → Auth → URL Configuration: set Site URL to `https://work-sprout.vercel.app` and add `https://work-sprout.vercel.app/auth/confirm` + `https://work-sprout.vercel.app/**` to Redirect URLs. *(Needs dashboard access or a personal access token.)*
+- [x] `GET /api/health` → 200 and `GET /api/v1/me` unauth → 401 on production; outbound email verified via the Resend API; password reset triggered (confirm inbox).
+- [ ] Send a real invoice and call invite through the app (needs a signed-in session with a client email).
+- [x] Uptime check added: `.github/workflows/uptime.yml` pings `/api/health` every 15 min and fails loudly. Stopgap until a real monitor account exists.
+- [ ] Add `SUPABASE_ACCESS_TOKEN` repo secret so the drift check runs. *(Needs a token from the Supabase dashboard.)*
+- [ ] Take the first DB backup and run one restore drill (`docs/operations.md`). `libpq` is installed; **needs the database password**.
+- [x] Housekeeping: local `main` reset to `origin/main` (`70f9e44`).
+
+**Acceptance:** invoice email arrives, password reset arrives, `/api/v1/me` returns 200, monitor is green, one restore verified. **Domain caveat:** until a sending domain is verified, email only reaches the Resend account owner; treat client-facing email as not production-ready.
+
+---
+
+## Phase 1 — Close the money loop (3–5 days)
+
+The only unfinished feature with a financial failure mode.
+
+### 1.1 Atomic claim confirmation
+- [ ] Migration: `public.confirm_payment_claim(p_claim_id uuid)` and `public.reject_payment_claim(p_claim_id uuid)`, both `security definer`, `set search_path = ''`, `select … for update`, verify `auth.uid() = user_id` and `status = 'pending'`, insert the payment, update the claim, return the payment id.
+- [ ] Belt-and-braces: unique partial index on `payment_claims(payment_id) where payment_id is not null`.
+- [ ] Rewrite `confirmPaymentClaim` / `rejectPaymentClaim` to call the RPCs. Add the missing explicit auth check to reject.
+- [ ] Dedupe public submissions: partial unique index on `(invoice_id, reference_number)`; map `23505` to "This payment was already submitted — we'll review it."
+
+### 1.2 Make claims visible
+- [ ] Event trigger: `payment_claims` inserts/updates → `payment.claimed` / `payment.claim_reviewed` events via `record_event`.
+- [ ] Add a `notifications` row on claim insert (Phase 2 table — create the migration here if Phase 2 is not yet started).
+- [ ] Pending-claim badge on the invoices list and a dashboard card ("2 payments to review" → invoice).
+- [ ] Invoices list query joins pending claim count; keep it one query, not N.
+
+### 1.3 Close the loop for the client
+- [ ] Extend `invoice_public` RPC to return the latest claim status for that invoice.
+- [ ] `/i/[token]` shows: "Payment received — awaiting confirmation", "Payment confirmed", or "We couldn't verify that payment — please contact us."
+- [ ] Keep the screenshot for audit on reject (do not delete).
+
+**Acceptance:** a claim can be confirmed exactly once under a double submit; a second confirm returns an error and creates no payment; the freelancer sees a badge without opening the invoice; the client sees the outcome. Add a test for the duplicate-submit guard.
+
+---
+
+## Phase 2 — Notifications + scheduler (3–4 days)
+
+The enabler for every reminder and automation.
+
+### 2.1 Notifications
+- [ ] Migration `notifications`: `id`, `user_id`, `kind`, `title`, `body`, `href`, `read_at`, `created_at`; RLS `auth.uid() = user_id`; index `(user_id, read_at, created_at desc)`.
+- [ ] `lib/notifications.ts` — one `createNotification` helper, used server-side.
+- [ ] Bell in `components/app-shell.tsx` with unread count; `/notifications` page with mark-read.
+- [ ] Rows are written by triggers (claims) and by cron (reminders).
+
+### 2.2 Cron runner
+- [ ] `vercel.json` `crons` → `app/api/cron/route.ts`, gated by `CRON_SECRET`.
+- [ ] Migration `automation_runs`: `(user_id, kind, period_key)` unique, plus `status`, `ran_at`, `error`.
+- [ ] One dispatcher function: for each user, for each due job, claim the run key, execute, record the outcome. Safe to retry.
+- [ ] `lib/log.ts` events for every run; failures surface as notifications.
+
+### 2.3 First jobs
+- [ ] Overdue invoice ladder: 3 / 7 / 14 days after `due_date`, `status='sent'`, balance > 0. Email via `lib/email.ts`, notification as well.
+- [ ] Call reminders: 24h and 1h before `scheduled_at` for `status='scheduled'` calls.
+- [ ] Daily brief (optional): todos due today, calls today, invoices overdue.
+
+**Acceptance:** a retried cron run never double-sends. Kill the process mid-run and re-run: no duplicate email or notification.
+
+---
+
+## Phase 3 — Real automations (1 week)
+
+Writes with no human click, behind guards.
+
+- [ ] Service-role executor (`lib/automations/run.ts`) that scopes every query to an explicit `user_id` and writes an `automation_runs` audit row.
+- [ ] **Auto-stop runaway timer:** open `time_entries` older than 8h → stop at start + 8h, flag the entry for review.
+- [ ] **Weekly draft invoice from unbilled time:** billable, uninvoiced entries → draft invoice via the existing invoice-creation logic. Draft only, never sends.
+- [ ] **Project finished → draft final invoice:** all tasks done → propose a draft; never auto-archive.
+- [ ] **Recurring invoices:** `recurring_invoices` template table (`client_id`, `lines jsonb`, `cadence`, `next_run_on`, `auto_send`) + UI. Generate through the shared invoice path.
+- [ ] **Call completed → follow-up todo.**
+
+**Non-negotiable:** automations may create drafts and notifications, never send money-related mail or mutate issued invoices.
+
+**Acceptance:** each automation is idempotent, auditable, and reversible. No automation can create a second invoice for the same period.
+
+---
+
+## Phase 4 — Integration surface (1 week)
+
+Make the app genuinely automatable from n8n / Make / Zapier.
+
+- [ ] Extend `record_event` triggers to `payment_claims`, `payment_methods`, `projects`, `tasks`, `todos`. Skip `time_entries` unless needed (volume).
+- [ ] **Push webhooks:** `webhook_endpoints` (`user_id`, `url`, `secret`, `events[]`, `active`) and `webhook_deliveries` (`status`, `attempts`, `next_attempt_at`). HMAC-SHA256 signature, exponential backoff, dead-letter after N attempts. Reject non-HTTPS and private IPs (SSRF).
+- [ ] More write endpoints, all reusing `lib/api-mutations.ts`: projects, tasks, time entries, expenses, invoices (create only). Update/delete for clients and calls.
+- [ ] Update `openapi/work-sprout.v1.yaml` and `docs/integration-api.md` in the same commit as each endpoint.
+- [ ] Rate limiting on `/api/v1` (simple per-key token bucket).
+
+**Acceptance:** an n8n workflow can subscribe, receive a signed `payment.claimed`, create a task, and retry safely. Contract and docs match the routes.
+
+---
+
+## Phase 5 — Inbound email + AI triage (2–3 weeks)
+
+The "one space" promise. Builds on Phases 2–4.
+
+### 5.1 Inbox
+- [ ] Enable Resend receiving on a subdomain; set MX.
+- [ ] `app/api/webhooks/resend/inbound/route.ts` — verify signature, dedupe on Resend id / `Message-ID`.
+- [ ] Migrations: `inbox_threads`, `inbox_messages`, `inbox_actions`; add `message_id` as a fourth `attachments` parent.
+- [ ] Per-user address routing (`you@in.worksprout.app`). Tenant isolation by `user_id`.
+- [ ] Inbox UI: thread list, message view, reply via Resend threaded reply.
+- [ ] Match sender to `clients.email`; propose "create client" when unknown.
+
+### 5.2 AI (approve-first)
+- [ ] Provider module: `AI_BASE_URL` / `AI_MODEL` (local vLLM/Ollama) with AI Gateway as default. One code path.
+- [ ] `lib/ai/triage.ts`: `generateObject` + Zod → `{ intent, is_lead, urgency, summary, reply_draft, proposed_actions[] }`.
+- [ ] Persist the proposal + model + prompt version in `inbox_actions`.
+- [ ] Action chips execute through existing mutations after approval: create client, book call, draft invoice, add todo.
+- [ ] Spam/dedupe filter **before** the model call. Per-user daily spend cap.
+
+### 5.3 Guardrails
+- [ ] Never auto-send a reply.
+- [ ] Never let the model write to invoices, payments, taxes, or numbering.
+- [ ] Treat email content as untrusted input; only approved, typed actions execute.
+- [ ] Attachments go to Storage, scanned/limited by type and size.
+
+**Acceptance:** a real client email lands in the inbox, is matched to the client, produces a summary + draft reply + at least one proposed action, and nothing leaves without a click.
+
+---
+
+## Phase 6 — Calendar, hardening, tests (1 week)
+
+- [ ] Per-user ICS subscribe feed (`/api/calendar/<token>.ics`) from `calls`; token column on `profiles` or a `calendar_tokens` table.
+- [ ] Google Calendar two-way **only if demanded** (OAuth, watch channels, conflict resolution — weeks, not days).
+- [ ] Account lifecycle: email change, account deletion (cascade + Storage cleanup), session management, MFA.
+- [ ] Integration tests: local Supabase (or a test project) driving the money actions — claim confirm, payment, invoice create. This is the gap that hid the confirm race.
+- [ ] Client contacts model (`client_contacts`) only if CRM sync is actually requested.
+- [ ] Sentry (optional) wired in `instrumentation.ts`; logs already cover the rest.
+
+---
+
+## Explicit non-goals
+
+- An n8n/Make clone or a visual workflow builder.
+- A general CRM, booking page, or email-marketing suite.
+- Spreadsheet UI (Sheets is an export/sink via automation, not a feature).
+- Multi-currency (PHP is deliberate).
+- Direct database access for external tools — the API stays the supported surface.
+- Auto-sending client-facing prose.
+
+---
+
+## Working agreements
+
+- One branch per phase; migrations via `supabase db push`; drift check green before merge.
+- Every new endpoint ships with OpenAPI + `docs/integration-api.md` in the same PR.
+- Every automation ships with an idempotency key and an audit row.
+- Money paths get a test before they ship.
+- Secrets stay in Vercel / `.env` (gitignored), never in a commit or CI artifact.
+- Update `docs/feature-audit.md` when a row changes status.
+
+---
+
+## Open decisions
+
+1. Inbound address: shared `in.worksprout.app` alias (cheap) vs custom domain per user (better, more ops). **Default: shared.**
+2. AI: cloud model vs local 7B. **Default: cloud triage, local optional via `AI_BASE_URL`.**
+3. Google Calendar two-way: required or is ICS enough? **Default: ICS only until asked.**
+4. Recurring invoices: ship in Phase 3 or defer to demand? **Default: Phase 3, draft-only.**
+5. Notification delivery: in-app only, or in-app + email digest? **Default: in-app first, daily email opt-in later.**
+
+---
+
+## Sequence summary
+
+```
+Phase 0  Unblock production       1 day
+Phase 1  Close the money loop     3–5 days
+Phase 2  Notifications + cron     3–4 days
+Phase 3  Real automations         1 week
+Phase 4  Integration surface      1 week
+Phase 5  Inbound email + AI       2–3 weeks
+Phase 6  Calendar + hardening     1 week
+                                   ~7–8 weeks
+```
+
+Start at Phase 0. Do not begin Phase 5 before Phase 2's runner exists — the inbox needs somewhere to deliver and something to execute.
