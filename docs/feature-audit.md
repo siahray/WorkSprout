@@ -35,17 +35,18 @@ Invoices used to be **immutable** once created — no `updateInvoice`, no line-i
 
 | Automation primitive | Status |
 |---|---|
-| Authenticated public API | ⚠️ partial — reads (`GET /api/v1/me`, `/events`) plus creates (`POST /api/v1/clients`, `/calls`). No update or delete, and nothing else is creatable. |
+| Authenticated public API | ⚠️ partial — reads (`GET /api/v1/me`, `/events`) plus creates for clients, calls, projects, tasks, time entries, expenses and draft invoices, and update/delete for clients and calls. No update/delete for the rest, and invoices are create-only (draft). |
 | User API keys / tokens | ✅ `api_keys` — hashed, shown once, managed in Settings → Automation |
-| Event emitter | ✅ `events` — written by triggers on invoices, payments, calls, clients, expenses |
-| Webhook *delivery* | ❌ pull feed only; no push, no retry worker, no signing |
+| Event emitter | ✅ `events` — written by triggers on invoices, payments, calls, clients, expenses, payment_claims, payment_methods, projects, tasks, todos (time_entries excluded for volume) |
+| Webhook *delivery* | ✅ push — `webhook_endpoints` + `webhook_deliveries`, HMAC-SHA256 signed POSTs enqueued by trigger, exponential backoff, dead-letter after 8 attempts, HTTPS+public-IP only (checked again after DNS resolution at send time). Managed in Settings → Automation with a recent-deliveries view. |
+| Rate limiting | ✅ per-key fixed window, 120 req/min on `/api/v1` → `429 rate_limited` + `Retry-After` (in-memory per instance) |
 | Scheduled jobs | ✅ Vercel cron → `GET /api/cron` (`CRON_SECRET`-gated) with an `automation_runs` idempotency ledger. Daily on Hobby; the jobs are period-keyed so a coarser schedule only delays them, never duplicates them. |
 | Internal automations | ✅ draft-only: 8h timer auto-stop (`needs_review` flag, cleared on edit), completed call → follow-up to-do (atomic `call_followup` RPC), Friday weekly draft invoice per client, all-tasks-done → final draft invoice, recurring invoice templates. Every draft carries `automation_period`, unique-indexed per user — a retried run cannot double-draft. Sending stays manual. |
 | Idempotency | ✅ **Both surfaces.** API writes via `Idempotency-Key` + `idempotency_keys` (service-role, RLS deny-all). App mutations via a per-form `submission_key` + `form_submissions` (session-scoped, `auth.uid() = user_id`) — a resubmit of `addPayment` / `createInvoice` replays the first result instead of double-writing. |
-| Tests | ⚠️ `bun test` harness — 137 tests covering API validation and idempotency, the form-idempotency helper, the drift summariser and log formatter, the **pure money paths**: invoice tax math, timer elapsed, money/quantity parsing, currency and hour formatting, the cron job window/step logic, the Phase 3 automation helpers (ISO week keys, cadence advance, entry bucketing, auto-stop duration, recurring-line parsing), and the shared invoice writer's replay guard. **The server actions and DB writes are still untested.** |
+| Tests | ⚠️ `bun test` harness — 146 tests covering API validation and idempotency, the form-idempotency helper, the drift summariser and log formatter, the **pure money paths**: invoice tax math, timer elapsed, money/quantity parsing, currency and hour formatting, the cron job window/step logic, the Phase 3 automation helpers (ISO week keys, cadence advance, entry bucketing, auto-stop duration, recurring-line parsing), the shared invoice writer's replay guard, and the Phase 4 webhook/rate-limit helpers (signature, SSRF URL guard, backoff, window counter). **The server actions and DB writes are still untested.** |
 | CI | lint + typecheck + tests + build (plus CodeQL + ZAP). The test step runs. |
 
-Every app mutation is still a Next.js server action — a private RPC bound to a session cookie. `/api/v1` is the first surface an external caller can authenticate to, and it can now do two of the things automation needs: read what happened, and create a client or an appointment. The remaining gaps are update/delete, and the rest of the entities.
+Every app mutation is still a Next.js server action — a private RPC bound to a session cookie. `/api/v1` is now a real integration surface: an external tool can read the event feed or receive signed pushes, create clients, appointments, projects, tasks, time entries, expenses and draft invoices, and update or delete clients and appointments. The remaining gaps are update/delete for projects, tasks, time, expenses and invoices — and anything that sends or voids an invoice, which stays a human decision.
 
 ### 1.3 The good precedent already exists
 
@@ -114,7 +115,7 @@ The event log follows it: `events` is written by an `after insert or update or d
 - ✅ Outbound email via Resend for invoices, invites, broadcasts
 - ✅ In-app notifications — bell + `/notifications`; written by the claim trigger and cron jobs, with `dedupe_key` for retry safety
 - ❌ Notification preferences, email digest
-- ❌ Inbound email, delivery webhooks, retry on failure
+- ⚠️ Inbound email, retry on webhook delivery failure beyond the built-in backoff/dead-letter
 - ⚠️ Email is env-gated and currently **off** (blank `RESEND_API_KEY` / `EMAIL_FROM`) — this also blocks appointment reminders
 
 ### Reporting
@@ -140,9 +141,9 @@ The event log follows it: `events` is written by an `after insert or update or d
 Ordered by dependency, not preference.
 
 1. ~~**Update paths** — `updateInvoice`, `updateExpense`, `updatePayment`, plus line-item editing.~~ **Done** — all four exist as of the changelog below. Automation without correction is a liability, so this was the blocker.
-2. **An authenticated API surface** — ⚠️ **partly done.** `api_keys` authenticate `/api/v1`; the event feed is readable and clients and appointments can be created. Missing: update/delete, and create for projects, time, expenses and invoices. Target: `openapi/work-sprout.v1.yaml`.
+2. ~~**An authenticated API surface**~~ **Done.** `api_keys` authenticate `/api/v1`: the event feed, creates for clients/calls/projects/tasks/time/expenses/draft invoices, update+delete for clients and calls, per-key rate limiting, and push webhooks with signed deliveries. Target contract: `openapi/work-sprout.v1.yaml`.
 3. ~~**Idempotency**~~ **Done for both surfaces.** The API (`Idempotency-Key`, replayed from `idempotency_keys`) was the urgent case, because a machine retries where a person does not. The app's own money mutations are now covered too: `addPayment` and `createInvoice` carry a per-form `submission_key` checked against `form_submissions`, so a resubmit replays the first result rather than double-writing.
-4. ~~**Event/outbox table** — one `events` table written in the same transaction as mutations.~~ **Done** — `events`, written by triggers, which is a true outbox. It gives a *pull* feed; **push webhooks are not built** and would need a delivery worker plus a scheduler.
+4. ~~**Event/outbox table**~~ **Done** — `events`, written by triggers, which is a true outbox. **Push webhooks shipped with it**: `webhook_endpoints`/`webhook_deliveries`, an enqueue trigger on `events`, and a cron delivery worker with HMAC signatures, backoff and dead-lettering.
 5. **A test harness** — ⚠️ **well started.** `bun test` is wired up and runs in CI, with a fake supabase client. 101 tests now cover API validation, API idempotency, the form-idempotency helper, the drift summariser and log formatter, and the pure money paths the audit worried about — tax math, timer elapsed, money parsing, formatting — plus the CSV, period, and report builders behind this batch's exports. What is still missing is integration-level coverage: no test drives a server action end-to-end or asserts against a real database.
 6. **Then** recurring invoices — dunning and call/daily reminders shipped with the Phase 2 scheduler; push webhooks are now unblocked too (the delivery worker the pull feed lacked exists as `/api/cron`).
 
@@ -202,9 +203,9 @@ Ordered by dependency, not preference.
 
 **Database triggers**
 
-`record_event` on `invoices`, `payments`, `calls`, `clients`, `expenses`; `notify_payment_claim` on `payment_claims` (`after insert`, writes the bell notification). One `set_updated_at` trigger per mutable table.
+`record_event` on `invoices`, `payments`, `calls`, `clients`, `expenses`, `payment_methods`, `projects`, `tasks`, `todos`; `record_payment_claim_event` on `payment_claims`; `enqueue_webhook_deliveries` on `events` (fans each event out to matching endpoints); `notify_payment_claim` on `payment_claims` (`after insert`, writes the bell notification). One `set_updated_at` trigger per mutable table.
 
-**Explicitly not present:** webhook delivery or a retry worker, pg_cron or queue usage, realtime subscriptions, rate limiting (deferred with the API layer).
+**Explicitly not present:** pg_cron or queue usage, realtime subscriptions.
 
 ---
 
@@ -231,7 +232,7 @@ Ordered by dependency, not preference.
 | `openapi/work-sprout.v1.yaml` | The contract, and the artifact n8n / Make / Zapier import to generate actions. |
 | `docs/integration-api.md` | Setup, polling semantics, event catalogue, retention. |
 
-Deliberate limits: **no push webhooks** — delivery needs a scheduler and a retry worker this deployment does not have, so the feed is pull-only — and **no write endpoints** (those are phase 2, below). `SUPABASE_SERVICE_ROLE_KEY` is required and is unset, so `/api/v1` returns `503 not_configured` until it is added.
+Deliberate limits that have since been lifted: push webhooks, write endpoints and rate limiting all shipped in Phase 4. `SUPABASE_SERVICE_ROLE_KEY` is required; without it `/api/v1` returns `503 not_configured`.
 
 Two decisions worth keeping: the API is **not** a passthrough to the database — a generic Postgres connector would bypass invoice numbering, the generated `amount` column, the tax snapshot, derived status and RLS — and the service-role client it uses must scope every query to the key's `user_id` explicitly, since it bypasses RLS.
 

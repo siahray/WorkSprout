@@ -8,18 +8,22 @@ import { logError } from '@/lib/log'
 import type { NextRequest } from 'next/server'
 import { createAdminClient, adminClientConfigured } from '@/lib/supabase/admin'
 import { hashApiKey, looksLikeApiKey } from '@/lib/api-keys'
+import { rateLimit } from '@/lib/api-rate-limit'
 
 export type ApiAuth =
   | { ok: true; userId: string; keyId: string; keyName: string; prefix: string }
-  | { ok: false; status: number; error: string; message: string }
+  | { ok: false; status: number; error: string; message: string; retryAfterSeconds?: number }
 
-function jsonError(status: number, error: string, message: string) {
-  return Response.json({ error, message }, { status })
+function jsonError(status: number, error: string, message: string, retryAfterSeconds?: number) {
+  return Response.json(
+    { error, message },
+    { status, headers: retryAfterSeconds ? { 'retry-after': String(retryAfterSeconds) } : undefined },
+  )
 }
 
 /** Turns a failed authentication into its response, preserving the status. */
 export function authFailure(failure: Extract<ApiAuth, { ok: false }>): Response {
-  return jsonError(failure.status, failure.error, failure.message)
+  return jsonError(failure.status, failure.error, failure.message, failure.retryAfterSeconds)
 }
 
 export function badRequest(error: string, message: string): Response {
@@ -80,6 +84,19 @@ export async function authenticate(request: NextRequest): Promise<ApiAuth> {
   }
   if (data.revoked_at) {
     return { ok: false, status: 401, error: 'revoked_key', message: 'That API key has been revoked.' }
+  }
+
+  // Per-key throttle, checked only after the key itself proved valid so a bad
+  // key cannot burn a good key's budget (they are different buckets anyway).
+  const limit = rateLimit(data.id as string)
+  if (!limit.ok) {
+    return {
+      ok: false,
+      status: 429,
+      error: 'rate_limited',
+      message: `Too many requests — retry in ${limit.retryAfterSeconds} seconds.`,
+      retryAfterSeconds: limit.retryAfterSeconds,
+    }
   }
 
   // Best-effort: a failure to record usage must not fail the request.

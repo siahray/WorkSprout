@@ -1,9 +1,11 @@
 'use server'
 
+import { randomBytes } from 'node:crypto'
 import { logError } from '@/lib/log'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { generateApiKey } from '@/lib/api-keys'
+import { validateWebhookUrl } from '@/lib/webhooks'
 import { round2, type Tax } from '@/lib/tax'
 import { isUuid, optionalText, text, type FormState } from '@/lib/validation'
 
@@ -173,4 +175,121 @@ export async function revokeApiKey(id: string): Promise<void> {
   if (error) logError('revoke api key failed', { error })
 
   revalidatePath('/settings')
+}
+
+// --- Webhook endpoints ---------------------------------------------------------
+//
+// Like API keys, the signing secret is returned exactly once: delivery needs
+// the raw value, so it is stored — but the UI only ever shows it at creation.
+
+export type WebhookFormState = FormState & {
+  createdSecret?: string
+  createdUrl?: string
+}
+
+const MAX_WEBHOOK_ENDPOINTS = 10
+const EVENT_TYPE_RE = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/i
+
+function parseEventFilter(raw: string): string[] | null {
+  const types = raw
+    .split(',')
+    .map((t) => t.trim())
+    .filter(Boolean)
+  if (types.length > 50) return null
+  if (types.some((t) => !EVENT_TYPE_RE.test(t) || t.length > 60)) return null
+  return [...new Set(types)]
+}
+
+export async function createWebhookEndpoint(
+  _prev: WebhookFormState,
+  formData: FormData,
+): Promise<WebhookFormState> {
+  const url = text(formData, 'url').trim()
+  const eventsRaw = text(formData, 'events')
+
+  const check = validateWebhookUrl(url)
+  if (!check.ok) return { error: check.error }
+
+  const events = parseEventFilter(eventsRaw)
+  if (!events) {
+    return { error: 'Event filters must be comma-separated names like payment.claimed — or leave blank for all.' }
+  }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { count, error: countError } = await supabase
+    .from('webhook_endpoints')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+  if (countError) {
+    logError('count webhook endpoints failed', { error: countError })
+    return { error: 'Could not create the endpoint — please try again.' }
+  }
+  if ((count ?? 0) >= MAX_WEBHOOK_ENDPOINTS) {
+    return { error: `You already have ${MAX_WEBHOOK_ENDPOINTS} webhook endpoints. Remove one first.` }
+  }
+
+  const secret = randomBytes(32).toString('hex')
+  const { error } = await supabase.from('webhook_endpoints').insert({
+    user_id: userId,
+    url: check.url.toString(),
+    secret,
+    events,
+  })
+  if (error) {
+    logError('create webhook endpoint failed', { error })
+    return { error: 'Could not save the endpoint — please try again.' }
+  }
+
+  revalidatePath('/settings')
+  return {
+    ok: 'Webhook endpoint created. Copy the signing secret now — it will not be shown again.',
+    createdSecret: secret,
+    createdUrl: check.url.toString(),
+  }
+}
+
+export async function setWebhookEndpointActive(id: string, active: boolean): Promise<void> {
+  if (!isUuid(id)) return
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return
+
+  const { error } = await supabase
+    .from('webhook_endpoints')
+    .update({ active })
+    .eq('id', id)
+    .eq('user_id', userId)
+  if (error) logError('set webhook endpoint active failed', { error })
+
+  revalidatePath('/settings')
+}
+
+export async function deleteWebhookEndpoint(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That endpoint could not be found.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  // Deliveries cascade with the endpoint; pending ones simply stop existing.
+  const { error } = await supabase
+    .from('webhook_endpoints')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', userId)
+  if (error) {
+    logError('delete webhook endpoint failed', { error })
+    return { error: 'Could not remove the endpoint — please try again.' }
+  }
+
+  revalidatePath('/settings')
+  return { ok: 'Webhook endpoint removed.' }
 }
