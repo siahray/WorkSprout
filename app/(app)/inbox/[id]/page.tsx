@@ -11,6 +11,8 @@ import { markThreadRead } from '../actions'
 import { CreateClientCard } from './create-client-card'
 import { MarkThreadRead } from './mark-read'
 import { ReplyForm } from './reply-form'
+import { TriagePanel } from './triage-panel'
+import type { ProposedAction } from '@/lib/ai/triage'
 
 export const metadata: Metadata = {
   title: 'Conversation · WorkSprout',
@@ -63,7 +65,7 @@ export default async function InboxThreadPage({ params }: { params: Promise<{ id
   const thread = threadData as ThreadRow | null
   if (!thread) notFound()
 
-  const [{ data: messagesData }, { data: actionsData }] = await Promise.all([
+  const [{ data: messagesData }, { data: actionsData }, { data: triageData }] = await Promise.all([
     supabase
       .from('inbox_messages')
       .select('id, direction, from_address, to_address, subject, body_text, created_at')
@@ -74,11 +76,33 @@ export default async function InboxThreadPage({ params }: { params: Promise<{ id
       .select('id, kind, status, payload')
       .eq('thread_id', thread.id)
       .eq('status', 'proposed'),
+    supabase
+      .from('inbox_actions')
+      .select('id, payload')
+      .eq('thread_id', thread.id)
+      .eq('kind', 'triage')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ])
 
   const messages = (messagesData ?? []) as MessageRow[]
   const actions = (actionsData ?? []) as ActionRow[]
   const createClientAction = actions.find((a) => a.kind === 'create_client') ?? null
+
+  type TriagePayload = {
+    intent?: string
+    is_lead?: boolean
+    urgency?: string
+    summary?: string
+    reply_draft?: string
+    proposed_actions?: (ProposedAction & {
+      status?: 'proposed' | 'approved' | 'dismissed' | 'failed'
+      result?: Record<string, unknown> | null
+      error?: string | null
+    })[]
+  }
+  const triagePayload = (triageData?.payload ?? null) as TriagePayload | null
 
   const messageIds = messages.map((m) => m.id)
   const { data: attachmentsData } = messageIds.length
@@ -112,6 +136,18 @@ export default async function InboxThreadPage({ params }: { params: Promise<{ id
           ← Inbox
         </Link>
       </PageHeader>
+
+      {triagePayload && (
+        <TriagePanel
+          actionId={triageData!.id as string}
+          intent={triagePayload.intent ?? 'other'}
+          isLead={triagePayload.is_lead === true}
+          urgency={triagePayload.urgency ?? 'normal'}
+          summary={triagePayload.summary ?? ''}
+          replyDraft={triagePayload.reply_draft ?? ''}
+          chips={triagePayload.proposed_actions ?? []}
+        />
+      )}
 
       {createClientAction && (
         <CreateClientCard
