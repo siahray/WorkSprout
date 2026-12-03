@@ -25,6 +25,7 @@ function revalidateParent(parentType: AttachmentParentType, parentId: string) {
   // Expenses have no detail page — the receipts live on the list.
   if (parentType === 'project') revalidatePath(`/projects/${parentId}`)
   else if (parentType === 'invoice') revalidatePath(`/invoices/${parentId}`)
+  else if (parentType === 'message') revalidatePath(`/inbox/${parentId}`)
   else revalidatePath('/expenses')
 }
 
@@ -33,6 +34,7 @@ const PARENT_TABLE: Record<AttachmentParentType, string> = {
   project: 'projects',
   invoice: 'invoices',
   expense: 'expenses',
+  message: 'inbox_messages',
 }
 
 // Called after the browser uploads a file straight to Storage. The path is
@@ -46,7 +48,7 @@ export async function recordAttachment(input: RecordInput): Promise<FormState> {
   const mimeType = String(input.mimeType ?? '')
   const size = Number(input.size ?? 0)
 
-  if (parentType !== 'project' && parentType !== 'invoice' && parentType !== 'expense') {
+  if (parentType !== 'project' && parentType !== 'invoice' && parentType !== 'expense' && parentType !== 'message') {
     return { error: 'Unknown upload target.' }
   }
   if (!isUuid(parentId)) return { error: 'That upload target could not be found.' }
@@ -87,6 +89,7 @@ export async function recordAttachment(input: RecordInput): Promise<FormState> {
     project_id: parentType === 'project' ? parentId : null,
     invoice_id: parentType === 'invoice' ? parentId : null,
     expense_id: parentType === 'expense' ? parentId : null,
+    message_id: parentType === 'message' ? parentId : null,
     name,
     path,
     mime_type: mimeType,
