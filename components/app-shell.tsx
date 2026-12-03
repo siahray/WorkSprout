@@ -14,11 +14,13 @@ export function AppShell({
   email,
   name,
   active,
+  unreadNotifications,
   children,
 }: {
   email: string
   name: string
   active: ActiveTimerInfo | null
+  unreadNotifications: number
   children: ReactNode
 }) {
   return (
@@ -55,6 +57,38 @@ export function AppShell({
                 <Logo size={28} />
               </Link>
               <div className="ml-auto flex items-center gap-3">
+                <Link
+                  href="/notifications"
+                  aria-label={
+                    unreadNotifications > 0
+                      ? `Notifications — ${unreadNotifications} unread`
+                      : 'Notifications'
+                  }
+                  className={`relative inline-flex items-center justify-center rounded-control p-2 text-ink-2 transition-colors hover:bg-ink/5 hover:text-ink ${focus}`}
+                >
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 8a6 6 0 1 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" />
+                    <path d="M13.7 20a2 2 0 0 1-3.4 0" />
+                  </svg>
+                  {unreadNotifications > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-mango px-1 text-[10px] font-bold leading-none text-ink"
+                    >
+                      {unreadNotifications > 9 ? '9+' : unreadNotifications}
+                    </span>
+                  )}
+                </Link>
                 <ActiveTimer active={active} />
                 <form action={logout} className="hidden sm:block">
                   <button

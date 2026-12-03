@@ -1,0 +1,161 @@
+// The cron dispatcher. `/api/cron` calls `runScheduledJobs` with the service
+// role; each job lists its due work, and every unit of work is claimed in
+// `automation_runs` before any side effect happens.
+//
+// Exactly-once is impossible against an external email API, so the ordering
+// is deliberate: the idempotent notification is written FIRST (its dedupe key
+// makes the insert a no-op on retry), then the email, then the run is marked
+// done. A reclaimed run that finds its notification already present skips the
+// email — a kill between the two steps loses one reminder rather than sending
+// it twice. A clean email failure deletes the notification so the retry can
+// try again.
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { logError, logInfo } from '@/lib/log'
+import { createNotification } from '@/lib/notifications'
+import { JOBS } from '@/lib/jobs'
+
+export type DueItem = {
+  userId: string
+  periodKey: string
+  payload?: Record<string, unknown>
+}
+
+export type JobContext = {
+  admin: SupabaseClient
+  item: DueItem
+}
+
+export type Job = {
+  kind: string
+  findDue: (admin: SupabaseClient) => Promise<DueItem[]>
+  handle: (ctx: JobContext) => Promise<void>
+}
+
+// A 'running' row older than this is presumed crashed and may be reclaimed.
+const STALE_RUNNING_MS = 15 * 60 * 1000
+// A 'failed' row retries after this backoff — enough for a Resend outage to
+// pass, short enough that a reminder still lands the same day.
+const FAILED_RETRY_MS = 60 * 60 * 1000
+
+// Returns the automation_runs id when this caller owns the run, null when the
+// period was already claimed (or the claim itself failed).
+async function claimRun(
+  admin: SupabaseClient,
+  userId: string,
+  kind: string,
+  periodKey: string,
+): Promise<string | null> {
+  const now = new Date()
+  const { data, error } = await admin
+    .from('automation_runs')
+    .insert({
+      user_id: userId,
+      kind,
+      period_key: periodKey,
+      status: 'running',
+      ran_at: now.toISOString(),
+    })
+    .select('id')
+    .single()
+
+  if (!error && data) return data.id as string
+  if (error?.code !== '23505') {
+    logError('automation run claim failed', { kind, periodKey, error })
+    return null
+  }
+
+  // The unique key fired: either done/failed recently (skip), or stale enough
+  // to reclaim. The conditional update is the actual claim — if two crons race,
+  // only the first update's WHERE clause still matches.
+  const runningCutoff = new Date(now.getTime() - STALE_RUNNING_MS).toISOString()
+  const failedCutoff = new Date(now.getTime() - FAILED_RETRY_MS).toISOString()
+  const { data: reclaimed, error: reclaimError } = await admin
+    .from('automation_runs')
+    .update({ status: 'running', ran_at: now.toISOString(), error: null })
+    .eq('user_id', userId)
+    .eq('kind', kind)
+    .eq('period_key', periodKey)
+    .or(
+      `and(status.eq.running,ran_at.lt.${runningCutoff}),and(status.eq.failed,ran_at.lt.${failedCutoff})`,
+    )
+    .select('id')
+
+  if (reclaimError) {
+    logError('automation run reclaim failed', { kind, periodKey, error: reclaimError })
+    return null
+  }
+  return (reclaimed?.[0]?.id as string | undefined) ?? null
+}
+
+async function finishRun(
+  admin: SupabaseClient,
+  runId: string,
+  status: 'done' | 'failed',
+  error?: string,
+): Promise<void> {
+  const { error: updateError } = await admin
+    .from('automation_runs')
+    .update({ status, error: error ?? null })
+    .eq('id', runId)
+  if (updateError) logError('automation run finish failed', { runId, status, error: updateError })
+}
+
+async function notifyFailure(
+  admin: SupabaseClient,
+  kind: string,
+  periodKey: string,
+  userId: string,
+  message: string,
+): Promise<void> {
+  const result = await createNotification(admin, {
+    userId,
+    kind: 'automation.failed',
+    title: 'A scheduled task failed',
+    body: `${kind} (${periodKey}): ${message}`,
+    dedupeKey: `automation.failed:${kind}:${periodKey}`,
+  })
+  if (!result.ok) logError('automation failure notification failed', { kind, periodKey, error: result.error })
+}
+
+export type RunSummary = { ran: number; skipped: number; failed: number }
+
+export async function runScheduledJobs(
+  admin: SupabaseClient,
+  jobs: Job[] = JOBS,
+): Promise<RunSummary> {
+  const summary: RunSummary = { ran: 0, skipped: 0, failed: 0 }
+
+  for (const job of jobs) {
+    let items: DueItem[]
+    try {
+      items = await job.findDue(admin)
+    } catch (error) {
+      logError('cron findDue failed', { job: job.kind, error })
+      continue
+    }
+
+    for (const item of items) {
+      const runId = await claimRun(admin, item.userId, job.kind, item.periodKey)
+      if (!runId) {
+        summary.skipped += 1
+        continue
+      }
+
+      try {
+        await job.handle({ admin, item })
+        await finishRun(admin, runId, 'done')
+        summary.ran += 1
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        logError('cron job failed', { job: job.kind, periodKey: item.periodKey, error })
+        await finishRun(admin, runId, 'failed', message)
+        await notifyFailure(admin, job.kind, item.periodKey, item.userId, message)
+        summary.failed += 1
+      }
+    }
+  }
+
+  logInfo('cron run completed', { ...summary })
+  return summary
+}

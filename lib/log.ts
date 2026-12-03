@@ -50,3 +50,11 @@ export function formatLogRecord(
 export function logError(event: string, context?: LogContext): void {
   console.error(formatLogRecord('error', event, context))
 }
+
+export function logWarn(event: string, context?: LogContext): void {
+  console.warn(formatLogRecord('warn', event, context))
+}
+
+export function logInfo(event: string, context?: LogContext): void {
+  console.info(formatLogRecord('info', event, context))
+}

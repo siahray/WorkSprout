@@ -1,0 +1,8 @@
+import type { Job } from '@/lib/jobs/runner'
+import { overdueInvoicesJob } from '@/lib/jobs/overdue-invoices'
+import { callRemindersJob } from '@/lib/jobs/call-reminders'
+import { dailyBriefJob } from '@/lib/jobs/daily-brief'
+
+// Registered cron jobs, in run order. Each is independently idempotent via
+// automation_runs; order only matters for how a summary reads.
+export const JOBS: Job[] = [overdueInvoicesJob, callRemindersJob, dailyBriefJob]
