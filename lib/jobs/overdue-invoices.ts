@@ -11,17 +11,14 @@ import { fetchInvoiceSnapshot } from '@/lib/invoice'
 import { renderOverdueEmail } from '@/lib/reminder-email'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { isEmail } from '@/lib/validation'
-import { peso } from '@/lib/format'
+import { manilaToday, peso } from '@/lib/format'
 import { siteUrl } from '@/lib/site'
 
 export const OVERDUE_STEPS = [3, 7, 14] as const
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
-// Manila is UTC+8 year-round, so "today" is a fixed-offset calculation.
-export function manilaToday(now: Date = new Date()): string {
-  return new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
-}
+export { manilaToday }
 
 export function daysBetween(fromDate: string, toDate: string): number {
   const from = Date.parse(`${fromDate}T00:00:00Z`)

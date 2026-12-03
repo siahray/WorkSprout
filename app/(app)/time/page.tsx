@@ -36,6 +36,7 @@ type EntryRow = {
   duration_minutes: number | null
   billable: boolean
   invoice_id: string | null
+  needs_review: boolean
 }
 
 type MatrixEntry = {
@@ -143,8 +144,8 @@ export default async function TimePage({
       .from('time_entries')
       .select(
         projectParam
-          ? 'id, task_id, start_time, duration_minutes, billable, invoice_id, task:tasks!inner(project_id)'
-          : 'id, task_id, start_time, duration_minutes, billable, invoice_id',
+          ? 'id, task_id, start_time, duration_minutes, billable, invoice_id, needs_review, task:tasks!inner(project_id)'
+          : 'id, task_id, start_time, duration_minutes, billable, invoice_id, needs_review',
         { count: 'exact' },
       )
       .not('end_time', 'is', null)
@@ -442,13 +443,20 @@ export default async function TimePage({
                         </td>
                         <td className="px-5 py-3 tabular-nums">{hoursFromMinutes(entry.duration_minutes)}</td>
                         <td className="px-5 py-3">
-                          {entry.invoice_id ? (
-                            <span className="text-sprout-deep">Invoiced</span>
-                          ) : entry.billable ? (
-                            <span className="text-mango-deep">Unbilled</span>
-                          ) : (
-                            <span className="text-ink-3">Not billable</span>
-                          )}
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {entry.invoice_id ? (
+                              <span className="text-sprout-deep">Invoiced</span>
+                            ) : entry.billable ? (
+                              <span className="text-mango-deep">Unbilled</span>
+                            ) : (
+                              <span className="text-ink-3">Not billable</span>
+                            )}
+                            {entry.needs_review && (
+                              <span className="rounded-chip bg-mango-wash px-2 py-0.5 text-meta font-semibold text-mango-deep">
+                                Review
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="px-5 py-3">
                           {entry.invoice_id === null && (
