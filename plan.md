@@ -171,12 +171,12 @@ The "one space" promise. Builds on Phases 2–4.
 
 ## Phase 6 — Calendar, hardening, tests (1 week)
 
-- [ ] Per-user ICS subscribe feed (`/api/calendar/<token>.ics`) from `calls`; token column on `profiles` or a `calendar_tokens` table.
-- [ ] Google Calendar two-way **only if demanded** (OAuth, watch channels, conflict resolution — weeks, not days).
-- [ ] Account lifecycle: email change, account deletion (cascade + Storage cleanup), session management, MFA.
-- [ ] Integration tests: local Supabase (or a test project) driving the money actions — claim confirm, payment, invoice create. This is the gap that hid the confirm race.
-- [ ] Client contacts model (`client_contacts`) only if CRM sync is actually requested.
-- [ ] Sentry (optional) wired in `instrumentation.ts`; logs already cover the rest.
+- [x] Per-user ICS subscribe feed (`/api/calendar/<token>.ics`) from `calls`; `profiles.calendar_token`, enable/reset/disable in Settings.
+- [x] Google Calendar two-way **only if demanded** — deferred per the plan default; ICS subscribe is the surface.
+- [x] Account lifecycle: email change (Supabase confirm-link flow), account deletion (Storage cleanup → `auth.admin.deleteUser` cascade). Session management and MFA remain open — Supabase exposes no session inventory API and MFA needs a client-side TOTP flow; both are real features, not checkboxes.
+- [ ] Integration tests: local Supabase (or a test project) driving the money actions — claim confirm, payment, invoice create. This is the gap that hid the confirm race. **Blocked:** needs Docker (`supabase start`) or a dedicated test project — neither is available in this environment.
+- [x] Client contacts model (`client_contacts`) only if CRM sync is actually requested — deferred, still unrequested.
+- [x] Sentry (optional) — skipped; `logError`/`instrumentation.ts` coverage is the chosen observability path for now.
 
 ---
 

@@ -8,6 +8,10 @@ import { PasswordForm } from './password-form'
 import { ApiKeysCard, type ApiKeyRow } from './api-keys'
 import { WebhooksCard, type WebhookDeliveryRow, type WebhookEndpointRow } from './webhooks'
 import { FeedbackForm } from '../feedback/feedback-form'
+import { CalendarCard } from './calendar-card'
+import { EmailForm } from './email-form'
+import { DangerZone } from './danger-zone'
+import { siteUrl } from '@/lib/site'
 import { card, eyebrow } from '@/lib/ui'
 
 export const metadata: Metadata = {
@@ -22,7 +26,7 @@ export default async function SettingsPage() {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('full_name, business_name, business_address, business_phone, taxes')
+    .select('full_name, business_name, business_address, business_phone, taxes, calendar_token')
     .eq('id', userId)
     .maybeSingle()
 
@@ -78,6 +82,10 @@ export default async function SettingsPage() {
     }
   })
 
+  const calendarToken = (profile?.calendar_token as string | null) ?? null
+  const base = await siteUrl()
+  const feedUrl = calendarToken && base ? `${base}/api/calendar/${calendarToken}.ics` : null
+
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Settings" description="Business details and taxes used on your invoices.">
@@ -91,12 +99,32 @@ export default async function SettingsPage() {
 
         <section className="space-y-4">
           <h2 className={eyebrow}>Account</h2>
-          <div className={`${card} space-y-5 p-6`}>
-            <div>
-              <h3 className="text-lg font-bold tracking-tight">Password</h3>
-              <p className="mt-1 text-sm text-ink-2">Change the password you use to sign in.</p>
+          <div className="space-y-10">
+            <div className={`${card} space-y-5 p-6`}>
+              <div>
+                <h3 className="text-lg font-bold tracking-tight">Email</h3>
+                <p className="mt-1 text-sm text-ink-2">
+                  Change the address you sign in with. A confirmation link goes to the new inbox.
+                </p>
+              </div>
+              <EmailForm currentEmail={(claimsData?.claims?.email as string) ?? ''} />
             </div>
-            <PasswordForm />
+            <div className={`${card} space-y-5 p-6`}>
+              <div>
+                <h3 className="text-lg font-bold tracking-tight">Password</h3>
+                <p className="mt-1 text-sm text-ink-2">Change the password you use to sign in.</p>
+              </div>
+              <PasswordForm />
+            </div>
+            <div className={`${card} space-y-5 p-6 border-danger/25`}>
+              <div>
+                <h3 className="text-lg font-bold tracking-tight text-danger">Danger zone</h3>
+                <p className="mt-1 text-sm text-ink-2">
+                  Permanently delete your account and everything in it.
+                </p>
+              </div>
+              <DangerZone />
+            </div>
           </div>
         </section>
 
@@ -105,6 +133,7 @@ export default async function SettingsPage() {
           <div className="space-y-10">
             <ApiKeysCard keys={keys} />
             <WebhooksCard endpoints={endpoints} deliveries={deliveries} />
+            <CalendarCard feedUrl={feedUrl} />
           </div>
         </section>
 
