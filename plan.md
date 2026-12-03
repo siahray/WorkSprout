@@ -145,12 +145,12 @@ Make the app genuinely automatable from n8n / Make / Zapier.
 The "one space" promise. Builds on Phases 2–4.
 
 ### 5.1 Inbox
-- [ ] Enable Resend receiving on a subdomain; set MX.
-- [ ] `app/api/webhooks/resend/inbound/route.ts` — verify signature, dedupe on Resend id / `Message-ID`.
-- [ ] Migrations: `inbox_threads`, `inbox_messages`, `inbox_actions`; add `message_id` as a fourth `attachments` parent.
-- [ ] Per-user address routing (`you@in.worksprout.app`). Tenant isolation by `user_id`.
-- [ ] Inbox UI: thread list, message view, reply via Resend threaded reply.
-- [ ] Match sender to `clients.email`; propose "create client" when unknown.
+- [x] Enable Resend receiving on a subdomain; set MX. *(app side done — the `in.worksprout.app` MX records and Resend inbound domain still need to be configured in Resend + DNS; see `docs/operations.md`)*
+- [x] `app/api/webhooks/resend/inbound/route.ts` — verify signature, dedupe on Resend id / `Message-ID`.
+- [x] Migrations: `inbox_threads`, `inbox_messages`, `inbox_actions`; add `message_id` as a fourth `attachments` parent.
+- [x] Per-user address routing (`you@in.worksprout.app`). Tenant isolation by `user_id`.
+- [x] Inbox UI: thread list, message view, reply via Resend threaded reply.
+- [x] Match sender to `clients.email`; propose "create client" when unknown.
 
 ### 5.2 AI (approve-first)
 - [ ] Provider module: `AI_BASE_URL` / `AI_MODEL` (local vLLM/Ollama) with AI Gateway as default. One code path.

@@ -115,8 +115,9 @@ The event log follows it: `events` is written by an `after insert or update or d
 - ✅ Outbound email via Resend for invoices, invites, broadcasts
 - ✅ In-app notifications — bell + `/notifications`; written by the claim trigger and cron jobs, with `dedupe_key` for retry safety
 - ❌ Notification preferences, email digest
-- ⚠️ Inbound email, retry on webhook delivery failure beyond the built-in backoff/dead-letter
-- ⚠️ Email is env-gated and currently **off** (blank `RESEND_API_KEY` / `EMAIL_FROM`) — this also blocks appointment reminders
+- ✅ Inbound email — Resend `email.received` webhook (`/api/webhooks/resend/inbound`, svix-verified, deduped on `(user_id, resend_id)`), per-user `you@in.worksprout.app` addresses auto-assigned from the signup email, `/inbox` thread list + conversation view, threaded replies (In-Reply-To/References + stored outbound Message-ID), sender→`clients.email` matching with a "create client" proposal, attachments into the private bucket. **Ops gate:** needs `RESEND_WEBHOOK_SECRET`, the `in.worksprout.app` inbound domain (MX) in Resend, and that domain verified for sending if replies should come from the inbox address.
+- ⚠️ Inbound email has no AI triage yet (Phase 5.2) — `inbox_actions` is in place for proposals.
+- ⚠️ Email is env-gated and currently **off** (blank `RESEND_API_KEY` / `EMAIL_FROM`) — this also blocks appointment reminders and inbox replies
 
 ### Reporting
 - ✅ Dashboard KPIs, business health, project margins, admin analytics
