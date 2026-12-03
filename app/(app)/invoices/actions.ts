@@ -10,6 +10,7 @@ import { decimalHours } from '@/lib/format'
 import { coerceTaxes, round2, taxTotal } from '@/lib/tax'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { claimError } from '@/lib/payment-methods'
+import { insertInvoiceDraft } from '@/lib/invoice-draft'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
 import { renderInvoiceEmail } from '@/lib/invoice-email'
 import { buildInvoicePdf } from '@/lib/invoice-pdf'
@@ -170,10 +171,6 @@ export async function createInvoice(_prev: FormState, formData: FormData): Promi
 
   const submissionKey = text(formData, 'submission_key')
 
-  const subtotal = round2(items.reduce((sum, i) => sum + round2(i.quantity * i.unit_rate), 0))
-  const taxAmount = taxTotal(subtotal, taxes)
-  const total = round2(subtotal + taxAmount)
-
   // Claimed only once every check has passed, so a validation error never
   // burns the key — the form stays usable for a corrected resubmit.
   //
@@ -198,65 +195,25 @@ export async function createInvoice(_prev: FormState, formData: FormData): Promi
     return { error: 'That invoice was already created — reload the page to see it.' }
   }
 
-  // --- Number: INV-0001, retrying if two people collide.
-  const { count } = await supabase.from('invoices').select('id', { count: 'exact', head: true })
-  const nextNumber = (count ?? 0) + 1
-  let invoiceId: string | null = null
+  // Shared with the automation paths (weekly drafts, recurring invoices) so
+  // numbering, tax math, and entry linking cannot drift between them.
+  const draft = await insertInvoiceDraft(supabase, {
+    userId,
+    clientId,
+    projectId: projectId && isUuid(projectId) ? projectId : null,
+    issueDate,
+    dueDate,
+    notes,
+    taxes,
+    items,
+    linkedEntryIds,
+  })
 
-  for (let attempt = 0; attempt < 5 && !invoiceId; attempt += 1) {
-    const number = `INV-${String(nextNumber + attempt).padStart(4, '0')}`
-    const { data: invoice, error } = await supabase
-      .from('invoices')
-      .insert({
-        user_id: userId,
-        client_id: clientId,
-        project_id: projectId && isUuid(projectId) ? projectId : null,
-        number,
-        status: 'draft',
-        issue_date: issueDate,
-        due_date: dueDate || null,
-        currency: 'PHP',
-        taxes,
-        subtotal,
-        tax_amount: taxAmount,
-        total,
-        notes,
-      })
-      .select('id')
-      .single()
-
-    if (error) {
-      if (error.code === '23505') continue
-      logError('create invoice failed', { error })
-      await releaseFormClaim(supabase, userId, submissionKey)
-      return { error: 'Could not save the invoice — please try again.' }
-    }
-    invoiceId = invoice!.id
-  }
-
-  if (!invoiceId) {
+  if (!draft.ok) {
     await releaseFormClaim(supabase, userId, submissionKey)
-    return { error: 'Could not allocate an invoice number — please try again.' }
+    return { error: draft.error }
   }
-
-  const { error: itemsError } = await supabase
-    .from('invoice_items')
-    .insert(items.map((item) => ({ ...item, invoice_id: invoiceId })))
-
-  if (itemsError) {
-    logError('create invoice items failed', { error: itemsError })
-    await supabase.from('invoices').delete().eq('id', invoiceId)
-    await releaseFormClaim(supabase, userId, submissionKey)
-    return { error: 'Could not save the invoice lines — please try again.' }
-  }
-
-  if (linkedEntryIds.length) {
-    const { error: linkError } = await supabase
-      .from('time_entries')
-      .update({ invoice_id: invoiceId })
-      .in('id', linkedEntryIds)
-    if (linkError) logError('link time entries failed', { error: linkError })
-  }
+  const invoiceId = draft.id
 
   await storeFormResponse(supabase, userId, submissionKey, { invoiceId })
 
