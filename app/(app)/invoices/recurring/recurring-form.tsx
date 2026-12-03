@@ -1,0 +1,228 @@
+'use client'
+
+import { useActionState, useEffect, useId, useState } from 'react'
+import { Field } from '@/components/ui/field'
+import { SubmitButton } from '@/components/ui/submit-button'
+import { createRecurringInvoice, updateRecurringInvoice } from './actions'
+import { alertError, alertOk, btnGhost, btnMango, btnSecondary, input, label } from '@/lib/ui'
+
+export type RecurringDefaults = {
+  id: string
+  label: string
+  clientId: string
+  projectId: string | null
+  cadence: string
+  nextRunOn: string
+  lines: { description: string; quantity: number; unit_rate: number }[]
+}
+
+type LineRow = { description: string; quantity: string; unit_rate: string }
+
+const EMPTY_LINE: LineRow = { description: '', quantity: '1', unit_rate: '' }
+
+export function RecurringForm({
+  template,
+  clients,
+  projects,
+  onSuccess,
+  onCancel,
+}: {
+  template?: RecurringDefaults
+  clients: { id: string; name: string }[]
+  projects: { id: string; name: string; clientId: string }[]
+  onSuccess?: () => void
+  onCancel?: () => void
+}) {
+  const [state, formAction, pending] = useActionState(
+    template ? updateRecurringInvoice : createRecurringInvoice,
+    {},
+  )
+  const uid = useId()
+  const fieldId = (name: string) => `${uid}-${name}`
+
+  const [lines, setLines] = useState<LineRow[]>(
+    template?.lines.length
+      ? template.lines.map((l) => ({
+          description: l.description,
+          quantity: String(l.quantity),
+          unit_rate: String(l.unit_rate),
+        }))
+      : [EMPTY_LINE],
+  )
+  const [clientId, setClientId] = useState(template?.clientId ?? '')
+
+  useEffect(() => {
+    if (state.ok) onSuccess?.()
+  }, [state, onSuccess])
+
+  const setLine = (index: number, patch: Partial<LineRow>) =>
+    setLines((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+
+  const clientProjects = projects.filter((p) => p.clientId === clientId)
+
+  return (
+    <form action={formAction} aria-busy={pending} className="space-y-4">
+      {template && <input type="hidden" name="id" value={template.id} />}
+      <input
+        type="hidden"
+        name="lines"
+        value={JSON.stringify(
+          lines
+            .filter((l) => l.description.trim() || Number(l.quantity) > 0)
+            .map((l) => ({
+              description: l.description.trim(),
+              quantity: Number(l.quantity) || 0,
+              unit_rate: Number(l.unit_rate) || 0,
+            })),
+        )}
+      />
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Name" htmlFor={fieldId('label')} hint='e.g. "Monthly retainer"'>
+          <input
+            id={fieldId('label')}
+            name="label"
+            type="text"
+            required
+            maxLength={120}
+            defaultValue={template?.label ?? ''}
+            className={input}
+          />
+        </Field>
+        <Field label="Client" htmlFor={fieldId('client_id')}>
+          <select
+            id={fieldId('client_id')}
+            name="client_id"
+            required
+            value={clientId}
+            onChange={(e) => setClientId(e.target.value)}
+            className={input}
+          >
+            <option value="" disabled>
+              Choose a client
+            </option>
+            {clients.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Cadence" htmlFor={fieldId('cadence')}>
+          <select
+            id={fieldId('cadence')}
+            name="cadence"
+            required
+            defaultValue={template?.cadence ?? 'monthly'}
+            className={input}
+          >
+            <option value="weekly">Weekly</option>
+            <option value="monthly">Monthly</option>
+          </select>
+        </Field>
+        <Field label="First run date" htmlFor={fieldId('next_run_on')} hint="A draft is created on this date, then each cadence.">
+          <input
+            id={fieldId('next_run_on')}
+            name="next_run_on"
+            type="date"
+            required
+            defaultValue={template?.nextRunOn ?? ''}
+            className={input}
+          />
+        </Field>
+        <Field label="Project (optional)" htmlFor={fieldId('project_id')} hint="Links generated invoices to a project.">
+          <select
+            id={fieldId('project_id')}
+            name="project_id"
+            defaultValue={template?.projectId ?? ''}
+            className={input}
+          >
+            <option value="">None</option>
+            {clientProjects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+
+      <div>
+        <p className={label}>Lines</p>
+        <p className="mt-0.5 text-meta">What each generated invoice contains — same lines every run.</p>
+        <div className="mt-2 space-y-2">
+          {lines.map((line, index) => (
+            <div key={index} className="grid grid-cols-[1fr_5rem_7rem_auto] items-center gap-2">
+              <input
+                type="text"
+                value={line.description}
+                onChange={(e) => setLine(index, { description: e.target.value })}
+                placeholder="Retainer — December"
+                maxLength={200}
+                className={input}
+                aria-label={`Line ${index + 1} description`}
+              />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={line.quantity}
+                onChange={(e) => setLine(index, { quantity: e.target.value })}
+                className={input}
+                aria-label={`Line ${index + 1} quantity`}
+              />
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={line.unit_rate}
+                onChange={(e) => setLine(index, { unit_rate: e.target.value })}
+                placeholder="Rate ₱"
+                className={input}
+                aria-label={`Line ${index + 1} rate`}
+              />
+              <button
+                type="button"
+                onClick={() => setLines((rows) => rows.filter((_, i) => i !== index))}
+                disabled={lines.length === 1}
+                className={`${btnGhost} px-2! py-1! text-xs`}
+                aria-label={`Remove line ${index + 1}`}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setLines((rows) => [...rows, EMPTY_LINE])}
+          className={`mt-2 ${btnGhost} px-2! py-1! text-xs`}
+        >
+          Add line
+        </button>
+      </div>
+
+      {state.error && (
+        <p role="alert" className={alertError}>
+          {state.error}
+        </p>
+      )}
+      {state.ok && !onCancel && <p className={alertOk}>{state.ok}</p>}
+
+      {onCancel ? (
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={onCancel} className={btnSecondary}>
+            Cancel
+          </button>
+          <SubmitButton pendingText="Saving…" className={btnMango}>
+            Save changes
+          </SubmitButton>
+        </div>
+      ) : (
+        <SubmitButton pendingText="Saving…" className={btnMango}>
+          Save template
+        </SubmitButton>
+      )}
+    </form>
+  )
+}
