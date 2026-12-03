@@ -94,20 +94,35 @@ The enabler for every reminder and automation.
 
 ---
 
-## Phase 3 — Real automations (1 week)
+## Phase 3 — Real automations (1 week, three slices)
 
-Writes with no human click, behind guards.
+Writes with no human click, behind guards. Ship slice by slice, one commit per slice, so a bad automation is easy to isolate.
 
-- [ ] Service-role executor (`lib/automations/run.ts`) that scopes every query to an explicit `user_id` and writes an `automation_runs` audit row.
-- [ ] **Auto-stop runaway timer:** open `time_entries` older than 8h → stop at start + 8h, flag the entry for review.
-- [ ] **Weekly draft invoice from unbilled time:** billable, uninvoiced entries → draft invoice via the existing invoice-creation logic. Draft only, never sends.
-- [ ] **Project finished → draft final invoice:** all tasks done → propose a draft; never auto-archive.
-- [ ] **Recurring invoices:** `recurring_invoices` template table (`client_id`, `lines jsonb`, `cadence`, `next_run_on`, `auto_send`) + UI. Generate through the shared invoice path.
-- [ ] **Call completed → follow-up todo.**
+**Non-negotiable for every slice:** automations may create drafts and notifications, never send money-related email or mutate issued invoices.
 
-**Non-negotiable:** automations may create drafts and notifications, never send money-related mail or mutate issued invoices.
+### 3A — Shared write path + small automations
+The plumbing 3B and 3C depend on, plus two low-risk jobs that prove it.
+- [x] **Schema:** `time_entries.needs_review` (+ clear it in `update_manual_entry`); `calls.follow_up_todo_id` + the `call_followup` RPC.
+- [x] Reuse `lib/jobs/runner.ts` as the executor — it already claims `automation_runs` and scopes to a `user_id`. No second dispatcher; `lib/automations/` only for logic shared by jobs.
+- [x] Extract invoice creation from `createInvoice` (`app/(app)/invoices/actions.ts`) into `lib/invoice-draft.ts` taking `(userId, input)`; the server action becomes a thin wrapper. It writes `automation_period` as null when unset; the one combined migration ships the column with 3A.
+- [x] **Auto-stop runaway timer:** open `time_entries` older than 8h → stop at start + 8h, flag the entry for review.
+- [x] **Call completed → follow-up todo.**
+- [x] One small test per automation; auto-stop must leave `invoice_id` untouched.
 
-**Acceptance:** each automation is idempotent, auditable, and reversible. No automation can create a second invoice for the same period.
+### 3B — Draft invoices from work
+- [x] **Schema:** `invoices.automation_period` + the partial unique index on `(user_id, automation_period)`.
+- [x] **Weekly draft invoice from unbilled time:** billable, uninvoiced entries → draft via the shared create path. Draft only, never sends.
+- [x] **Project finished → draft final invoice:** all tasks done → propose a draft; never auto-archive.
+- [x] Period keys `weekly:<iso-week>:<client>` and `project-final:<project>`; the DB index, not a code check, is what stops a retry from double-drafting.
+
+### 3C — Recurring invoices
+The biggest slice; keep it separate.
+- [x] **Schema:** `recurring_cadence` enum + `recurring_invoices` table (RLS, updated-at trigger).
+- [x] `recurring_invoices` template table (`client_id`, `lines jsonb`, `cadence`, `next_run_on`, `auto_send`) + UI at `/invoices/recurring`.
+- [x] Generate through the shared create path; period key `recurring:<template>:<next_run_on>`; unique draft per period enforced in the DB.
+- [x] Cadence calculated in Asia/Manila. Ship `auto_send` defaulting to false — draft-only until approve-first says otherwise.
+
+**Acceptance per slice:** idempotent, auditable, reversible. No automation can create a second invoice for the same period.
 
 ---
 

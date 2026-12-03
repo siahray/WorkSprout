@@ -39,9 +39,10 @@ Invoices used to be **immutable** once created — no `updateInvoice`, no line-i
 | User API keys / tokens | ✅ `api_keys` — hashed, shown once, managed in Settings → Automation |
 | Event emitter | ✅ `events` — written by triggers on invoices, payments, calls, clients, expenses |
 | Webhook *delivery* | ❌ pull feed only; no push, no retry worker, no signing |
-| Scheduled jobs | ✅ Vercel cron → `GET /api/cron` (daily at 23:00 UTC on Hobby, `CRON_SECRET`-gated) with an `automation_runs` idempotency ledger |
+| Scheduled jobs | ✅ Vercel cron → `GET /api/cron` (`CRON_SECRET`-gated) with an `automation_runs` idempotency ledger. Daily on Hobby; the jobs are period-keyed so a coarser schedule only delays them, never duplicates them. |
+| Internal automations | ✅ draft-only: 8h timer auto-stop (`needs_review` flag, cleared on edit), completed call → follow-up to-do (atomic `call_followup` RPC), Friday weekly draft invoice per client, all-tasks-done → final draft invoice, recurring invoice templates. Every draft carries `automation_period`, unique-indexed per user — a retried run cannot double-draft. Sending stays manual. |
 | Idempotency | ✅ **Both surfaces.** API writes via `Idempotency-Key` + `idempotency_keys` (service-role, RLS deny-all). App mutations via a per-form `submission_key` + `form_submissions` (session-scoped, `auth.uid() = user_id`) — a resubmit of `addPayment` / `createInvoice` replays the first result instead of double-writing. |
-| Tests | ⚠️ `bun test` harness — 129 tests covering API validation and idempotency, the form-idempotency helper, the drift summariser and log formatter, the **pure money paths**: invoice tax math, timer elapsed, money/quantity parsing, currency and hour formatting, plus the cron job window/step logic. **The server actions and DB writes are still untested.** |
+| Tests | ⚠️ `bun test` harness — 137 tests covering API validation and idempotency, the form-idempotency helper, the drift summariser and log formatter, the **pure money paths**: invoice tax math, timer elapsed, money/quantity parsing, currency and hour formatting, the cron job window/step logic, the Phase 3 automation helpers (ISO week keys, cadence advance, entry bucketing, auto-stop duration, recurring-line parsing), and the shared invoice writer's replay guard. **The server actions and DB writes are still untested.** |
 | CI | lint + typecheck + tests + build (plus CodeQL + ZAP). The test step runs. |
 
 Every app mutation is still a Next.js server action — a private RPC bound to a session cookie. `/api/v1` is the first surface an external caller can authenticate to, and it can now do two of the things automation needs: read what happened, and create a client or an appointment. The remaining gaps are update/delete, and the rest of the entities.
@@ -77,14 +78,14 @@ The event log follows it: `events` is written by an `after insert or update or d
 ### Time tracking
 - ✅ Live timer with pause/resume, manual entries, edit/delete
 - ✅ Editing timer-generated entries — the same `update_manual_entry` path handles them; it only requires a stopped, unbilled entry. (An earlier version of this audit marked this ❌ by inferring from the function's name rather than reading its SQL.)
-- ❌ Approval/lock, rounding rules, billable/non-billable flag beyond project
+- ⚠️ Runaway timers — an open entry older than 8h is auto-stopped at start + 8h and flagged `needs_review` (a "Review" chip on `/time`, cleared by editing); ❌ approval/lock, rounding rules
 - ✅ Timesheet view by week/month + export — `?view=timesheet&period=week|month&start=` on `/time` renders projects as rows against Manila-day columns with a totals row, a billable/non-billable footer, and prev/next period browsing that never leaves the current period; the same matrix exports as CSV, and the list view exports its filtered entries too.
 
 ### Invoices
 - ✅ Build from unbilled time + manual lines, multi-tax, numbering, PDF, email, public link, payments, void, statuses
 - ✅ **Edit after creation** — draft invoices only, header plus line items
 - ❌ Duplicate/repeat invoice, credit notes, partial void
-- ❌ Recurring invoices, retainers, deposits
+- ⚠️ Recurring invoices — ✅ templates + weekly/monthly draft generation shipped (draft-only, `/invoices/recurring`); ❌ retainers, deposits, `auto_send` (stored, unused — draft-only by design)
 - ✅ Dunning/reminder schedule — cron ladder at 3/7/14 days overdue emails the client and notifies the freelancer
 - ❌ Multi-currency (PHP hardcoded in `lib/format.ts`)
 
@@ -101,7 +102,7 @@ The event log follows it: `events` is written by an `after insert or update or d
 - ✅ Bookable from outside the app (`POST /api/v1/calls`)
 - ❌ Reschedule/edit, two-way calendar sync
 - ✅ Reminders before the call — in-app notifications at 24h and 1h
-- ❌ Recording/notes capture, follow-up tasks
+- ⚠️ Follow-up tasks — a completed call gets a "Follow up: …" to-do via the atomic `call_followup` RPC; ❌ recording/notes capture, reschedule/edit
 
 ### Attachments
 - ✅ Direct-to-Storage upload, signed URLs, 10 MB cap, type allowlist, cleanup on delete
@@ -197,7 +198,7 @@ Ordered by dependency, not preference.
 
 **Database functions / RPCs**
 
-`handle_new_user`, `add_manual_entry`, `update_manual_entry`, `admin_is_admin`, `admin_list_users`, `admin_set_admin_role`, `admin_set_user_banned`, `admin_usage_stats`, `call_public`, `invoice_public`, `hook_restrict_beta_signup`, `is_beta_signup`, `pause_timer`, `resume_timer`, `start_timer`, `stop_timer`, `set_updated_at`, `record_event`, `invoice_outstanding`, `expense_totals`, `time_totals`
+`handle_new_user`, `add_manual_entry`, `update_manual_entry`, `admin_is_admin`, `admin_list_users`, `admin_set_admin_role`, `admin_set_user_banned`, `admin_usage_stats`, `call_public`, `call_followup`, `invoice_public`, `hook_restrict_beta_signup`, `is_beta_signup`, `pause_timer`, `resume_timer`, `start_timer`, `stop_timer`, `set_updated_at`, `record_event`, `invoice_outstanding`, `expense_totals`, `time_totals`
 
 **Database triggers**
 
