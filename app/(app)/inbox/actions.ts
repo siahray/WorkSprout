@@ -6,6 +6,8 @@ import { emailConfigured, sendEmail, textToHtml } from '@/lib/email'
 import { cleanSubject } from '@/lib/inbound-email'
 import { logError } from '@/lib/log'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
+import { executeProposedAction } from '@/lib/inbox/proposals'
+import type { ProposedAction } from '@/lib/ai/triage'
 
 async function session() {
   const supabase = await createClient()
@@ -217,4 +219,111 @@ export async function sendInboxReply(_prev: FormState, formData: FormData): Prom
     revalidatePath(`/inbox/${threadId}`)
     revalidatePath('/inbox')
     return { ok: 'Reply sent.' }
+}
+
+// --- AI triage chips (Phase 5.2) ---------------------------------------------
+// The model's proposals live inside the triage action's payload as
+// proposed_actions[]; approving one runs it through the typed executors in
+// lib/inbox/proposals and writes the outcome back onto the chip. Nothing
+// executes without this explicit click.
+
+// Stored loosely (not the ProposedAction union) so status patches can be
+// merged back without fighting discriminated-union spreads.
+type StoredChip = {
+  kind: string
+  status?: 'proposed' | 'approved' | 'dismissed' | 'failed'
+  result?: unknown
+  error?: string
+  [key: string]: unknown
+}
+
+async function loadTriageAction(supabase: Awaited<ReturnType<typeof session>>['supabase'], actionId: string) {
+  const { data } = await supabase
+    .from('inbox_actions')
+    .select('id, thread_id, kind, payload')
+    .eq('id', actionId)
+    .eq('kind', 'triage')
+    .maybeSingle()
+  return data as { id: string; thread_id: string; payload: { proposed_actions?: StoredChip[] } | null } | null
+}
+
+async function setChipStatus(
+  supabase: Awaited<ReturnType<typeof session>>['supabase'],
+  action: { id: string; payload: { proposed_actions?: StoredChip[] } | null },
+  index: number,
+  patch: Partial<StoredChip>,
+) {
+  const chips = [...(action.payload?.proposed_actions ?? [])]
+  if (!chips[index]) return false
+  chips[index] = { ...chips[index], ...patch }
+  await supabase
+    .from('inbox_actions')
+    .update({ payload: { ...(action.payload ?? {}), proposed_actions: chips } })
+    .eq('id', action.id)
+  return true
+}
+
+export async function approveInboxChip(_prev: FormState, formData: FormData): Promise<FormState> {
+  const actionId = text(formData, 'action_id')
+  const index = Number(text(formData, 'chip_index'))
+  if (!isUuid(actionId) || !Number.isInteger(index) || index < 0) {
+    return { error: 'That suggestion could not be found.' }
+  }
+
+  const { supabase, userId } = await session()
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const action = await loadTriageAction(supabase, actionId)
+  const chip = action?.payload?.proposed_actions?.[index]
+  if (!action || !chip) return { error: 'That suggestion could not be found.' }
+  if (!['create_client', 'book_call', 'draft_invoice', 'add_todo'].includes(chip.kind)) {
+    return { error: 'That suggestion type is not supported.' }
+  }
+  if (chip.status && chip.status !== 'proposed') {
+    return { error: 'That suggestion was already handled.' }
+  }
+
+  const params: Record<string, unknown> = { ...chip }
+  delete params.status
+  delete params.result
+  delete params.error
+  const execution = await executeProposedAction(
+    supabase,
+    userId,
+    action.thread_id,
+    params as ProposedAction,
+    `${action.id}:${index}`,
+  )
+
+  await setChipStatus(supabase, action, index, execution.ok
+    ? { status: 'approved', result: execution.result }
+    : { status: 'failed', error: execution.error })
+
+  revalidatePath(`/inbox/${action.thread_id}`)
+  revalidatePath('/inbox')
+  revalidatePath('/focus')
+  revalidatePath('/clients')
+  revalidatePath('/invoices')
+  if (!execution.ok) return { error: execution.error }
+  return { ok: 'Done.' }
+}
+
+export async function dismissInboxChip(_prev: FormState, formData: FormData): Promise<FormState> {
+  const actionId = text(formData, 'action_id')
+  const index = Number(text(formData, 'chip_index'))
+  if (!isUuid(actionId) || !Number.isInteger(index) || index < 0) {
+    return { error: 'That suggestion could not be found.' }
+  }
+
+  const { supabase } = await session()
+  const action = await loadTriageAction(supabase, actionId)
+  const chip = action?.payload?.proposed_actions?.[index]
+  if (!action || !chip) return { error: 'That suggestion could not be found.' }
+  if (chip.status && chip.status !== 'proposed') {
+    return { error: 'That suggestion was already handled.' }
+  }
+
+  await setChipStatus(supabase, action, index, { status: 'dismissed' })
+  revalidatePath(`/inbox/${action.thread_id}`)
+  return { ok: 'Dismissed.' }
 }

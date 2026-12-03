@@ -153,17 +153,17 @@ The "one space" promise. Builds on Phases 2–4.
 - [x] Match sender to `clients.email`; propose "create client" when unknown.
 
 ### 5.2 AI (approve-first)
-- [ ] Provider module: `AI_BASE_URL` / `AI_MODEL` (local vLLM/Ollama) with AI Gateway as default. One code path.
-- [ ] `lib/ai/triage.ts`: `generateObject` + Zod → `{ intent, is_lead, urgency, summary, reply_draft, proposed_actions[] }`.
-- [ ] Persist the proposal + model + prompt version in `inbox_actions`.
-- [ ] Action chips execute through existing mutations after approval: create client, book call, draft invoice, add todo.
-- [ ] Spam/dedupe filter **before** the model call. Per-user daily spend cap.
+- [x] Provider module: `AI_BASE_URL` / `AI_MODEL` (local vLLM/Ollama) with AI Gateway as default. One code path. *(implemented as a plain OpenAI-compatible `/chat/completions` call in `lib/ai/provider.ts` — same env contract, no `ai` SDK, matching the repo's no-SDK convention; output validated by `parseTriageProposal` instead of Zod)*
+- [x] `lib/ai/triage.ts`: classified proposal → `{ intent, is_lead, urgency, summary, reply_draft, proposed_actions[] }`.
+- [x] Persist the proposal + model + prompt version in `inbox_actions` (kind `triage`, chips embedded in payload).
+- [x] Action chips execute through existing mutations after approval: create client, book call, draft invoice, add todo.
+- [x] Spam/dedupe filter **before** the model call (sender patterns + `Auto-Submitted` header; one triage row per message). Per-user daily spend cap via `ai_usage_daily` (`AI_DAILY_TOKEN_CAP`, default 100k tokens/day).
 
 ### 5.3 Guardrails
-- [ ] Never auto-send a reply.
-- [ ] Never let the model write to invoices, payments, taxes, or numbering.
-- [ ] Treat email content as untrusted input; only approved, typed actions execute.
-- [ ] Attachments go to Storage, scanned/limited by type and size.
+- [x] Never auto-send a reply. *(the model only produces `reply_draft`, shown with a copy button — sending still goes through the reply box)*
+- [x] Never let the model write to invoices, payments, taxes, or numbering. *(draft_invoice goes through `insertInvoiceDraft` as `status: 'draft'` only, idempotent via `automation_period = ai-inbox:{action}:{chip}`; taxes come from the profile, never the model)*
+- [x] Treat email content as untrusted input; only approved, typed actions execute. *(email body is quoted in the prompt under an explicit untrusted-content instruction; `proposed_actions` are whitelisted kinds re-validated by `parseTriageProposal` and executed only via `approveInboxChip`)*
+- [x] Attachments go to Storage, scanned/limited by type and size. *(done in 5.1 — mime allowlist + 10 MB cap enforced before upload)*
 
 **Acceptance:** a real client email lands in the inbox, is matched to the client, produces a summary + draft reply + at least one proposed action, and nothing leaves without a click.
 

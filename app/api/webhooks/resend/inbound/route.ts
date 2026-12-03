@@ -18,6 +18,7 @@ import {
   isAllowedMimeType,
 } from '@/lib/attachments'
 import { logError, logInfo, logWarn } from '@/lib/log'
+import { triageInboundEmail } from '@/lib/ai/triage'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 // Resend POSTs `email.received` events here. The payload is metadata-only —
@@ -108,6 +109,7 @@ export async function POST(request: NextRequest) {
   const messageIdHeader = headerValue(received.headers, 'message-id')
   const inReplyTo = headerValue(received.headers, 'in-reply-to')
   const references = headerValue(received.headers, 'references')
+  const autoSubmitted = headerValue(received.headers, 'auto-submitted')
 
   const results: string[] = []
 
@@ -239,6 +241,20 @@ export async function POST(request: NextRequest) {
     }
 
     await storeInboundAttachments(supabase, userId, message.id as string, emailId)
+
+    // AI triage (5.2): summarize, draft a reply, propose actions. Never
+    // throws and never blocks filing — a model outage just means no panel.
+    await triageInboundEmail(supabase, {
+      userId,
+      threadId: threadId,
+      messageId: message.id as string,
+      fromAddress: fromAddress || null,
+      autoSubmitted,
+      subject,
+      bodyText: bodyText || null,
+      clientName: null,
+    })
+
     results.push(`${userId}:filed`)
   }
 
