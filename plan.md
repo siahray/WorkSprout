@@ -130,11 +130,11 @@ The biggest slice; keep it separate.
 
 Make the app genuinely automatable from n8n / Make / Zapier.
 
-- [ ] Extend `record_event` triggers to `payment_claims`, `payment_methods`, `projects`, `tasks`, `todos`. Skip `time_entries` unless needed (volume).
-- [ ] **Push webhooks:** `webhook_endpoints` (`user_id`, `url`, `secret`, `events[]`, `active`) and `webhook_deliveries` (`status`, `attempts`, `next_attempt_at`). HMAC-SHA256 signature, exponential backoff, dead-letter after N attempts. Reject non-HTTPS and private IPs (SSRF).
-- [ ] More write endpoints, all reusing `lib/api-mutations.ts`: projects, tasks, time entries, expenses, invoices (create only). Update/delete for clients and calls.
-- [ ] Update `openapi/work-sprout.v1.yaml` and `docs/integration-api.md` in the same commit as each endpoint.
-- [ ] Rate limiting on `/api/v1` (simple per-key token bucket).
+- [x] Extend `record_event` triggers to `payment_claims`, `payment_methods`, `projects`, `tasks`, `todos`. Skip `time_entries` unless needed (volume).
+- [x] **Push webhooks:** `webhook_endpoints` (`user_id`, `url`, `secret`, `events[]`, `active`) and `webhook_deliveries` (`status`, `attempts`, `next_attempt_at`). HMAC-SHA256 signature, exponential backoff, dead-letter after N attempts. Reject non-HTTPS and private IPs (SSRF).
+- [x] More write endpoints, all reusing `lib/api-mutations.ts`: projects, tasks, time entries, expenses, invoices (create only). Update/delete for clients and calls.
+- [x] Update `openapi/work-sprout.v1.yaml` and `docs/integration-api.md` in the same commit as each endpoint.
+- [x] Rate limiting on `/api/v1` (simple per-key token bucket).
 
 **Acceptance:** an n8n workflow can subscribe, receive a signed `payment.claimed`, create a task, and retry safely. Contract and docs match the routes.
 
