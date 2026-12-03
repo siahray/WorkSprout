@@ -1,14 +1,15 @@
 openapi: 3.1.0
 info:
   title: WorkSprout Integration API
-  version: "1.1.0"
-  summary: Read what happens in WorkSprout, and write back to it, from an external tool.
+  version: "1.2.0"
+  summary: Read what happens in WorkSprout, write back to it, and receive pushes, from an external tool.
   description: |
     A small, authenticated API for external automation tools (n8n, Make, Zapier,
     custom scripts). It exposes **events** — a durable, ordered log of things that
     happened in WorkSprout — so a tool can send emails, sync a CRM, or manage
-    appointments in response, and it accepts **writes** for the records such a
-    tool creates. It deliberately does not cover everything the app can do.
+    appointments in response; it can **push** those events to a webhook endpoint
+    you register; and it accepts **writes** for the records such a tool creates.
+    It deliberately does not cover everything the app can do.
 
     ## Why an API and not direct database access
 
@@ -19,12 +20,18 @@ info:
     that skip those rules produce records the application cannot render
     correctly. This API is the supported surface; direct table writes are not.
 
-    ## Polling
+    ## Polling and webhooks
 
-    There is no push/webhook delivery in v1, by design: it needs a scheduler and
-    a retry worker that do not exist in this deployment. Instead, poll
-    `GET /api/v1/events` on a schedule and keep the id of the last event you
-    processed as your cursor:
+    Events can be consumed two ways, and both are at-least-once:
+
+    - **Push (preferred):** register an HTTPS endpoint under Settings →
+      Automation → Webhooks. Every matching event is POSTed as JSON with an
+      `X-WorkSprout-Signature` header — `sha256=<hex HMAC>` of the raw body,
+      keyed by the endpoint's signing secret (shown once at creation). Failed
+      deliveries retry with exponential backoff and dead-letter after 8
+      attempts; recent deliveries are listed under the endpoint.
+    - **Pull:** poll `GET /api/v1/events` on a schedule and keep the id of the
+      last event you processed as your cursor:
 
     1. On first run, call the endpoint with no `after` (or `after=0`), process
        every event returned, then store the highest `id` seen.
@@ -66,6 +73,12 @@ info:
 
     Writes still emit events, so a create is visible on the feed as
     `client.created` or `call.created`.
+
+    ## Rate limits
+
+    Each API key may make **120 requests per minute**. Beyond that the API
+    returns `429 rate_limited` with a `Retry-After` header — back off and retry.
+    The counter is per key per instance, so treat it as a ceiling, not a quota.
   contact:
     name: WorkSprout
 servers:
@@ -79,9 +92,13 @@ tags:
   - name: Events
     description: The ordered log of things that happened.
   - name: Clients
-    description: Create the people you invoice.
+    description: Create, update and archive the people you invoice.
   - name: Appointments
-    description: Book calls against a client.
+    description: Book, reschedule and cancel calls against a client.
+  - name: Work
+    description: Projects, tasks, time entries and expenses.
+  - name: Invoices
+    description: Raise draft invoices. Issued invoices are never mutated here.
 security:
   - apiKey: []
 paths:
@@ -271,6 +288,285 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           $ref: "#/components/responses/Conflict"
+  /api/v1/clients/{id}:
+    patch:
+      tags: [Clients]
+      operationId: updateClient
+      summary: Update a client
+      description: |
+        Partial update — send only the fields to change. `null` clears an
+        optional field. Emits `client.updated`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClientPatch"
+      responses:
+        "200":
+          description: The client was updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Clients]
+      operationId: deleteClient
+      summary: Delete a client
+      description: |
+        Hard delete — cascades projects and tasks. Fails with `409` while the
+        client has invoices. Emits `client.deleted`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The client was deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/calls/{id}:
+    patch:
+      tags: [Appointments]
+      operationId: updateCall
+      summary: Update or reschedule an appointment
+      description: |
+        Partial update — send only the fields to change. `status` accepts
+        `scheduled`, `completed` or `cancelled`; a status change emits
+        `call.status_changed`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CallPatch"
+      responses:
+        "200":
+          description: The appointment was updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+    delete:
+      tags: [Appointments]
+      operationId: deleteCall
+      summary: Delete an appointment
+      description: Emits `call.deleted`.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: The appointment was deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/projects:
+    post:
+      tags: [Work]
+      operationId: createProject
+      summary: Create a project
+      description: |
+        `client_id` must belong to the same account and not be archived.
+        `status` defaults to `active`; `hourly_rate` and `fixed_rate` are
+        optional non-negative PHP amounts. Emits `project.created`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectInput"
+      responses:
+        "201":
+          description: The project was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/tasks:
+    post:
+      tags: [Work]
+      operationId: createTask
+      summary: Create a task
+      description: |
+        `project_id` must belong to the same account. `status` defaults to
+        `todo`; `phase_id`, when given, must belong to that project. Emits
+        `task.created`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskInput"
+      responses:
+        "201":
+          description: The task was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/time-entries:
+    post:
+      tags: [Work]
+      operationId: createTimeEntry
+      summary: Log time against a task
+      description: |
+        `start_time`/`end_time` are ISO 8601 instants (UTC — unlike the app's
+        Manila wall-clock form). `duration_minutes` is computed server-side;
+        a span over 7 days is rejected. `billable` defaults to true. Emits no
+        event by design — time entries are high-volume and stay off the feed.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TimeEntryInput"
+      responses:
+        "201":
+          description: The time entry was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/expenses:
+    post:
+      tags: [Work]
+      operationId: createExpense
+      summary: Record an expense
+      description: |
+        `category` must be one of the app's categories (Software, Travel,
+        Other, …); it defaults to `Other`. `amount` is a positive PHP number.
+        `spent_on` is a `YYYY-MM-DD` date and defaults to today (Manila).
+        Emits `expense.created`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExpenseInput"
+      responses:
+        "201":
+          description: The expense was created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Created"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+  /api/v1/invoices:
+    post:
+      tags: [Invoices]
+      operationId: createInvoice
+      summary: Raise a draft invoice
+      description: |
+        Creates a **draft** invoice through the same write path the app uses —
+        numbering, tax snapshot and totals are identical. `lines` is an array
+        of `{description, quantity, unit_rate}`; the profile's taxes are
+        applied. There is no API to send, edit or void an invoice — those stay
+        in the app. Emits `invoice.created`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvoiceInput"
+      responses:
+        "201":
+          description: The draft invoice was created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, number]
+                properties:
+                  id: { type: string, format: uuid }
+                  number: { type: string, example: "INV-0042" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
 components:
   securitySchemes:
     apiKey:
@@ -346,6 +642,32 @@ components:
               value:
                 error: request_in_progress
                 message: A request with this Idempotency-Key is still in progress. Retry shortly, or use a new key.
+    NotFound:
+      description: The record does not exist or belongs to another account.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            missing:
+              value:
+                error: not_found
+                message: That client could not be found.
+    TooManyRequests:
+      description: The API key exceeded 120 requests per minute. Retry after the `Retry-After` header's delay.
+      headers:
+        Retry-After:
+          description: Seconds until the window resets.
+          schema: { type: integer }
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          examples:
+            limited:
+              value:
+                error: rate_limited
+                message: Too many requests — retry in 42 seconds.
   schemas:
     Error:
       type: object
@@ -430,6 +752,127 @@ components:
           description: A meeting URL or a place.
         notes:
           type: [string, "null"]
+    ClientPatch:
+      type: object
+      description: |
+        Every field optional; only keys present are changed. `null` clears an
+        optional field.
+      properties:
+        name: { type: string }
+        company: { type: [string, "null"] }
+        email: { type: [string, "null"], format: email }
+        address: { type: [string, "null"] }
+        tax_id: { type: [string, "null"] }
+        notes: { type: [string, "null"] }
+    CallPatch:
+      type: object
+      description: Every field optional; only keys present are changed.
+      properties:
+        title: { type: string }
+        client_id: { type: [string, "null"], format: uuid }
+        scheduled_at: { type: string, format: date-time }
+        duration_minutes: { type: integer, minimum: 1, maximum: 1440 }
+        location: { type: [string, "null"] }
+        notes: { type: [string, "null"] }
+        status:
+          type: string
+          enum: [scheduled, completed, cancelled]
+    ProjectInput:
+      type: object
+      required: [name, client_id]
+      properties:
+        name: { type: string, description: Required, 200 characters maximum. }
+        client_id:
+          type: string
+          format: uuid
+          description: Required; must belong to the account and not be archived.
+        description: { type: [string, "null"] }
+        status:
+          type: string
+          enum: [active, completed, on_hold, archived]
+          default: active
+        hourly_rate: { type: [number, "null"], minimum: 0 }
+        fixed_rate: { type: [number, "null"], minimum: 0 }
+    TaskInput:
+      type: object
+      required: [project_id, title]
+      properties:
+        project_id:
+          type: string
+          format: uuid
+          description: Required; must belong to the account.
+        title: { type: string, description: Required, 200 characters maximum. }
+        status:
+          type: string
+          enum: [todo, in_progress, done]
+          default: todo
+        phase_id:
+          type: [string, "null"]
+          format: uuid
+          description: Must belong to the same project.
+    TimeEntryInput:
+      type: object
+      required: [task_id, start_time, end_time]
+      properties:
+        task_id:
+          type: string
+          format: uuid
+          description: Required; must belong to the account.
+        start_time:
+          type: string
+          format: date-time
+          description: Required. ISO 8601 instant, stored in UTC.
+        end_time:
+          type: string
+          format: date-time
+          description: Required. Must be after start_time; spans over 7 days are rejected.
+        note: { type: [string, "null"] }
+        billable:
+          type: boolean
+          default: true
+    ExpenseInput:
+      type: object
+      required: [description, amount]
+      properties:
+        description: { type: string, description: Required. }
+        category:
+          type: string
+          description: One of the app's expense categories; defaults to Other.
+        amount:
+          type: number
+          description: Required, greater than zero. PHP.
+        spent_on:
+          type: string
+          format: date
+          description: YYYY-MM-DD; defaults to today (Asia/Manila).
+        project_id: { type: [string, "null"], format: uuid }
+        note: { type: [string, "null"] }
+    InvoiceInput:
+      type: object
+      required: [client_id, issue_date, lines]
+      properties:
+        client_id:
+          type: string
+          format: uuid
+          description: Required; must belong to the account and not be archived.
+        project_id: { type: [string, "null"], format: uuid }
+        issue_date:
+          type: string
+          format: date
+          description: Required, YYYY-MM-DD.
+        due_date: { type: [string, "null"], format: date }
+        notes: { type: [string, "null"] }
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            required: [quantity, unit_rate]
+            properties:
+              description: { type: string }
+              quantity: { type: number, exclusiveMinimum: 0 }
+              unit_rate: { type: number, minimum: 0 }
     EventType:
       type: string
       description: |
@@ -446,6 +889,7 @@ components:
         - payment.deleted
         - payment.claimed
         - payment.claim_reviewed
+        - payment.claim_updated
         - call.created
         - call.updated
         - call.status_changed
@@ -454,6 +898,18 @@ components:
         - client.created
         - client.updated
         - client.deleted
+        - project.created
+        - project.updated
+        - project.deleted
+        - task.created
+        - task.updated
+        - task.deleted
+        - todo.created
+        - todo.updated
+        - todo.deleted
+        - payment_method.created
+        - payment_method.updated
+        - payment_method.deleted
         - expense.created
         - expense.updated
         - expense.deleted
