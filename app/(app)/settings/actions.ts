@@ -1,13 +1,16 @@
 'use server'
 
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 import { logError } from '@/lib/log'
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { removeAttachmentObjects } from '@/lib/attachments-server'
 import { generateApiKey } from '@/lib/api-keys'
 import { validateWebhookUrl } from '@/lib/webhooks'
 import { round2, type Tax } from '@/lib/tax'
-import { isUuid, optionalText, text, type FormState } from '@/lib/validation'
+import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
 
 export async function updateProfile(_prev: FormState, formData: FormData): Promise<FormState> {
   const fullName = optionalText(formData, 'full_name')
@@ -292,4 +295,133 @@ export async function deleteWebhookEndpoint(_prev: FormState, formData: FormData
 
   revalidatePath('/settings')
   return { ok: 'Webhook endpoint removed.' }
+}
+
+// --- Account lifecycle (Phase 6) ----------------------------------------------
+
+// Email change goes through Supabase Auth: it sends a confirmation link to the
+// NEW address, and the change only applies once that link is clicked. We also
+// mirror the value onto profiles.email, which the app reads for display and
+// inbox-address assignment.
+export async function changeEmail(_prev: FormState, formData: FormData): Promise<FormState> {
+  const next = text(formData, 'new_email')
+  if (!isEmail(next)) return { error: 'Enter a valid email address.' }
+
+  const supabase = await createClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  const current = claimsData?.claims?.email as string | undefined
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+  if (current && next.toLowerCase() === current.toLowerCase()) {
+    return { error: 'That is already your email address.' }
+  }
+
+  const { error } = await supabase.auth.updateUser({ email: next })
+  if (error) {
+    logError('email update failed', { error })
+    return { error: 'Could not start the email change — please try again.' }
+  }
+
+  // Best-effort mirror; auth remains the source of truth once confirmed.
+  await supabase.from('profiles').update({ email: next }).eq('id', userId)
+
+  return { ok: `Confirmation sent to ${next} — the change applies once you click the link.` }
+}
+
+// Permanent account deletion. Order matters: Storage objects are not covered
+// by FK cascades, so every file the user owns is removed first, then the auth
+// user is deleted — auth.users → profiles → every owned row cascades.
+export async function deleteAccount(_prev: FormState, formData: FormData): Promise<FormState> {
+  const confirmation = text(formData, 'confirmation')
+  if (confirmation !== 'DELETE') {
+    return { error: 'Type DELETE to confirm account deletion.' }
+  }
+
+  const supabase = await createClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const admin = createAdminClient()
+
+  const [{ data: attachmentRows }, { data: methodRows }] = await Promise.all([
+    admin.from('attachments').select('path').eq('user_id', userId),
+    admin.from('payment_methods').select('qr_code_path').eq('user_id', userId),
+  ])
+  const paths = [
+    ...(attachmentRows ?? []).map((r) => r.path as string),
+    ...(methodRows ?? []).map((r) => r.qr_code_path as string | null).filter((p): p is string => Boolean(p)),
+  ]
+  await removeAttachmentObjects(admin, paths)
+
+  const { error } = await admin.auth.admin.deleteUser(userId)
+  if (error) {
+    logError('account deletion failed', { error })
+    return { error: 'Could not delete the account — please try again or contact support.' }
+  }
+
+  await supabase.auth.signOut()
+  redirect('/')
+}
+
+// --- Calendar subscribe feed ----------------------------------------------------
+// The feed URL carries a random uuid as its only credential; enable generates
+// one, reset rotates it (revoking old subscriptions), disable clears it.
+
+export async function enableCalendarFeed(_prev: FormState, _formData: FormData): Promise<FormState> {
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ calendar_token: randomUUID() })
+    .eq('id', userId)
+    .is('calendar_token', null)
+  if (error) {
+    logError('enable calendar feed failed', { error })
+    return { error: 'Could not enable the calendar feed — please try again.' }
+  }
+
+  revalidatePath('/settings')
+  return { ok: 'Calendar feed enabled.' }
+}
+
+export async function resetCalendarToken(_prev: FormState, _formData: FormData): Promise<FormState> {
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ calendar_token: randomUUID() })
+    .eq('id', userId)
+  if (error) {
+    logError('reset calendar token failed', { error })
+    return { error: 'Could not reset the calendar link — please try again.' }
+  }
+
+  revalidatePath('/settings')
+  return { ok: 'Calendar link regenerated — update your subscribed calendars.' }
+}
+
+export async function disableCalendarFeed(_prev: FormState, _formData: FormData): Promise<FormState> {
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ calendar_token: null })
+    .eq('id', userId)
+  if (error) {
+    logError('disable calendar feed failed', { error })
+    return { error: 'Could not disable the calendar feed — please try again.' }
+  }
+
+  revalidatePath('/settings')
+  return { ok: 'Calendar feed disabled.' }
 }
