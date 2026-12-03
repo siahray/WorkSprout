@@ -39,9 +39,9 @@ Invoices used to be **immutable** once created — no `updateInvoice`, no line-i
 | User API keys / tokens | ✅ `api_keys` — hashed, shown once, managed in Settings → Automation |
 | Event emitter | ✅ `events` — written by triggers on invoices, payments, calls, clients, expenses |
 | Webhook *delivery* | ❌ pull feed only; no push, no retry worker, no signing |
-| Scheduled jobs | ❌ no pg_cron, no queue |
+| Scheduled jobs | ✅ Vercel cron → `GET /api/cron` (daily at 23:00 UTC on Hobby, `CRON_SECRET`-gated) with an `automation_runs` idempotency ledger |
 | Idempotency | ✅ **Both surfaces.** API writes via `Idempotency-Key` + `idempotency_keys` (service-role, RLS deny-all). App mutations via a per-form `submission_key` + `form_submissions` (session-scoped, `auth.uid() = user_id`) — a resubmit of `addPayment` / `createInvoice` replays the first result instead of double-writing. |
-| Tests | ⚠️ `bun test` harness — 70 tests covering API validation and idempotency, the form-idempotency helper, the drift summariser and log formatter, and the **pure money paths**: invoice tax math, timer elapsed, money/quantity parsing, currency and hour formatting. **The server actions and DB writes are still untested.** |
+| Tests | ⚠️ `bun test` harness — 129 tests covering API validation and idempotency, the form-idempotency helper, the drift summariser and log formatter, the **pure money paths**: invoice tax math, timer elapsed, money/quantity parsing, currency and hour formatting, plus the cron job window/step logic. **The server actions and DB writes are still untested.** |
 | CI | lint + typecheck + tests + build (plus CodeQL + ZAP). The test step runs. |
 
 Every app mutation is still a Next.js server action — a private RPC bound to a session cookie. `/api/v1` is the first surface an external caller can authenticate to, and it can now do two of the things automation needs: read what happened, and create a client or an appointment. The remaining gaps are update/delete, and the rest of the entities.
@@ -85,7 +85,7 @@ The event log follows it: `events` is written by an `after insert or update or d
 - ✅ **Edit after creation** — draft invoices only, header plus line items
 - ❌ Duplicate/repeat invoice, credit notes, partial void
 - ❌ Recurring invoices, retainers, deposits
-- ❌ Dunning/reminder schedule, overdue automation
+- ✅ Dunning/reminder schedule — cron ladder at 3/7/14 days overdue emails the client and notifies the freelancer
 - ❌ Multi-currency (PHP hardcoded in `lib/format.ts`)
 
 ### Expenses
@@ -99,7 +99,8 @@ The event log follows it: `events` is written by an `after insert or update or d
 ### Calls
 - ✅ Scheduling, statuses, email invite with ICS, public page, timezone-correct
 - ✅ Bookable from outside the app (`POST /api/v1/calls`)
-- ❌ Reschedule/edit, reminders before the call, two-way calendar sync
+- ❌ Reschedule/edit, two-way calendar sync
+- ✅ Reminders before the call — in-app notifications at 24h and 1h
 - ❌ Recording/notes capture, follow-up tasks
 
 ### Attachments
@@ -110,7 +111,8 @@ The event log follows it: `events` is written by an `after insert or update or d
 
 ### Notifications & comms
 - ✅ Outbound email via Resend for invoices, invites, broadcasts
-- ❌ In-app notifications, notification preferences
+- ✅ In-app notifications — bell + `/notifications`; written by the claim trigger and cron jobs, with `dedupe_key` for retry safety
+- ❌ Notification preferences, email digest
 - ❌ Inbound email, delivery webhooks, retry on failure
 - ⚠️ Email is env-gated and currently **off** (blank `RESEND_API_KEY` / `EMAIL_FROM`) — this also blocks appointment reminders
 
@@ -141,7 +143,7 @@ Ordered by dependency, not preference.
 3. ~~**Idempotency**~~ **Done for both surfaces.** The API (`Idempotency-Key`, replayed from `idempotency_keys`) was the urgent case, because a machine retries where a person does not. The app's own money mutations are now covered too: `addPayment` and `createInvoice` carry a per-form `submission_key` checked against `form_submissions`, so a resubmit replays the first result rather than double-writing.
 4. ~~**Event/outbox table** — one `events` table written in the same transaction as mutations.~~ **Done** — `events`, written by triggers, which is a true outbox. It gives a *pull* feed; **push webhooks are not built** and would need a delivery worker plus a scheduler.
 5. **A test harness** — ⚠️ **well started.** `bun test` is wired up and runs in CI, with a fake supabase client. 101 tests now cover API validation, API idempotency, the form-idempotency helper, the drift summariser and log formatter, and the pure money paths the audit worried about — tax math, timer elapsed, money parsing, formatting — plus the CSV, period, and report builders behind this batch's exports. What is still missing is integration-level coverage: no test drives a server action end-to-end or asserts against a real database.
-6. **Then** recurring invoices, dunning, reminders — consumers of step 4.
+6. **Then** recurring invoices — dunning and call/daily reminders shipped with the Phase 2 scheduler; push webhooks are now unblocked too (the delivery worker the pull feed lacked exists as `/api/cron`).
 
 ---
 
@@ -167,6 +169,7 @@ Ordered by dependency, not preference.
 | `app/attachments/[id]/route.ts` | signed-URL redirect |
 | `app/admin/(console)/signups-export/route.ts` | admin CSV export |
 | `app/api/health/route.ts` | public liveness probe (no auth) |
+| `app/api/cron/route.ts` | Vercel cron entry — runs scheduled jobs (`CRON_SECRET` Bearer) |
 | `app/api/v1/events/route.ts` | integration API — poll the event log |
 | `app/api/v1/me/route.ts` | integration API — verify an API key |
 | `app/api/v1/clients/route.ts` | integration API — create a client |
@@ -188,6 +191,7 @@ Ordered by dependency, not preference.
 | Focus | `createTodo`, `toggleTodo`, `addToToday`, `deleteTodo`, `createCall`, `deleteCall`, `setCallStatus`, `sendCallInvite` |
 | Attachments | `recordAttachment`, `deleteAttachment` |
 | Settings | `updateProfile`, `changePassword`, `createApiKey`, `revokeApiKey` |
+| Notifications | `markNotificationRead`, `markAllNotificationsRead` |
 | Feedback | `submitFeedback` |
 | Admin | `sendInvite`, `login`, `logout`, `deleteSignup`, `bulkDeleteSignups`, `setUserRole`, `setUserBanned`, `sendBroadcast`, `updateFeedbackStatus`, `deleteFeedback` |
 
@@ -197,7 +201,7 @@ Ordered by dependency, not preference.
 
 **Database triggers**
 
-`record_event` on `invoices`, `payments`, `calls`, `clients`, `expenses` (`after insert or update or delete`, `security definer`). One `set_updated_at` trigger per mutable table.
+`record_event` on `invoices`, `payments`, `calls`, `clients`, `expenses`; `notify_payment_claim` on `payment_claims` (`after insert`, writes the bell notification). One `set_updated_at` trigger per mutable table.
 
 **Explicitly not present:** webhook delivery or a retry worker, pg_cron or queue usage, realtime subscriptions, rate limiting (deferred with the API layer).
 

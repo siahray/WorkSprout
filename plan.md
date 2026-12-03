@@ -16,13 +16,13 @@ The app is feature-rich but uneven: the client-facing money loop is half-closed,
 | Expenses + receipts + reports + CSV exports | ✅ complete |
 | Focus (todos, calls), client portal, QR payments | ⚠️ claim review loop unfinished |
 | Integration API (read events, create client/call) | ⚠️ partial — no webhooks, 2 write endpoints |
-| Scheduler / jobs | ❌ none |
-| In-app notifications | ❌ none |
+| Scheduler / jobs | ✅ Vercel cron → `/api/cron`, `automation_runs` ledger |
+| In-app notifications | ✅ bell + `/notifications`; claims trigger, cron reminders |
 | Inbound email / AI triage | ❌ none |
-| Tests | ⚠️ 113 unit tests pass; server actions and DB writes untested |
+| Tests | ⚠️ 129 unit tests pass; server actions and DB writes untested |
 | Backups | ❌ runbook written, never exercised |
 
-`bun test` → 113 pass. `tsc --noEmit` → clean. So the base is healthy; these are gaps, not breakage.
+`bun test` → 129 pass. `tsc --noEmit` → clean. So the base is healthy; these are gaps, not breakage.
 
 ---
 
@@ -56,7 +56,7 @@ The only unfinished feature with a financial failure mode.
 
 ### 1.2 Make claims visible
 - [x] Event trigger: `payment_claims` inserts/updates → `payment.claimed` / `payment.claim_reviewed` events (dedicated trigger function, `record_event` untouched).
-- [ ] Add a `notifications` row on claim insert. *(Deferred to Phase 2: without the bell UI a row is invisible, so Phase 1 uses the badge + dashboard card.)*
+- [x] Add a `notifications` row on claim insert — shipped in Phase 2 (`notify_payment_claim` trigger).
 - [x] Pending-claim badge on the invoices list and a dashboard banner ("N payments to review" → `/invoices`).
 - [x] Invoices list fetches pending counts for the visible page in one query, not N.
 
@@ -74,23 +74,23 @@ The only unfinished feature with a financial failure mode.
 The enabler for every reminder and automation.
 
 ### 2.1 Notifications
-- [ ] Migration `notifications`: `id`, `user_id`, `kind`, `title`, `body`, `href`, `read_at`, `created_at`; RLS `auth.uid() = user_id`; index `(user_id, read_at, created_at desc)`.
-- [ ] `lib/notifications.ts` — one `createNotification` helper, used server-side.
-- [ ] Bell in `components/app-shell.tsx` with unread count; `/notifications` page with mark-read.
-- [ ] Rows are written by triggers (claims) and by cron (reminders).
+- [x] Migration `notifications` (`20261203140000`): `id`, `user_id`, `kind`, `title`, `body`, `href`, `read_at`, `created_at`, plus `dedupe_key` — RLS `auth.uid() = user_id`; index `(user_id, read_at, created_at desc)`; unique partial index on `(user_id, kind, dedupe_key)` so retried jobs can't double-write.
+- [x] `lib/notifications.ts` — `createNotification` returns `{ inserted }` so callers can skip non-idempotent side effects (email) on replay.
+- [x] Bell in `components/app-shell.tsx` with unread count (layout query); `/notifications` page with per-item and mark-all-read.
+- [x] Rows are written by triggers (`notify_payment_claim` on `payment_claims` insert) and by cron jobs.
 
 ### 2.2 Cron runner
-- [ ] `vercel.json` `crons` → `app/api/cron/route.ts`, gated by `CRON_SECRET`.
-- [ ] Migration `automation_runs`: `(user_id, kind, period_key)` unique, plus `status`, `ran_at`, `error`.
-- [ ] One dispatcher function: for each user, for each due job, claim the run key, execute, record the outcome. Safe to retry.
-- [ ] `lib/log.ts` events for every run; failures surface as notifications.
+- [x] `vercel.json` `crons` → `app/api/cron/route.ts` daily at `0 23 * * *` UTC (7am Manila), gated by `CRON_SECRET` (Bearer). **Needs `CRON_SECRET` set in Vercel**; Hobby rejects sub-daily expressions at deploy time, so `*/15` is a Pro-only change — see `docs/operations.md`.
+- [x] Migration `automation_runs`: `(user_id, kind, period_key)` unique, plus `status`, `ran_at`, `error`. Owner read-only via RLS; service role writes.
+- [x] `lib/jobs/runner.ts` dispatcher: claim run → execute → record outcome. Stale `running` rows (15 min) and `failed` rows (1 h backoff) are reclaimable, so a killed run retries safely. Ordering inside jobs: idempotent notification first (dedupe key), then email, then `done` — a reclaim that finds the notification skips the email, so a mid-run kill loses at most one reminder, never duplicates one.
+- [x] `lib/log.ts` gained `logInfo`/`logWarn`; every run logs `cron run completed`, failures log `cron job failed` and surface as `automation.failed` notifications.
 
 ### 2.3 First jobs
-- [ ] Overdue invoice ladder: 3 / 7 / 14 days after `due_date`, `status='sent'`, balance > 0. Email via `lib/email.ts`, notification as well.
-- [ ] Call reminders: 24h and 1h before `scheduled_at` for `status='scheduled'` calls.
-- [ ] Daily brief (optional): todos due today, calls today, invoices overdue.
+- [x] Overdue invoice ladder: 3 / 7 / 14 days after `due_date`, `base_status='sent'`, balance > 0. Client gets a reminder email (`lib/reminder-email.ts`, links to `/i/<token>`); the freelancer gets an in-app notification. Max one email per step; a late-discovered invoice fires only the highest reached step.
+- [x] Call reminders: 24h and 1h before `scheduled_at` for `status='scheduled'` calls, in-app only. The 24h reminder requires the call to have been booked ≥24h ahead.
+- [x] Daily brief: one notification per user after 7am Manila — todos due today, calls today, invoices ≥3 days overdue. Skips empty days.
 
-**Acceptance:** a retried cron run never double-sends. Kill the process mid-run and re-run: no duplicate email or notification.
+**Acceptance:** `automation_runs` claims make retried cron runs idempotent; notification `dedupe_key` + claim-before-side-effect ordering means a retried or killed-then-rerun job never double-sends email or double-writes a notification. Verified by construction + unit tests on the pure window/step logic (`test/jobs-simple.test.ts`); a live kill-mid-run drill is still worth doing once against staging.
 
 ---
 

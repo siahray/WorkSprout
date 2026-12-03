@@ -184,5 +184,14 @@ existing tables.
 | Supabase → Auth → URL Configuration | `https://<site>/auth/confirm` in Redirect URLs | Every emailed link points here — password reset and invite alike. A redirect that is *not* listed is silently replaced by the Site URL, which shows up as the link landing on the home page; `AuthLinkCatcher` rescues that, but the entry is the real fix. Note the wildcard does not cover the port: `http://localhost:3000/*` was measured as **not** matching `http://localhost:3000/auth/confirm`, so an invite sent from a local dev server falls back to the site root too. |
 | Vercel env | `SUPABASE_SERVICE_ROLE_KEY` | Enables `/api/v1` (returns `503 not_configured` without it). |
 | Vercel env | `RESEND_API_KEY` + `EMAIL_FROM` | Invoice email; off until both are set. |
+| Vercel env | `CRON_SECRET` | Secures `GET /api/cron` — Vercel sends it as a Bearer token on scheduled invocations; the route 503s without it. Generate any long random string. |
 | GitHub repo secrets | `SUPABASE_ACCESS_TOKEN` | Activates the drift check above. |
 | Uptime monitor | Point at `/api/health` | Turns downtime into an alert. |
+
+**Cron note:** `vercel.json` schedules `/api/cron` daily at `0 23 * * *` UTC
+(7am Manila). Vercel Hobby accounts reject sub-daily cron expressions at
+deploy time; on Pro, change the schedule to `*/15 * * * *` for the full
+cadence. On the daily schedule the 24h/1h call reminders are best-effort —
+a call only gets the reminder whose window the daily run lands in. Job
+failures also surface as in-app notifications (`automation.failed`), so a
+broken schedule is visible inside the app, not just in logs.
