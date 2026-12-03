@@ -45,7 +45,7 @@ export function PortalForm() {
           className="rounded-panel border border-line bg-panel p-8 shadow-overlay"
         >
           <div className="ws-rise" style={delay(1)}>
-            <h1 className={`${display.className} text-3xl font-extrabold tracking-tight`}>Client portal</h1>
+            <h1 className={`${display.className} text-3xl font-extrabold tracking-tight`}>Client Portal</h1>
             <p className="mt-1.5 text-ink-2">Enter the code your business gave you.</p>
           </div>
 
