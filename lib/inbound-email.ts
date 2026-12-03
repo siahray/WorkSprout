@@ -173,20 +173,70 @@ export function cleanSubject(subject: string | null | undefined): string {
   return value
 }
 
+const HTML_ENTITIES: Record<string, string> = {
+  nbsp: ' ',
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  '#39': "'",
+  apos: "'",
+  quot: '"',
+}
+
+// Scanner rather than a tag-matching regex so malformed closing tags like
+// `</script >` or unclosed blocks cannot slip past or trigger ReDoS.
+function stripTagBlock(html: string, tag: 'script' | 'style'): string {
+  const lower = html.toLowerCase()
+  const open = `<${tag}`
+  const close = `</${tag}`
+  let out = ''
+  let cursor = 0
+
+  while (cursor < html.length) {
+    const start = lower.indexOf(open, cursor)
+    if (start === -1) {
+      out += html.slice(cursor)
+      break
+    }
+    const afterOpen = lower[start + open.length]
+    if (afterOpen && !/[\s/>]/.test(afterOpen)) {
+      out += html.slice(cursor, start + open.length)
+      cursor = start + open.length
+      continue
+    }
+    out += html.slice(cursor, start)
+    const openEnd = html.indexOf('>', start + open.length)
+    if (openEnd === -1) break
+
+    let searchFrom = openEnd + 1
+    let endClose = -1
+    while (searchFrom < html.length) {
+      const closeIdx = lower.indexOf(close, searchFrom)
+      if (closeIdx === -1) break
+      const afterClose = lower[closeIdx + close.length]
+      if (!afterClose || /[\s/>]/.test(afterClose)) {
+        const gt = html.indexOf('>', closeIdx + close.length)
+        endClose = gt === -1 ? html.length : gt + 1
+        break
+      }
+      searchFrom = closeIdx + close.length
+    }
+    if (endClose === -1) break
+    out += ' '
+    cursor = endClose
+  }
+
+  return out
+}
+
 export function htmlToText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+  const withoutScripts = stripTagBlock(stripTagBlock(html, 'script'), 'style')
+  return withoutScripts
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/(p|div|li|tr|h[1-6])>/gi, '\n')
     .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&quot;/gi, '"')
-    .replace(/&[a-z#0-9]+;/gi, ' ')
+    // Single-pass entity decoding prevents double-unescaping (e.g. &amp;lt; -> <).
+    .replace(/&([a-z#0-9]+);/gi, (_, entity: string) => HTML_ENTITIES[entity.toLowerCase()] ?? ' ')
     .replace(/[ \t]+/g, ' ')
     .replace(/ *\n */g, '\n')
     .replace(/\n{3,}/g, '\n\n')

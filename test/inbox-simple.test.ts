@@ -97,6 +97,12 @@ describe('htmlToText', () => {
     expect(htmlToText('<p>Hi &amp; bye</p><script>x()</script>')).toContain('Hi & bye')
     expect(htmlToText('<p>Hi &amp; bye</p><script>x()</script>')).not.toContain('x()')
   })
+  test('strips script and style blocks with spaced or attribute-bearing end tags', () => {
+    expect(htmlToText('<p>Hello</p><script>evil()</script ><style>body{}</style foo>')).toBe('Hello')
+  })
+  test('does not double-unescape entities', () => {
+    expect(htmlToText('<p>&amp;lt;tag&amp;gt; &amp;mdash;</p>')).toBe('&lt;tag&gt; &mdash;')
+  })
   test('turns block ends into newlines', () => {
     expect(htmlToText('<p>one</p><p>two</p>')).toBe('one\ntwo')
   })
