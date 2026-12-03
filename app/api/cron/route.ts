@@ -1,0 +1,29 @@
+import { NextResponse } from 'next/server'
+import { createAdminClient, adminClientConfigured } from '@/lib/supabase/admin'
+import { runScheduledJobs } from '@/lib/jobs/runner'
+import { logError } from '@/lib/log'
+
+// Vercel Cron calls this on the schedule in vercel.json. When CRON_SECRET is
+// set, Vercel sends it as `Authorization: Bearer <secret>`; anything else is
+// rejected. The runner uses the service role, so every job scopes itself to
+// the user_id on the rows it touches.
+export async function GET(request: Request) {
+  const secret = process.env.CRON_SECRET?.trim()
+  if (!secret) {
+    return NextResponse.json({ error: 'cron not configured' }, { status: 503 })
+  }
+  if (request.headers.get('authorization') !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
+  }
+  if (!adminClientConfigured()) {
+    return NextResponse.json({ error: 'service role not configured' }, { status: 503 })
+  }
+
+  try {
+    const summary = await runScheduledJobs(createAdminClient())
+    return NextResponse.json({ ok: true, ...summary })
+  } catch (error) {
+    logError('cron run crashed', { error })
+    return NextResponse.json({ error: 'cron run failed' }, { status: 500 })
+  }
+}
