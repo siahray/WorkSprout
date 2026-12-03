@@ -6,6 +6,7 @@ import { formatDate } from '@/lib/format'
 import { SettingsForm } from './settings-form'
 import { PasswordForm } from './password-form'
 import { ApiKeysCard, type ApiKeyRow } from './api-keys'
+import { WebhooksCard, type WebhookDeliveryRow, type WebhookEndpointRow } from './webhooks'
 import { FeedbackForm } from '../feedback/feedback-form'
 import { card, eyebrow } from '@/lib/ui'
 
@@ -42,6 +43,41 @@ export default async function SettingsPage() {
     lastUsedAt: row.last_used_at ? formatDate(row.last_used_at as string) : null,
   }))
 
+  const { data: endpointRows } = await supabase
+    .from('webhook_endpoints')
+    .select('id, url, events, active, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+
+  const endpoints: WebhookEndpointRow[] = (endpointRows ?? []).map((row) => ({
+    id: row.id as string,
+    url: row.url as string,
+    events: (row.events as string[] | null) ?? [],
+    active: row.active as boolean,
+    createdAt: formatDate(row.created_at as string),
+  }))
+
+  const { data: deliveryRows } = await supabase
+    .from('webhook_deliveries')
+    .select('id, status, attempts, last_error, created_at, endpoint:webhook_endpoints(url), event:events(type)')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false })
+    .limit(15)
+
+  const deliveries: WebhookDeliveryRow[] = (deliveryRows ?? []).map((row) => {
+    const endpoint = Array.isArray(row.endpoint) ? row.endpoint[0] : row.endpoint
+    const event = Array.isArray(row.event) ? row.event[0] : row.event
+    return {
+      id: row.id as string,
+      eventType: (event as { type?: string } | null)?.type ?? null,
+      status: row.status as string,
+      attempts: row.attempts as number,
+      lastError: (row.last_error as string | null) ?? null,
+      createdAt: formatDate(row.created_at as string),
+      endpointUrl: (endpoint as { url?: string } | null)?.url ?? '—',
+    }
+  })
+
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader title="Settings" description="Business details and taxes used on your invoices.">
@@ -66,8 +102,9 @@ export default async function SettingsPage() {
 
         <section className="space-y-4">
           <h2 className={eyebrow}>Automation</h2>
-          <div className={`${card} space-y-5 p-6`}>
+          <div className="space-y-10">
             <ApiKeysCard keys={keys} />
+            <WebhooksCard endpoints={endpoints} deliveries={deliveries} />
           </div>
         </section>
 
