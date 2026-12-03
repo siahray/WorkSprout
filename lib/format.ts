@@ -66,6 +66,11 @@ export function nowDateInput(): string {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
 }
 
+// Today's date as YYYY-MM-DD in Asia/Manila (fixed UTC+8, no DST).
+export function manilaToday(now: Date = new Date()): string {
+  return new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
+}
+
 export function formatPercent(rate: number | string | null | undefined): string {
   const n = typeof rate === 'string' ? Number(rate) : rate
   if (n === null || n === undefined || Number.isNaN(n)) return '0%'
