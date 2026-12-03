@@ -61,7 +61,9 @@ The event log follows it: `events` is written by an `after insert or update or d
 ### Auth & accounts
 - ✅ Login, logout, invite-only signup by emailed link, waitlist, DB-level signup gate
 - ✅ Password reset / forgot-password page (in-app: request → emailed one-time link → `/auth/confirm` completes the session in the browser → `/reset-password`)
-- ❌ Email change flow, account deletion, session/device management
+- ✅ Email change flow — Settings → Account; Supabase sends a confirmation link to the new address and `profiles.email` mirrors it.
+- ✅ Account deletion — Settings → Danger zone (type DELETE); removes all Storage objects (attachments + payment-method QRs) then deletes the auth user, cascading every owned row.
+- ❌ Session/device management
 - ❌ MFA
 
 ### Clients
@@ -101,7 +103,8 @@ The event log follows it: `events` is written by an `after insert or update or d
 ### Calls
 - ✅ Scheduling, statuses, email invite with ICS, public page, timezone-correct
 - ✅ Bookable from outside the app (`POST /api/v1/calls`)
-- ❌ Reschedule/edit, two-way calendar sync
+- ✅ Calendar subscribe feed — `/api/calendar/<token>.ics` (METHOD:PUBLISH, all calls, cancelled shown as CANCELLED); token lives on `profiles.calendar_token`, enabled/reset/disabled from Settings → Automation. Google/Apple/Outlook poll it.
+- ⚠️ Two-way calendar sync (Google) — deliberately deferred per plan default; ICS subscribe is the supported surface until demanded.
 - ✅ Reminders before the call — in-app notifications at 24h and 1h
 - ⚠️ Follow-up tasks — a completed call gets a "Follow up: …" to-do via the atomic `call_followup` RPC; ❌ recording/notes capture, reschedule/edit
 
