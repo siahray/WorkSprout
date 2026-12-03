@@ -186,6 +186,8 @@ existing tables.
 | Vercel env | `RESEND_API_KEY` + `EMAIL_FROM` | Invoice email; off until both are set. |
 | Vercel env | `RESEND_WEBHOOK_SECRET` | Verifies svix signatures on `POST /api/webhooks/resend/inbound` — copy the signing secret from the Resend inbound webhook. Route 503s without it. |
 | Resend + DNS | Inbound domain `in.worksprout.app` | Add the domain in Resend → Receiving, publish the MX records it gives, then point a webhook at `https://<site>/api/webhooks/resend/inbound` subscribed to `email.received`. Verify the domain for **sending** too if inbox replies should go out from `you@in.worksprout.app` (otherwise replies fall back to `EMAIL_FROM` via `reply_to`). Each user's `profiles.inbox_address` is auto-assigned on signup as `<email-local-part>@in.worksprout.app`. |
+| Vercel env | `AI_BASE_URL` + `AI_MODEL` (+ `AI_API_KEY` or `AI_GATEWAY_API_KEY`/`VERCEL_OIDC_TOKEN`) | Inbox AI triage. Defaults to the Vercel AI Gateway (`https://ai-gateway.vercel.sh/v1`, model `openai/gpt-4o-mini`); set `AI_BASE_URL` to a local vLLM/Ollama `/v1` endpoint for self-hosting — same OpenAI-compatible request shape. Triage is skipped silently when unset. |
+| Vercel env | `AI_DAILY_TOKEN_CAP` | Optional per-user daily token budget for triage (default 100,000). Usage is metered in `ai_usage_daily`. |
 | Vercel env | `CRON_SECRET` | Secures `GET /api/cron` — Vercel sends it as a Bearer token on scheduled invocations; the route 503s without it. Generate any long random string. |
 | GitHub repo secrets | `SUPABASE_ACCESS_TOKEN` | Activates the drift check above. |
 | Uptime monitor | Point at `/api/health` | Turns downtime into an alert. |
