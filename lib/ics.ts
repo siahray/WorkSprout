@@ -56,13 +56,8 @@ function fold(line: string): string {
   return parts.join('\r\n')
 }
 
-export function buildIcs(input: IcsInput): string {
-  const lines = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//WorkSprout//Calls//EN',
-    'CALSCALE:GREGORIAN',
-    'METHOD:REQUEST',
+function veventLines(input: IcsInput): string[] {
+  return [
     'BEGIN:VEVENT',
     `UID:${esc(input.uid)}`,
     `DTSTAMP:${formatUtc(new Date())}`,
@@ -80,8 +75,36 @@ export function buildIcs(input: IcsInput): string {
       : '',
     `STATUS:${input.status ?? 'CONFIRMED'}`,
     'END:VEVENT',
-    'END:VCALENDAR',
   ].filter((line) => line !== '')
+}
+
+export function buildIcs(input: IcsInput): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//WorkSprout//Calls//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:REQUEST',
+    ...veventLines(input),
+    'END:VCALENDAR',
+  ]
+
+  return `${lines.map(fold).join('\r\n')}\r\n`
+}
+
+// A subscribe feed (RFC 5545 METHOD:PUBLISH): many VEVENTs, no attendees —
+// calendar apps poll this URL and own the events themselves.
+export function buildIcsFeed(events: IcsInput[]): string {
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//WorkSprout//Calendar//EN',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'X-WR-CALNAME:WorkSprout calls',
+    ...events.flatMap(veventLines),
+    'END:VCALENDAR',
+  ]
 
   return `${lines.map(fold).join('\r\n')}\r\n`
 }
