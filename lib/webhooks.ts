@@ -95,3 +95,113 @@ export function validateWebhookUrl(raw: string): UrlCheck {
 export function nextAttemptDelaySeconds(attempts: number): number {
   return Math.min(60 * 2 ** Math.max(0, attempts - 1), 3600)
 }
+
+// --- Event catalog ----------------------------------------------------------
+
+export type WebhookEventOption = {
+  value: string
+  label: string
+}
+
+export type WebhookEventGroup = {
+  label: string
+  events: readonly WebhookEventOption[]
+}
+
+export const WEBHOOK_EVENT_GROUPS: readonly WebhookEventGroup[] = [
+  {
+    label: 'Invoices',
+    events: [
+      { value: 'invoice.created', label: 'Invoice created' },
+      { value: 'invoice.updated', label: 'Invoice updated' },
+      { value: 'invoice.sent', label: 'Invoice sent to client' },
+      { value: 'invoice.voided', label: 'Invoice voided' },
+      { value: 'invoice.deleted', label: 'Invoice deleted' },
+    ],
+  },
+  {
+    label: 'Payments',
+    events: [
+      { value: 'payment.recorded', label: 'Payment recorded' },
+      { value: 'payment.updated', label: 'Payment updated' },
+      { value: 'payment.deleted', label: 'Payment deleted' },
+      { value: 'payment.claimed', label: 'Client submitted payment proof' },
+      { value: 'payment.claim_reviewed', label: 'Payment claim approved or rejected' },
+      { value: 'payment.claim_updated', label: 'Payment claim updated' },
+    ],
+  },
+  {
+    label: 'Calls',
+    events: [
+      { value: 'call.created', label: 'Call scheduled' },
+      { value: 'call.updated', label: 'Call updated' },
+      { value: 'call.status_changed', label: 'Call status changed' },
+      { value: 'call.invite_sent', label: 'Calendar invite sent' },
+      { value: 'call.deleted', label: 'Call removed' },
+    ],
+  },
+  {
+    label: 'Clients',
+    events: [
+      { value: 'client.created', label: 'Client added' },
+      { value: 'client.updated', label: 'Client updated' },
+      { value: 'client.deleted', label: 'Client removed' },
+    ],
+  },
+  {
+    label: 'Projects & tasks',
+    events: [
+      { value: 'project.created', label: 'Project created' },
+      { value: 'project.updated', label: 'Project updated' },
+      { value: 'project.deleted', label: 'Project deleted' },
+      { value: 'task.created', label: 'Task created' },
+      { value: 'task.updated', label: 'Task updated' },
+      { value: 'task.deleted', label: 'Task deleted' },
+    ],
+  },
+  {
+    label: 'To-dos',
+    events: [
+      { value: 'todo.created', label: 'To-do created' },
+      { value: 'todo.updated', label: 'To-do updated' },
+      { value: 'todo.deleted', label: 'To-do deleted' },
+    ],
+  },
+  {
+    label: 'Expenses',
+    events: [
+      { value: 'expense.created', label: 'Expense logged' },
+      { value: 'expense.updated', label: 'Expense updated' },
+      { value: 'expense.deleted', label: 'Expense deleted' },
+    ],
+  },
+  {
+    label: 'Payout methods',
+    events: [
+      { value: 'payment_method.created', label: 'Payout method added' },
+      { value: 'payment_method.updated', label: 'Payout method updated' },
+      { value: 'payment_method.deleted', label: 'Payout method removed' },
+    ],
+  },
+] as const
+
+const WEBHOOK_EVENT_LABELS: Record<string, string> = Object.fromEntries(
+  WEBHOOK_EVENT_GROUPS.flatMap((group) => group.events.map((ev) => [ev.value, ev.label])),
+)
+
+export function formatWebhookEvent(type: string): string {
+  return WEBHOOK_EVENT_LABELS[type] ?? type
+}
+
+const EVENT_TYPE_RE = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/i
+
+export function parseWebhookEventFilter(input: {
+  allEvents: boolean
+  selected: string[]
+}): string[] | null {
+  if (input.allEvents) return []
+  const cleaned = input.selected.map((t) => t.trim()).filter(Boolean)
+  if (cleaned.length === 0 || cleaned.length > 50) return null
+  if (cleaned.some((t) => !EVENT_TYPE_RE.test(t) || t.length > 60)) return null
+  return [...new Set(cleaned)]
+}

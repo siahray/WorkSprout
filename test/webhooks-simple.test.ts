@@ -1,10 +1,13 @@
 import { test, expect } from 'bun:test'
 import { createHmac } from 'node:crypto'
 import {
+  formatWebhookEvent,
   isPrivateIp,
   nextAttemptDelaySeconds,
+  parseWebhookEventFilter,
   signWebhookPayload,
   validateWebhookUrl,
+  WEBHOOK_EVENT_GROUPS,
   WEBHOOK_MAX_ATTEMPTS,
 } from '../lib/webhooks'
 import { rateLimit, API_RATE_LIMIT } from '../lib/api-rate-limit'
@@ -94,4 +97,25 @@ test('rateLimit resets on a new window and isolates keys', () => {
   expect(rateLimit(a, t0).ok).toBe(false)
   expect(rateLimit(b, t0).ok).toBe(true)
   expect(rateLimit(a, t0 + 60_000).ok).toBe(true)
+})
+
+// --- Event catalog & filter parsing -------------------------------------------
+
+test('formatWebhookEvent maps known events to plain words and falls back cleanly', () => {
+  expect(formatWebhookEvent('payment.claimed')).toBe('Client submitted payment proof')
+  expect(formatWebhookEvent('invoice.sent')).toBe('Invoice sent to client')
+  expect(formatWebhookEvent('custom.event')).toBe('custom.event')
+  expect(WEBHOOK_EVENT_GROUPS.flatMap((g) => g.events).length).toBeGreaterThanOrEqual(30)
+})
+
+test('parseWebhookEventFilter handles All events vs selected checkboxes', () => {
+  expect(parseWebhookEventFilter({ allEvents: true, selected: ['invoice.sent'] })).toEqual([])
+  expect(parseWebhookEventFilter({ allEvents: false, selected: [] })).toBeNull()
+  expect(
+    parseWebhookEventFilter({
+      allEvents: false,
+      selected: ['invoice.sent', 'payment.claimed', 'invoice.sent'],
+    }),
+  ).toEqual(['invoice.sent', 'payment.claimed'])
+  expect(parseWebhookEventFilter({ allEvents: false, selected: ['not valid'] })).toBeNull()
 })

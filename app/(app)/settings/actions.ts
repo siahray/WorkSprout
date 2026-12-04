@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { removeAttachmentObjects } from '@/lib/attachments-server'
 import { generateApiKey } from '@/lib/api-keys'
-import { validateWebhookUrl } from '@/lib/webhooks'
+import { parseWebhookEventFilter, validateWebhookUrl } from '@/lib/webhooks'
 import { round2, type Tax } from '@/lib/tax'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
 
@@ -61,6 +61,7 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
   }
 
   revalidatePath('/settings')
+  revalidatePath('/settings/business')
   revalidatePath('/', 'layout')
   return { ok: 'Settings saved.' }
 }
@@ -152,6 +153,7 @@ export async function createApiKey(
   }
 
   revalidatePath('/settings')
+  revalidatePath('/settings/api-keys')
   return {
     ok: 'Key created. Copy it now — it will not be shown again.',
     createdKey: raw,
@@ -178,6 +180,7 @@ export async function revokeApiKey(id: string): Promise<void> {
   if (error) logError('revoke api key failed', { error })
 
   revalidatePath('/settings')
+  revalidatePath('/settings/api-keys')
 }
 
 // --- Webhook endpoints ---------------------------------------------------------
@@ -191,31 +194,21 @@ export type WebhookFormState = FormState & {
 }
 
 const MAX_WEBHOOK_ENDPOINTS = 10
-const EVENT_TYPE_RE = /^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/i
-
-function parseEventFilter(raw: string): string[] | null {
-  const types = raw
-    .split(',')
-    .map((t) => t.trim())
-    .filter(Boolean)
-  if (types.length > 50) return null
-  if (types.some((t) => !EVENT_TYPE_RE.test(t) || t.length > 60)) return null
-  return [...new Set(types)]
-}
 
 export async function createWebhookEndpoint(
   _prev: WebhookFormState,
   formData: FormData,
 ): Promise<WebhookFormState> {
   const url = text(formData, 'url').trim()
-  const eventsRaw = text(formData, 'events')
+  const allEvents = formData.get('all_events') === 'on'
+  const selected = formData.getAll('events').map((v) => (typeof v === 'string' ? v : ''))
 
   const check = validateWebhookUrl(url)
   if (!check.ok) return { error: check.error }
 
-  const events = parseEventFilter(eventsRaw)
+  const events = parseWebhookEventFilter({ allEvents, selected })
   if (!events) {
-    return { error: 'Event filters must be comma-separated names like payment.claimed — or leave blank for all.' }
+    return { error: 'Choose at least one event, or select “All events”.' }
   }
 
   const supabase = await createClient()
@@ -248,6 +241,7 @@ export async function createWebhookEndpoint(
   }
 
   revalidatePath('/settings')
+  revalidatePath('/settings/webhooks')
   return {
     ok: 'Webhook endpoint created. Copy the signing secret now — it will not be shown again.',
     createdSecret: secret,
@@ -271,6 +265,7 @@ export async function setWebhookEndpointActive(id: string, active: boolean): Pro
   if (error) logError('set webhook endpoint active failed', { error })
 
   revalidatePath('/settings')
+  revalidatePath('/settings/webhooks')
 }
 
 export async function deleteWebhookEndpoint(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -294,6 +289,7 @@ export async function deleteWebhookEndpoint(_prev: FormState, formData: FormData
   }
 
   revalidatePath('/settings')
+  revalidatePath('/settings/webhooks')
   return { ok: 'Webhook endpoint removed.' }
 }
 
@@ -385,6 +381,7 @@ export async function enableCalendarFeed(_prev: FormState, _formData: FormData):
   }
 
   revalidatePath('/settings')
+  revalidatePath('/settings/calendar')
   return { ok: 'Calendar feed enabled.' }
 }
 
@@ -404,6 +401,7 @@ export async function resetCalendarToken(_prev: FormState, _formData: FormData):
   }
 
   revalidatePath('/settings')
+  revalidatePath('/settings/calendar')
   return { ok: 'Calendar link regenerated — update your subscribed calendars.' }
 }
 
@@ -423,5 +421,6 @@ export async function disableCalendarFeed(_prev: FormState, _formData: FormData)
   }
 
   revalidatePath('/settings')
+  revalidatePath('/settings/calendar')
   return { ok: 'Calendar feed disabled.' }
 }

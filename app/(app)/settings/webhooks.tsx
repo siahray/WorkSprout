@@ -10,7 +10,8 @@ import {
   setWebhookEndpointActive,
   type WebhookFormState,
 } from './actions'
-import { alertError, alertOk, btnDanger, btnGhost, input, rowHover, th, tableHead } from '@/lib/ui'
+import { alertError, alertOk, btnDanger, btnGhost, input, label as labelCls, rowHover, th, tableHead } from '@/lib/ui'
+import { formatWebhookEvent, WEBHOOK_EVENT_GROUPS } from '@/lib/webhooks'
 
 export type WebhookEndpointRow = {
   id: string
@@ -62,7 +63,36 @@ export function WebhooksCard({
   endpoints: WebhookEndpointRow[]
   deliveries: WebhookDeliveryRow[]
 }) {
-  const [state, action, pending] = useActionState<WebhookFormState, FormData>(createWebhookEndpoint, {})
+  const [allEvents, setAllEvents] = useState(true)
+  const [selectedEvents, setSelectedEvents] = useState<string[]>([])
+
+  const [state, action, pending] = useActionState<WebhookFormState, FormData>(
+    async (prev, formData) => {
+      const result = await createWebhookEndpoint(prev, formData)
+      if (result.ok) {
+        setAllEvents(true)
+        setSelectedEvents([])
+      }
+      return result
+    },
+    {},
+  )
+
+  function toggleAllEvents(checked: boolean) {
+    setAllEvents(checked)
+    if (checked) setSelectedEvents([])
+  }
+
+  function toggleEvent(value: string) {
+    if (allEvents) {
+      setAllEvents(false)
+      setSelectedEvents([value])
+      return
+    }
+    setSelectedEvents((prev) =>
+      prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value],
+    )
+  }
 
   return (
     <div className="space-y-6">
@@ -106,19 +136,56 @@ export function WebhooksCard({
             className={input}
           />
         </Field>
-        <Field
-          label="Event filter"
-          htmlFor="webhook_events"
-          hint="Comma-separated types like payment.claimed, invoice.sent. Leave blank for every event."
-        >
-          <input
-            id="webhook_events"
-            name="events"
-            type="text"
-            placeholder="payment.claimed, invoice.sent"
-            className={input}
-          />
-        </Field>
+        <fieldset className="space-y-3">
+          <legend className={labelCls}>Events to send</legend>
+
+          <label className="flex items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              name="all_events"
+              checked={allEvents}
+              onChange={(event) => toggleAllEvents(event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-ink-4 accent-ink text-sprout focus:ring-sprout"
+            />
+            <span>
+              <span className="font-medium text-ink">All events</span>
+              <span className="block text-xs text-ink-3">
+                Send every activity update, or uncheck to choose specific events below.
+              </span>
+            </span>
+          </label>
+
+          <div className="grid gap-4 rounded-control border border-line bg-canvas/50 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            {WEBHOOK_EVENT_GROUPS.map((group) => (
+              <div key={group.label} className="space-y-2">
+                <p className="text-xs font-semibold text-ink-2">{group.label}</p>
+                <div className="space-y-1.5">
+                  {group.events.map((ev) => {
+                    const checked = !allEvents && selectedEvents.includes(ev.value)
+                    return (
+                      <label
+                        key={ev.value}
+                        className={`flex items-start gap-2 text-sm ${
+                          allEvents ? 'text-ink-3' : 'text-ink'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          name="events"
+                          value={ev.value}
+                          checked={checked}
+                          onChange={() => toggleEvent(ev.value)}
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded border-ink-4 accent-ink text-sprout focus:ring-sprout"
+                        />
+                        <span>{ev.label}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        </fieldset>
 
         {state.error && (
           <p role="alert" className={alertError}>
@@ -152,8 +219,11 @@ export function WebhooksCard({
                     </span>
                     <span className="text-xs text-ink-3">Added {endpoint.createdAt}</span>
                   </td>
-                  <td className="px-5 py-3 text-ink-2">
-                    {endpoint.events.length ? endpoint.events.join(', ') : 'All events'}
+                  <td
+                    className="px-5 py-3 text-ink-2"
+                    title={endpoint.events.length ? endpoint.events.join(', ') : undefined}
+                  >
+                    {endpoint.events.length ? endpoint.events.map(formatWebhookEvent).join(', ') : 'All events'}
                   </td>
                   <td className="px-5 py-3">
                     <span
@@ -207,7 +277,9 @@ export function WebhooksCard({
               <tbody className="divide-y divide-line">
                 {deliveries.map((delivery) => (
                   <tr key={delivery.id} className={rowHover}>
-                    <td className="px-5 py-3 font-mono text-xs">{delivery.eventType ?? '—'}</td>
+                    <td className="px-5 py-3 text-ink" title={delivery.eventType ?? undefined}>
+                      {delivery.eventType ? formatWebhookEvent(delivery.eventType) : '—'}
+                    </td>
                     <td className="max-w-0 px-5 py-3">
                       <span className="block truncate font-mono text-xs text-ink-2" title={delivery.endpointUrl}>
                         {delivery.endpointUrl}
