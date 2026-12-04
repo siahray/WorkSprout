@@ -11,17 +11,20 @@ import { AttachmentSection } from '@/components/attachments/attachment-section'
 import { PaymentForm } from './payment-form'
 import { PaymentEditDialog } from './payment-edit-dialog'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { formatDate, formatDateTime, peso } from '@/lib/format'
+import { formatDate, formatDateTime, formatPercent, manilaToday, peso } from '@/lib/format'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
+import { extractLateFee, round2 } from '@/lib/tax'
 import { paymentMethodCategoryLabel } from '@/lib/payment-methods'
 import type { Attachment } from '@/lib/attachments'
-import { btnPrimary, btnSecondary, btnDanger, btnGhost, card, focus } from '@/lib/ui'
+import { btnDanger, btnGhost, btnMango, btnPrimary, btnSecondary, card, focus } from '@/lib/ui'
 import {
+  applyInvoiceLateFee,
   confirmPaymentClaim,
   deleteInvoice,
   deletePayment,
   markInvoiceSent,
   rejectPaymentClaim,
+  removeInvoiceLateFee,
   sendInvoice,
   voidInvoice,
 } from '../actions'
@@ -54,31 +57,40 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const invoice = await fetchInvoiceSnapshot(supabase, id, userId)
   if (!invoice) notFound()
 
-  const { data: paymentsData } = await supabase
-    .from('payments')
-    .select('id, amount, paid_at, method, note')
-    .eq('invoice_id', id)
-    .order('paid_at', { ascending: false })
+  const [{ data: paymentsData }, { data: attachmentsData }, { data: claimsRows }, { data: profile }] =
+    await Promise.all([
+      supabase
+        .from('payments')
+        .select('id, amount, paid_at, method, note')
+        .eq('invoice_id', id)
+        .order('paid_at', { ascending: false }),
+      supabase
+        .from('attachments')
+        .select('id, name, path, mime_type, size_bytes, created_at')
+        .eq('invoice_id', id)
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('payment_claims')
+        .select(
+          'id, sender_account_name, sender_account_number, reference_number, amount, status, created_at, payment_method:payment_methods(category, label)',
+        )
+        .eq('invoice_id', id)
+        .order('created_at', { ascending: false }),
+      supabase.from('profiles').select('taxes').eq('id', userId).maybeSingle(),
+    ])
   const payments = (paymentsData ?? []) as PaymentRow[]
-
-  const { data: attachmentsData } = await supabase
-    .from('attachments')
-    .select('id, name, path, mime_type, size_bytes, created_at')
-    .eq('invoice_id', id)
-    .order('created_at', { ascending: false })
   const attachments = (attachmentsData ?? []) as Attachment[]
-
-  const { data: claimsRows } = await supabase
-    .from('payment_claims')
-    .select(
-      'id, sender_account_name, sender_account_number, reference_number, amount, status, created_at, payment_method:payment_methods(category, label)',
-    )
-    .eq('invoice_id', id)
-    .order('created_at', { ascending: false })
   const claims = (claimsRows ?? []) as unknown as ClaimRow[]
 
   const canVoid = invoice.baseStatus !== 'void' && invoice.status !== 'paid'
   const hasEmail = Boolean(invoice.client?.email)
+  const appliedLateFee = extractLateFee(invoice.taxes)
+  const profileLateFee = extractLateFee(profile?.taxes)
+  const isOverdue =
+    invoice.baseStatus === 'sent' &&
+    Boolean(invoice.dueDate) &&
+    invoice.dueDate! < manilaToday() &&
+    invoice.balance > 0
 
   return (
     <>
@@ -137,6 +149,57 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
               </p>
             )}
           </section>
+
+          {(appliedLateFee || (isOverdue && profileLateFee)) &&
+            invoice.status !== 'void' &&
+            invoice.status !== 'paid' && (
+              <section className={`${card} ${appliedLateFee ? '' : 'border-mango/50'} p-5`}>
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold text-ink-2">Late fee</h2>
+                  {appliedLateFee && (
+                    <span className="rounded-chip bg-mango-wash px-2 py-0.5 text-meta font-semibold text-mango-deep">
+                      Applied
+                    </span>
+                  )}
+                </div>
+                {appliedLateFee ? (
+                  <>
+                    <p className="mt-2 text-xs text-ink-2">
+                      {appliedLateFee.label} ({formatPercent(appliedLateFee.rate)}) is included in this invoice&rsquo;s total.
+                    </p>
+                    <div className="mt-3">
+                      <ConfirmAction
+                        action={removeInvoiceLateFee}
+                        id={id}
+                        message={`Remove ${appliedLateFee.label} (${formatPercent(appliedLateFee.rate)}) from invoice ${invoice.number}?`}
+                        className={`${btnSecondary} px-3! py-1.5! text-xs`}
+                      >
+                        Remove late fee
+                      </ConfirmAction>
+                    </div>
+                  </>
+                ) : (
+                  profileLateFee && (
+                    <>
+                      <p className="mt-2 text-xs text-ink-2">
+                        This invoice is past its due date. Apply your optional {profileLateFee.label} (
+                        {formatPercent(profileLateFee.rate)} · +{peso(round2((invoice.subtotal * profileLateFee.rate) / 100))})?
+                      </p>
+                      <div className="mt-3">
+                        <ConfirmAction
+                          action={applyInvoiceLateFee}
+                          id={id}
+                          message={`Apply ${profileLateFee.label} (${formatPercent(profileLateFee.rate)}) to invoice ${invoice.number}?`}
+                          className={`${btnMango} px-3! py-1.5! text-xs`}
+                        >
+                          Apply late fee
+                        </ConfirmAction>
+                      </div>
+                    </>
+                  )
+                )}
+              </section>
+            )}
 
           {claims.length > 0 && (
             <section className={`${card} p-5`}>

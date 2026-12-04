@@ -6,8 +6,8 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { claimFormSubmission, releaseFormClaim, storeFormResponse } from '@/lib/form-idempotency'
 import { attachmentPathsForParent, removeAttachmentObjects } from '@/lib/attachments-server'
-import { decimalHours } from '@/lib/format'
-import { coerceTaxes, round2, taxTotal } from '@/lib/tax'
+import { decimalHours, manilaToday } from '@/lib/format'
+import { coerceTaxes, extractLateFee, round2, taxTotal } from '@/lib/tax'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { claimError } from '@/lib/payment-methods'
 import { insertInvoiceDraft } from '@/lib/invoice-draft'
@@ -294,7 +294,7 @@ export async function updateInvoice(_prev: FormState, formData: FormData): Promi
 
   // The invoice's own tax snapshot is reused, so correcting an amount never
   // silently applies a tax change the user has since made on their profile.
-  const taxes = coerceTaxes(current.taxes)
+  const taxes = coerceTaxes(current.taxes, { includeLateFee: true })
   const subtotal = round2(items.reduce((sum, i) => sum + round2(i.quantity * i.unit_rate), 0))
   const taxAmount = taxTotal(subtotal, taxes)
   const total = round2(subtotal + taxAmount)
@@ -517,6 +517,110 @@ export async function deleteInvoice(_prev: FormState, formData: FormData): Promi
   revalidatePath('/invoices')
   revalidatePath('/time')
   redirect('/invoices')
+}
+
+export async function applyInvoiceLateFee(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That invoice could not be found.' }
+
+  const supabase = await createClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const [{ data: invoice }, { data: profile }] = await Promise.all([
+    supabase
+      .from('invoice_balances')
+      .select('id, status, base_status, due_date, subtotal, taxes, balance')
+      .eq('id', id)
+      .eq('user_id', userId)
+      .maybeSingle(),
+    supabase.from('profiles').select('taxes').eq('id', userId).maybeSingle(),
+  ])
+
+  if (!invoice) return { error: 'That invoice could not be found.' }
+  if (invoice.base_status !== 'sent' || invoice.status === 'paid' || Number(invoice.balance) <= 0) {
+    return { error: 'Late fees can only be applied to unpaid sent invoices.' }
+  }
+  const today = manilaToday()
+  if (!invoice.due_date || invoice.due_date >= today) {
+    return { error: 'This invoice is not past its due date yet.' }
+  }
+
+  const lateFee = extractLateFee(profile?.taxes)
+  if (!lateFee) {
+    return { error: 'Enable an optional late fee in Settings → Business first.' }
+  }
+  if (extractLateFee(invoice.taxes)) {
+    return { error: 'A late fee has already been applied to this invoice.' }
+  }
+
+  const subtotal = round2(Number(invoice.subtotal))
+  const nextTaxes = [...coerceTaxes(invoice.taxes), lateFee]
+  const nextTaxAmount = taxTotal(subtotal, nextTaxes)
+  const nextTotal = round2(subtotal + nextTaxAmount)
+
+  const { error } = await supabase
+    .from('invoices')
+    .update({ taxes: nextTaxes, tax_amount: nextTaxAmount, total: nextTotal })
+    .eq('id', id)
+    .eq('user_id', userId)
+  if (error) {
+    logError('apply invoice late fee failed', { error })
+    return { error: 'Could not apply the late fee — please try again.' }
+  }
+
+  revalidatePath(`/invoices/${id}`)
+  revalidatePath('/invoices')
+  revalidatePath('/reports')
+  revalidatePath('/dashboard')
+  return { ok: 'Late fee applied.' }
+}
+
+export async function removeInvoiceLateFee(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That invoice could not be found.' }
+
+  const supabase = await createClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { data: invoice } = await supabase
+    .from('invoice_balances')
+    .select('id, status, base_status, subtotal, taxes')
+    .eq('id', id)
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  if (!invoice) return { error: 'That invoice could not be found.' }
+  if (invoice.base_status === 'void' || invoice.status === 'paid') {
+    return { error: 'You cannot change charges on a paid or void invoice.' }
+  }
+  if (!extractLateFee(invoice.taxes)) {
+    return { error: 'This invoice does not have a late fee applied.' }
+  }
+
+  const subtotal = round2(Number(invoice.subtotal))
+  const nextTaxes = coerceTaxes(invoice.taxes)
+  const nextTaxAmount = taxTotal(subtotal, nextTaxes)
+  const nextTotal = round2(subtotal + nextTaxAmount)
+
+  const { error } = await supabase
+    .from('invoices')
+    .update({ taxes: nextTaxes, tax_amount: nextTaxAmount, total: nextTotal })
+    .eq('id', id)
+    .eq('user_id', userId)
+  if (error) {
+    logError('remove invoice late fee failed', { error })
+    return { error: 'Could not remove the late fee — please try again.' }
+  }
+
+  revalidatePath(`/invoices/${id}`)
+  revalidatePath('/invoices')
+  revalidatePath('/reports')
+  revalidatePath('/dashboard')
+  return { ok: 'Late fee removed.' }
 }
 
 export async function addPayment(_prev: FormState, formData: FormData): Promise<FormState> {

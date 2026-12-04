@@ -9,7 +9,7 @@ import { buildCashflow, buildPnl, summarizeTaxes } from '@/lib/reports'
 import { isUuid } from '@/lib/validation'
 import { addMonths, monthEnd, monthLabel, monthStart, resolveRange } from '@/lib/period'
 import { formatPercent, formatDate, nowDateInput, peso } from '@/lib/format'
-import { btnGhost, btnPrimary, card, focus, input, label, rowHover, tableHead, th } from '@/lib/ui'
+import { btnPrimary, card, focus, input, label, rowHover, tableHead, th } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 
 export const metadata: Metadata = {
@@ -81,6 +81,7 @@ export default async function ReportsPage({
     return [
       { label: 'This month', from: monthStart(today), to: today },
       { label: 'Last month', from: lastMonth, to: monthEnd(lastMonth) },
+      { label: 'Last 3 months', from: monthStart(addMonths(today, -2)), to: today },
       { label: 'This year', from: `${today.slice(0, 4)}-01-01`, to: today },
     ]
   })()
@@ -112,19 +113,29 @@ export default async function ReportsPage({
           ))}
         </select>
       </div>
-      <button type="submit" className={btnPrimary}>
-        Apply
-      </button>
-      <div className="flex flex-wrap gap-2">
-        {presets.map((preset) => (
-          <Link
-            key={preset.label}
-            href={`/reports?from=${preset.from}&to=${preset.to}${clientFilter ? `&client=${clientFilter}` : ''}`}
-            className={`${btnGhost} px-3! py-1.5! text-xs ${focus}`}
-          >
-            {preset.label}
-          </Link>
-        ))}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" className={btnPrimary}>
+          Apply
+        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {presets.map((preset) => {
+            const active = range.from === preset.from && range.to === preset.to
+            return (
+              <Link
+                key={preset.label}
+                href={`/reports?from=${preset.from}&to=${preset.to}${clientFilter ? `&client=${clientFilter}` : ''}`}
+                aria-current={active ? 'page' : undefined}
+                className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${focus} ${
+                  active
+                    ? 'border-sprout/40 bg-sprout-wash text-sprout-deep'
+                    : 'border-line-strong bg-canvas/70 text-ink-2 hover:border-ink-4 hover:bg-canvas hover:text-ink'
+                }`}
+              >
+                {preset.label}
+              </Link>
+            )
+          })}
+        </div>
       </div>
     </form>
   )

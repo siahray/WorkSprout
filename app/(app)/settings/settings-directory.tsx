@@ -64,7 +64,7 @@ export function SettingsDirectory({ groups }: { groups: SettingGroup[] }) {
             onKeyDown={(event) => {
               if (event.key === 'Escape' && query) setQuery('')
             }}
-            placeholder="Search settings (e.g. taxes, password, webhooks)…"
+            placeholder="Search settings (e.g. charges, late fee, password)…"
             aria-label="Search settings"
             className={`${input} pl-9`}
           />

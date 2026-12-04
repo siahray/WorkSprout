@@ -27,7 +27,7 @@ export function NavFooter({
       </Link>
       <form action={logout} className="mt-1">
         <button
-          className={`inline-flex w-full items-center justify-center gap-2 rounded-control px-3 py-2 text-small font-medium text-white/60 transition-colors hover:bg-white/[0.06] hover:text-white ${focus}`}
+          className={`inline-flex w-full items-center justify-center gap-2 rounded-control px-3 py-2 text-small font-medium text-white/45 transition-colors hover:bg-danger/10 hover:text-white ${focus}`}
         >
           Sign out
         </button>

@@ -320,7 +320,7 @@ export function summarizeTaxes(
   for (const invoice of invoices) {
     if (invoice.issue_date < from || invoice.issue_date > to) continue
     const subtotal = Number(invoice.subtotal)
-    const taxes = coerceTaxes(invoice.taxes)
+    const taxes = coerceTaxes(invoice.taxes, { includeLateFee: true })
     totalSales += subtotal
     // The stored total is what the invoice actually charged; the per-line
     // breakdown below re-derives it from the snapshot (same rules, same
