@@ -5,15 +5,17 @@ export function Field({
   label,
   htmlFor,
   hint,
+  className = '',
   children,
 }: {
   label: string
   htmlFor: string
   hint?: string
+  className?: string
   children: ReactNode
 }) {
   return (
-    <div className="space-y-1.5">
+    <div className={`space-y-1.5 ${className}`}>
       <label htmlFor={htmlFor} className={labelCls}>
         {label}
       </label>

@@ -41,45 +41,77 @@ export function TimeEntryForm({
     <form action={formAction} aria-busy={pending} className={bare ? 'space-y-5' : `${card} space-y-5 p-6`}>
       {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
 
-      <Field label="Task" htmlFor="task_id">
-        <select id="task_id" name="task_id" required defaultValue={defaults.task_id ?? ''} className={input}>
-          <option value="" disabled>
-            Choose a task…
-          </option>
-          {withTasks.map((p) => (
-            <optgroup key={p.id} label={`${p.clientName ? `${p.clientName} · ` : ''}${p.name}`}>
-              {p.tasks.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.title}
-                </option>
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,55fr)_minmax(0,45fr)]">
+        <div className="space-y-5">
+          <Field label="Task" htmlFor="task_id">
+            <select id="task_id" name="task_id" required defaultValue={defaults.task_id ?? ''} className={input}>
+              <option value="" disabled>
+                Choose a task…
+              </option>
+              {withTasks.map((p) => (
+                <optgroup key={p.id} label={`${p.clientName ? `${p.clientName} · ` : ''}${p.name}`}>
+                  {p.tasks.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.title}
+                    </option>
+                  ))}
+                </optgroup>
               ))}
-            </optgroup>
-          ))}
-        </select>
-      </Field>
+            </select>
+          </Field>
 
-      <div className="grid gap-5 sm:grid-cols-3">
-        <Field label="Date" htmlFor="date">
-          <input id="date" name="date" type="date" required defaultValue={defaults.date ?? nowDateInput()} className={input} />
-        </Field>
-        <Field label="Start" htmlFor="start">
-          <input id="start" name="start" type="time" required defaultValue={defaults.start ?? '09:00'} className={input} />
-        </Field>
-        <Field label="End" htmlFor="end">
-          <input id="end" name="end" type="time" required defaultValue={defaults.end ?? '10:00'} className={input} />
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3">
+            <div className="lg:col-span-2 xl:col-span-1">
+              <Field label="Date" htmlFor="date">
+                <input
+                  id="date"
+                  name="date"
+                  type="date"
+                  required
+                  defaultValue={defaults.date ?? nowDateInput()}
+                  className={input}
+                />
+              </Field>
+            </div>
+            <Field label="Start" htmlFor="start">
+              <input
+                id="start"
+                name="start"
+                type="time"
+                required
+                defaultValue={defaults.start ?? '09:00'}
+                className={input}
+              />
+            </Field>
+            <Field label="End" htmlFor="end">
+              <input
+                id="end"
+                name="end"
+                type="time"
+                required
+                defaultValue={defaults.end ?? '10:00'}
+                className={input}
+              />
+            </Field>
+          </div>
+        </div>
+
+        <Field
+          label="Note"
+          htmlFor="note"
+          hint="Optional — what did you work on?"
+          className="flex h-full flex-col"
+        >
+          <textarea
+            id="note"
+            name="note"
+            rows={4}
+            defaultValue={defaults.note ?? ''}
+            placeholder="Describe the work…"
+            className={`${input} min-h-[104px] flex-1 resize-y`}
+          />
         </Field>
       </div>
-
-      <Field label="Note" htmlFor="note" hint="Optional — what did you work on?">
-        <textarea
-          id="note"
-          name="note"
-          rows={2}
-          defaultValue={defaults.note ?? ''}
-          placeholder="Describe the work…"
-          className={`${input} resize-y`}
-        />
-      </Field>
 
       <label className="flex items-center gap-2.5 text-sm">
         <input
