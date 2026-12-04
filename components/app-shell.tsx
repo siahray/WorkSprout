@@ -27,8 +27,6 @@ export function AppShell({
     <div className="min-h-screen bg-canvas text-ink lg:h-screen lg:overflow-hidden print:h-auto print:overflow-visible">
       <TimerSync running={active != null} />
       <div className="lg:grid lg:h-full lg:grid-cols-[260px_1fr] print:block print:h-auto">
-        {/* The rail carries no section label: there is one group of links, so a
-            label above it would be decoration. */}
         <aside
           className="hidden flex-col overflow-hidden bg-ink lg:flex lg:h-full print:hidden"
           style={railSurface}
@@ -42,7 +40,7 @@ export function AppShell({
               <Logo size={32} />
             </Link>
           </div>
-          <nav className="flex-1 overflow-hidden px-3">
+          <nav className="flex-1 overflow-y-auto overscroll-contain px-3">
             <NavLinks />
           </nav>
           <div className="border-t border-white/10 p-4">
