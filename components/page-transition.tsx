@@ -26,10 +26,14 @@ export function PageTransition({ children }: { children: ReactNode }) {
 
   useIsomorphicLayoutEffect(() => {
     if (previous.current === pathname) return
+    const isRouteChange = previous.current !== null
     previous.current = pathname
 
     const el = ref.current
     if (!el) return
+    if (isRouteChange) {
+      el.closest('[data-app-scroll]')?.scrollTo(0, 0)
+    }
     // Restart the CSS animation. Reading offsetWidth forces a reflow, so the
     // browser commits the removal before the class is added back.
     el.classList.remove('animate-page-in')
