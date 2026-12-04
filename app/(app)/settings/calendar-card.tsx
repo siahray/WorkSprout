@@ -8,7 +8,7 @@ import {
   enableCalendarFeed,
   resetCalendarToken,
 } from './actions'
-import { alertError, alertOk, btnGhost, btnSecondary, input } from '@/lib/ui'
+import { alertError, alertOk, btnGhost, btnSecondary, card, input } from '@/lib/ui'
 
 function BusyLabel({ children }: { children: React.ReactNode }) {
   const { pending } = useFormStatus()
@@ -31,7 +31,7 @@ export function CalendarCard({ feedUrl }: { feedUrl: string | null }) {
   }
 
   return (
-    <div className="rounded-card border border-line bg-panel p-5">
+    <div className={`${card} p-6`}>
       <h3 className="text-lg font-bold tracking-tight">Calendar sync</h3>
       <p className="mt-1 text-sm text-ink-2">
         Subscribe to your calls from Google Calendar, Apple Calendar, or Outlook. The feed is

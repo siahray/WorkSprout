@@ -1,18 +1,9 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
-import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
-import { formatDate } from '@/lib/format'
-import { SettingsForm } from './settings-form'
-import { PasswordForm } from './password-form'
-import { ApiKeysCard, type ApiKeyRow } from './api-keys'
-import { WebhooksCard, type WebhookDeliveryRow, type WebhookEndpointRow } from './webhooks'
-import { FeedbackForm } from '../feedback/feedback-form'
-import { CalendarCard } from './calendar-card'
-import { EmailForm } from './email-form'
-import { DangerZone } from './danger-zone'
-import { siteUrl } from '@/lib/site'
-import { card, eyebrow } from '@/lib/ui'
+import { createClient } from '@/lib/supabase/server'
+import { card } from '@/lib/ui'
+import { SettingsDirectory, type SettingGroup } from './settings-directory'
 
 export const metadata: Metadata = {
   title: 'Settings · WorkSprout',
@@ -24,132 +15,114 @@ export default async function SettingsPage() {
   const userId = claimsData?.claims?.sub
   if (!userId) redirect('/login')
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name, business_name, business_address, business_phone, taxes, calendar_token')
-    .eq('id', userId)
-    .maybeSingle()
+  const email = (claimsData?.claims?.email as string | undefined) ?? ''
 
-  // Only active keys are listed; revoked ones are kept in the table as an audit
-  // trail but have nothing left to act on.
-  const { data: keyRows } = await supabase
-    .from('api_keys')
-    .select('id, name, prefix, created_at, last_used_at')
-    .eq('user_id', userId)
-    .is('revoked_at', null)
-    .order('created_at', { ascending: false })
+  const [profileRes, keysRes, webhooksRes] = await Promise.all([
+    supabase
+      .from('profiles')
+      .select('business_name, full_name, calendar_token')
+      .eq('id', userId)
+      .maybeSingle(),
+    supabase
+      .from('api_keys')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .is('revoked_at', null),
+    supabase
+      .from('webhook_endpoints')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId),
+  ])
 
-  const keys: ApiKeyRow[] = (keyRows ?? []).map((row) => ({
-    id: row.id as string,
-    name: row.name as string,
-    prefix: row.prefix as string,
-    createdAt: formatDate(row.created_at as string),
-    lastUsedAt: row.last_used_at ? formatDate(row.last_used_at as string) : null,
-  }))
+  const profile = profileRes.data
+  const businessLabel =
+    (profile?.business_name as string | null)?.trim() ||
+    (profile?.full_name as string | null)?.trim() ||
+    'Not set'
+  const keyCount = keysRes.count ?? 0
+  const webhookCount = webhooksRes.count ?? 0
+  const calendarEnabled = Boolean(profile?.calendar_token)
 
-  const { data: endpointRows } = await supabase
-    .from('webhook_endpoints')
-    .select('id, url, events, active, created_at')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-
-  const endpoints: WebhookEndpointRow[] = (endpointRows ?? []).map((row) => ({
-    id: row.id as string,
-    url: row.url as string,
-    events: (row.events as string[] | null) ?? [],
-    active: row.active as boolean,
-    createdAt: formatDate(row.created_at as string),
-  }))
-
-  const { data: deliveryRows } = await supabase
-    .from('webhook_deliveries')
-    .select('id, status, attempts, last_error, created_at, endpoint:webhook_endpoints(url), event:events(type)')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-    .limit(15)
-
-  const deliveries: WebhookDeliveryRow[] = (deliveryRows ?? []).map((row) => {
-    const endpoint = Array.isArray(row.endpoint) ? row.endpoint[0] : row.endpoint
-    const event = Array.isArray(row.event) ? row.event[0] : row.event
-    return {
-      id: row.id as string,
-      eventType: (event as { type?: string } | null)?.type ?? null,
-      status: row.status as string,
-      attempts: row.attempts as number,
-      lastError: (row.last_error as string | null) ?? null,
-      createdAt: formatDate(row.created_at as string),
-      endpointUrl: (endpoint as { url?: string } | null)?.url ?? '—',
-    }
-  })
-
-  const calendarToken = (profile?.calendar_token as string | null) ?? null
-  const base = await siteUrl()
-  const feedUrl = calendarToken && base ? `${base}/api/calendar/${calendarToken}.ics` : null
+  const groups: SettingGroup[] = [
+    {
+      heading: 'Business',
+      items: [
+        {
+          href: '/settings/business',
+          title: 'Business & Invoice Defaults',
+          description: 'Business name, contact info, address, and default invoice tax lines.',
+          meta: businessLabel,
+          keywords: ['name', 'phone', 'address', 'tax', 'taxes', 'vat', 'invoice', 'profile'],
+          icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 9h1m4 0h1m-6 4h1m4 0h1m-4 8v-4h2v4',
+        },
+      ],
+    },
+    {
+      heading: 'Account',
+      items: [
+        {
+          href: '/settings/account',
+          title: 'Email & Security',
+          description: 'Update your sign-in email, change your password, or delete your account.',
+          meta: email,
+          keywords: ['email', 'password', 'security', 'delete', 'danger zone', 'login'],
+          icon: 'M12 15v2m-6 4h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2Zm10-10V7a4 4 0 0 0-8 0v4h8Z',
+        },
+      ],
+    },
+    {
+      heading: 'Automation',
+      items: [
+        {
+          href: '/settings/api-keys',
+          title: 'API Keys',
+          description: 'Create and revoke bearer keys for polling events or writing records.',
+          meta: keyCount === 1 ? '1 active' : `${keyCount} active`,
+          keywords: ['api', 'keys', 'bearer', 'token', 'events', 'make', 'n8n', 'zapier'],
+          icon: 'M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777Zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4',
+        },
+        {
+          href: '/settings/webhooks',
+          title: 'Webhooks',
+          description: 'Push selected activity updates to your HTTPS endpoints and check deliveries.',
+          meta: webhookCount === 1 ? '1 endpoint' : `${webhookCount} endpoints`,
+          keywords: ['webhooks', 'endpoint', 'url', 'hmac', 'signature', 'events', 'deliveries'],
+          icon: 'M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2m15.43 1.98A4 4 0 0 0 22 13c0-2.21-1.79-4-4-4h-1.26A8 8 0 1 0 3 16.29',
+        },
+        {
+          href: '/settings/calendar',
+          title: 'Calendar Sync',
+          description: 'Subscribe to your scheduled calls from Google, Apple, or Outlook Calendar.',
+          meta: calendarEnabled ? 'Enabled' : 'Off',
+          keywords: ['calendar', 'ics', 'feed', 'google', 'apple', 'outlook', 'calls', 'sync'],
+          icon: 'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+        },
+      ],
+    },
+    {
+      heading: 'Support',
+      items: [
+        {
+          href: '/settings/feedback',
+          title: 'Send Feedback',
+          description: 'Found a bug or have an idea? Message the team directly.',
+          keywords: ['feedback', 'bug', 'idea', 'report', 'help', 'support'],
+          icon: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z',
+        },
+      ],
+    },
+  ]
 
   return (
     <div className="mx-auto max-w-3xl">
-      <PageHeader title="Settings" description="Business details and taxes used on your invoices.">
-        <span className={`${card} px-3 py-1.5 text-sm text-ink-2`}>{claimsData?.claims?.email}</span>
+      <PageHeader
+        title="Settings"
+        description="Choose a category below to manage your workspace, account, or automations."
+      >
+        <span className={`${card} px-3 py-1.5 text-sm text-ink-2`}>{email}</span>
       </PageHeader>
-      <div className="space-y-10">
-        <section className="space-y-4">
-          <h2 className={eyebrow}>Business</h2>
-          <SettingsForm defaults={profile ?? {}} />
-        </section>
 
-        <section className="space-y-4">
-          <h2 className={eyebrow}>Account</h2>
-          <div className="space-y-10">
-            <div className={`${card} space-y-5 p-6`}>
-              <div>
-                <h3 className="text-lg font-bold tracking-tight">Email</h3>
-                <p className="mt-1 text-sm text-ink-2">
-                  Change the address you sign in with. A confirmation link goes to the new inbox.
-                </p>
-              </div>
-              <EmailForm currentEmail={(claimsData?.claims?.email as string) ?? ''} />
-            </div>
-            <div className={`${card} space-y-5 p-6`}>
-              <div>
-                <h3 className="text-lg font-bold tracking-tight">Password</h3>
-                <p className="mt-1 text-sm text-ink-2">Change the password you use to sign in.</p>
-              </div>
-              <PasswordForm />
-            </div>
-            <div className={`${card} space-y-5 p-6 border-danger/25`}>
-              <div>
-                <h3 className="text-lg font-bold tracking-tight text-danger">Danger zone</h3>
-                <p className="mt-1 text-sm text-ink-2">
-                  Permanently delete your account and everything in it.
-                </p>
-              </div>
-              <DangerZone />
-            </div>
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <h2 className={eyebrow}>Automation</h2>
-          <div className="space-y-10">
-            <ApiKeysCard keys={keys} />
-            <WebhooksCard endpoints={endpoints} deliveries={deliveries} />
-            <CalendarCard feedUrl={feedUrl} />
-          </div>
-        </section>
-
-        <section className="space-y-4">
-          <h2 className={eyebrow}>Support</h2>
-          <div className={`${card} space-y-5 p-6`}>
-            <div>
-              <h3 className="text-lg font-bold tracking-tight">Send feedback</h3>
-              <p className="mt-1 text-sm text-ink-2">
-                Found a bug or have an idea? We read every message during the beta.
-              </p>
-            </div>
-            <FeedbackForm page="/settings" />
-          </div>
-        </section>
-      </div>
+      <SettingsDirectory groups={groups} />
     </div>
   )
 }
