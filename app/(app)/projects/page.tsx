@@ -60,7 +60,7 @@ export default async function ProjectsPage() {
       <>
         <PageHeader title="Projects" description="Group tasks, tracked time, and invoices under a client.">
           <Link href="/projects/new" className={`${btnPrimary} ${focus}`}>
-            New project
+            New Project
           </Link>
         </PageHeader>
         <EmptyState
@@ -77,7 +77,7 @@ export default async function ProjectsPage() {
     <>
       <PageHeader title="Projects" description="Group tasks, tracked time, and invoices under a client.">
         <Link href="/projects/new" className={`${btnPrimary} ${focus}`}>
-          New project
+          New Project
         </Link>
       </PageHeader>
 

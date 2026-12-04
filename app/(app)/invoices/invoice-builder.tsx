@@ -175,7 +175,7 @@ export function InvoiceBuilder({
           <Field label="Issue date" htmlFor="issue_date">
             <input id="issue_date" name="issue_date" type="date" required defaultValue={nowDateInput()} className={input} />
           </Field>
-          <Field label="Due date" htmlFor="due_date" hint="Optional">
+          <Field label="Due Date" htmlFor="due_date" hint="Optional">
             <input id="due_date" name="due_date" type="date" className={input} />
           </Field>
         </div>
@@ -183,7 +183,7 @@ export function InvoiceBuilder({
 
       <section className={`${card} p-6`}>
         <div className="flex items-center justify-between">
-          <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Unbilled time</h2>
+          <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Unbilled Time</h2>
           <span className="text-sm text-ink-3">{timeLines.length} of {visibleGroups.length} selected</span>
         </div>
 
@@ -229,7 +229,7 @@ export function InvoiceBuilder({
       </section>
 
       <section className={`${card} p-6`}>
-        <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Other items</h2>
+        <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Other Items</h2>
         <p className="mt-1 text-sm text-ink-2">Add fixed fees, expenses, or discounts (use a negative rate to subtract).</p>
 
         <div className="mt-4 space-y-3">
@@ -285,7 +285,7 @@ export function InvoiceBuilder({
         </div>
 
         <button type="button" onClick={addManual} className={`${btnSecondary} mt-4`}>
-          Add line
+          Add Line
         </button>
       </section>
 
@@ -320,7 +320,7 @@ export function InvoiceBuilder({
         )}
 
         <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton pendingText="Creating…">Create invoice</SubmitButton>
+          <SubmitButton pendingText="Creating…">Create Invoice</SubmitButton>
           <Link href="/invoices" className={`${btnSecondary} ${focus}`}>
             Cancel
           </Link>

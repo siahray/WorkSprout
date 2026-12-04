@@ -76,7 +76,7 @@ function Panel({ title, href, children }: { title: string; href: string; childre
       <div className="flex items-center justify-between gap-3">
         <h3 className={panelTitle}>{title}</h3>
         <Link href={href} className={`text-small font-medium text-sprout-deep hover:underline ${focus}`}>
-          View all
+          View All
         </Link>
       </div>
       <div className="mt-3.5">{children}</div>
@@ -232,10 +232,10 @@ export default async function DashboardPage() {
     <>
       <PageHeader title="Dashboard" description="Your clients, hours, and invoices at a glance.">
         <Link href="/invoices/new" className={`${btnPrimary} ${focus}`}>
-          New invoice
+          New Invoice
         </Link>
         <Link href="/time" className={`${btnSecondary} ${focus}`}>
-          Log time
+          Log Time
         </Link>
       </PageHeader>
 
@@ -256,10 +256,10 @@ export default async function DashboardPage() {
       <section className={`${card} overflow-hidden`}>
         <dl className="grid grid-cols-2 gap-px bg-line lg:grid-cols-4">
           <LedgerCell label="Outstanding" value={peso(outstanding)} hint="Sent and partly paid" />
-          <LedgerCell label="Billed this month" value={peso(billedThisMonth)} />
-          <LedgerCell label="Collected this month" value={peso(collectedThisMonth)} />
+          <LedgerCell label="Billed this Month" value={peso(billedThisMonth)} />
+          <LedgerCell label="Collected this Month" value={peso(collectedThisMonth)} />
           <LedgerCell
-            label="Unbilled hours"
+            label="Unbilled Hours"
             value={hoursFromMinutes(unbilledMinutes)}
             hint={`${activeProjects} active project${activeProjects === 1 ? '' : 's'}`}
           />
@@ -268,7 +268,7 @@ export default async function DashboardPage() {
 
       <section className="mt-10">
         <h2 className={`${display.className} mb-4 text-title font-extrabold tracking-tight text-ink`}>
-          Business health
+          Business Health
         </h2>
 
         <div className="grid gap-4 lg:grid-cols-3">
@@ -300,9 +300,9 @@ export default async function DashboardPage() {
 
           <div className={`${card} overflow-hidden lg:col-span-2`}>
             <div className={panelHeader}>
-              <h3 className={panelTitle}>Margin by project</h3>
+              <h3 className={panelTitle}>Margin by Project</h3>
               <Link href="/projects" className={`text-small font-medium text-sprout-deep hover:underline ${focus}`}>
-                All projects
+                All Projects
               </Link>
             </div>
             {marginProjects.length > 0 ? (
@@ -370,7 +370,7 @@ export default async function DashboardPage() {
 
       <section className={`${card} mt-10 overflow-hidden`}>
         <div className="grid divide-y divide-line md:grid-cols-3 md:divide-x md:divide-y-0">
-          <Panel title="Today's to-dos" href="/focus">
+          <Panel title="Today's To-Dos" href="/focus">
             {todayTodos.length === 0 ? (
               <p className="text-small text-ink-3">Nothing due today.</p>
             ) : (
@@ -461,9 +461,9 @@ export default async function DashboardPage() {
 
       <div className="mt-10">
         <div className="mb-4 flex items-end justify-between gap-4">
-          <h2 className={`${display.className} text-title font-extrabold tracking-tight text-ink`}>Recent invoices</h2>
+          <h2 className={`${display.className} text-title font-extrabold tracking-tight text-ink`}>Recent Invoices</h2>
           <Link href="/invoices" className={`text-small font-medium text-sprout-deep hover:underline ${focus}`}>
-            View all
+            View All
           </Link>
         </div>
 

@@ -132,7 +132,7 @@ export default async function ExpensesPage({
 
       <div className={`${card} grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0`}>
         <div className="p-5">
-          <p className="text-meta font-medium text-ink-3">This month</p>
+          <p className="text-meta font-medium text-ink-3">This Month</p>
           <p className={`${display.className} mt-2 text-2xl font-extrabold leading-none tabular-nums`}>
             {peso(Number(stats.month_total))}
           </p>
@@ -144,14 +144,16 @@ export default async function ExpensesPage({
           </p>
         </div>
         <div className="p-5">
-          <p className="text-meta font-medium text-ink-3">Total recorded</p>
+          <p className="text-meta font-medium text-ink-3">Total Recorded</p>
           <p className={`${display.className} mt-2 text-2xl font-extrabold leading-none tabular-nums`}>
             {peso(Number(stats.total))}
           </p>
         </div>
       </div>
 
-      {showSearch && <ListSearch action="/expenses" q={q} placeholder="Description, note, or category" />}
+      {showSearch && (
+        <ListSearch action="/expenses" q={q} placeholder="Description, note, or category" className="mt-6" />
+      )}
 
       <div className={showSearch ? 'mt-4' : 'mt-8'}>
         {total === 0 && q ? (

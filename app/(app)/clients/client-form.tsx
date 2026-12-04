@@ -35,13 +35,13 @@ export function ClientForm({
       {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Client name" htmlFor="name">
+        <Field label="Client Name" htmlFor="name">
           <input
             id="name"
             name="name"
             required
             defaultValue={defaults.name ?? ''}
-            placeholder="Acme Studio"
+            placeholder="Siah Ray"
             className={input}
           />
         </Field>
@@ -50,7 +50,7 @@ export function ClientForm({
             id="company"
             name="company"
             defaultValue={defaults.company ?? ''}
-            placeholder="Acme, Inc."
+            placeholder="RayTech"
             className={input}
           />
         </Field>
@@ -63,7 +63,7 @@ export function ClientForm({
             name="email"
             type="email"
             defaultValue={defaults.email ?? ''}
-            placeholder="billing@acme.com"
+            placeholder="billing@raytech.com"
             className={input}
           />
         </Field>

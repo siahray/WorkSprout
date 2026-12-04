@@ -9,7 +9,7 @@ import { btnPrimary, focus } from '@/lib/ui'
 // open, so every reopen starts with empty fields and no leftover error state.
 export function AddExpenseDialog({
   projects,
-  label = 'Add expense',
+  label = 'Add Expense',
   className,
 }: {
   projects: { id: string; name: string }[]

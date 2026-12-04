@@ -24,13 +24,11 @@ export function AppShell({
   children: ReactNode
 }) {
   return (
-    <div className="min-h-screen bg-canvas text-ink">
+    <div className="min-h-screen bg-canvas text-ink lg:h-screen lg:overflow-hidden print:h-auto print:overflow-visible">
       <TimerSync running={active != null} />
-      <div className="lg:grid lg:grid-cols-[260px_1fr]">
-        {/* The rail carries no section label: there is one group of links, so a
-            label above it would be decoration. */}
+      <div className="lg:grid lg:h-full lg:grid-cols-[260px_1fr] print:block print:h-auto">
         <aside
-          className="sticky top-0 hidden h-screen flex-col bg-ink lg:flex print:hidden"
+          className="hidden flex-col overflow-hidden bg-ink lg:flex lg:h-full print:hidden"
           style={railSurface}
         >
           <div className="px-5 pb-5 pt-6">
@@ -42,7 +40,7 @@ export function AppShell({
               <Logo size={32} />
             </Link>
           </div>
-          <nav className="flex-1 px-3">
+          <nav className="flex-1 overflow-y-auto overscroll-contain px-3">
             <NavLinks />
           </nav>
           <div className="border-t border-white/10 p-4">
@@ -50,7 +48,10 @@ export function AppShell({
           </div>
         </aside>
 
-        <div className="flex min-h-screen flex-col">
+        <div
+          data-app-scroll
+          className="flex min-h-screen flex-col lg:h-full lg:min-h-0 lg:overflow-y-auto print:h-auto print:min-h-0 print:overflow-visible"
+        >
           <header className="sticky top-0 z-20 border-b border-line bg-canvas/80 backdrop-blur-md print:hidden">
             <div className="flex items-center gap-3 px-5 py-3 sm:px-8 lg:px-12">
               <Link href="/dashboard" className={`lg:hidden ${focus}`} aria-label="WorkSprout dashboard">
