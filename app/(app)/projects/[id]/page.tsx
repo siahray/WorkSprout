@@ -337,20 +337,20 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         <Stat label="Tracked" value={hoursFromMinutes(totalMinutes)} />
         <Stat label="Unbilled" value={hoursFromMinutes(unbilledMinutes)} hint="Billable hours not yet invoiced" />
         <Stat
-          label="Unbilled value"
+          label="Unbilled Value"
           value={unbilledValue != null ? peso(unbilledValue) : '—'}
           hint={
             unbilledHint ||
             (hourlyRate == null && fixedRate == null ? 'No rate set on this project.' : undefined)
           }
         />
-        <Stat label="Tasks done" value={`${tasksDone}/${tasks.length}`} />
+        <Stat label="Tasks Done" value={`${tasksDone}/${tasks.length}`} />
       </div>
 
       <div className="mt-8 space-y-4">
         {active && <RunningTimerCard active={active} />}
         <section className={`${card} p-5`}>
-          <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Start a timer</h2>
+          <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Start a Timer</h2>
           <div className="mt-4">
             <StartTimer
               projects={timerOptions}
@@ -364,7 +364,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
         <section>
-          <Collapsible title="Phases & tasks" count={tasks.length}>
+          <Collapsible title="Phases & Tasks" count={tasks.length}>
             <div className="space-y-4">
               <AddPhaseForm projectId={id} />
 
@@ -494,7 +494,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       </div>
 
       <section className="mt-8">
-        <h2 className={`${display.className} mb-3 text-xl font-extrabold tracking-tight`}>Recent time</h2>
+        <h2 className={`${display.className} mb-3 text-xl font-extrabold tracking-tight`}>Recent Time</h2>
         {entries.length === 0 ? (
           <div className={`${card} p-6 text-sm text-ink-2`}>No time tracked for this project yet.</div>
         ) : (
@@ -543,7 +543,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
       <section className={`${card} mt-8 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between`}>
         <div>
-          <h2 className="text-sm font-semibold text-ink-2">Danger zone</h2>
+          <h2 className="text-sm font-semibold text-ink-2">Danger Zone</h2>
           <p className="mt-1 text-sm text-ink-2">Deleting a project removes its tasks and tracked time.</p>
         </div>
         <ConfirmAction
@@ -552,7 +552,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           message="Delete this project along with its tasks and tracked time?"
           className={btnDanger}
         >
-          Delete project
+          Delete Project
         </ConfirmAction>
       </section>
     </>

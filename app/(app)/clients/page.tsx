@@ -62,7 +62,7 @@ export default async function ClientsPage({
             )
           )}
           <Link href="/clients/new" className={`${btnPrimary} ${focus}`}>
-            Add client
+            Add Client
           </Link>
         </PageHeader>
         {showArchived ? (
@@ -123,7 +123,7 @@ export default async function ClientsPage({
           )
         )}
         <Link href="/clients/new" className={`${btnPrimary} ${focus}`}>
-          Add client
+          Add Client
         </Link>
       </PageHeader>
 

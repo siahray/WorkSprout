@@ -308,7 +308,7 @@ export default async function FocusPage({
 
   const callSidebar = (
     <section className={`${card} self-start p-5`}>
-      <h2 className={`${display.className} text-base font-bold tracking-tight`}>Schedule a call</h2>
+      <h2 className={`${display.className} text-base font-bold tracking-tight`}>Schedule a Call</h2>
       <div className="mt-4">
         <CallForm clients={clients} defaultDate={dayIso} />
       </div>
@@ -362,16 +362,16 @@ export default async function FocusPage({
         stats={
           <div className="grid gap-4 sm:grid-cols-3">
             <FocusStat
-              label="Current streak"
+              label="Current Streak"
               value={currentStreak > 0 ? `${currentStreak} day${currentStreak === 1 ? '' : 's'}` : '—'}
               accent="bg-sprout"
             />
             <FocusStat
-              label="Best streak"
+              label="Best Streak"
               value={bestStreak > 0 ? `${bestStreak} day${bestStreak === 1 ? '' : 's'}` : '—'}
               accent="bg-mango"
             />
-            <FocusStat label="Days won" value={String(wonThisMonth)} hint="this month" accent="bg-ink/25" />
+            <FocusStat label="Days Won" value={String(wonThisMonth)} hint="this month" accent="bg-ink/25" />
           </div>
         }
         calendar={<Calendar label={monthLabel(y, m)} prevHref={prevHref} nextHref={nextHref} cells={cells} />}

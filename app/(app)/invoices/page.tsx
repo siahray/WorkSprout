@@ -95,13 +95,13 @@ export default async function InvoicesPage({
           </Link>
         )}
         <Link href="/invoices/payment-methods" className={`${btnSecondary} ${focus}`}>
-          Payment methods
+          Payment Methods
         </Link>
         <Link href="/invoices/recurring" className={`${btnSecondary} ${focus}`}>
           Recurring
         </Link>
         <Link href="/invoices/new" className={`${btnPrimary} ${focus}`}>
-          New invoice
+          New Invoice
         </Link>
       </PageHeader>
 
