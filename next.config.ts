@@ -34,6 +34,7 @@ const csp = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
+  "report-uri /api/csp-report",
   ...(isProd ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
