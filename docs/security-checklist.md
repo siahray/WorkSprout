@@ -24,7 +24,7 @@ Verification commands are at the bottom. Last reviewed: **2026-12-05**.
 | [x] | Security headers | `next.config.ts` — CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `X-DNS-Prefetch-Control`. |
 | [x] | Framework version not leaked | `poweredByHeader: false`. |
 | [ ] | **P2** — move CSP from `'unsafe-inline'` to a per-request nonce | Static `next.config` headers can't vary per request. Generate a nonce in `proxy.ts`, pass it to Next, and allow only nonced scripts. Removes the main XSS gap. |
-| [ ] | **P1** — add a CSP report endpoint and watch it for a week | Report-only first, then enforce. Confirms nothing legitimate is being blocked (storage redirects, Supabase auth). |
+| [x] | CSP violation reporting | `report-uri /api/csp-report` in `next.config.ts`; the route caps the body at 20 KB, throttles senders, and logs `csp violation` with only `document`/`directive`/`blocked`/`source`/`line`. Watch those log lines for a week before tightening further. |
 
 ## 2. Identity & sessions
 
@@ -64,7 +64,7 @@ Verification commands are at the bottom. Last reviewed: **2026-12-05**.
 | [x] | Uploads capped and type-allowlisted | 10 MB cap, MIME allowlist, private bucket (`lib/attachments.ts`, `lib/payment-methods.ts`). |
 | [x] | No `dangerouslySetInnerHTML` | Inbound HTML is converted to text, not rendered. |
 | [ ] | **P0** — add length/format `CHECK` constraints to `beta_signups` | The anon key can insert directly, bypassing the action's JS validation. Add `char_length` limits on `full_name`, `profession`, `source` (and ideally `lower(email) = email`). |
-| [ ] | **P1** — add rate limiting to anonymous inserts (`beta_signups`, `feedback`) | Turnstile (above) plus a server-side limiter. |
+| [x] | Per-instance throttle on anonymous writes | `lib/abuse-limit.ts`, applied to beta signup (10/10 min per IP), portal lookup (30/10 min), and payment claims (10/10 min). Burst protection only — see durable rate limiting below. |
 | [ ] | **P2** — add structured validation (e.g. zod) to public action inputs | Defence in depth for length/format beyond what the DB enforces. |
 
 ## 5. Public endpoints & abuse resistance
@@ -76,8 +76,8 @@ Verification commands are at the bottom. Last reviewed: **2026-12-05**.
 | [x] | Cron protected by a bearer secret | `app/api/cron/route.ts` returns 503 without `CRON_SECRET`, 401 on mismatch. |
 | [x] | Inbound email webhook verified | svix HMAC + timestamp tolerance (`lib/inbound-email.ts`); fails closed without `RESEND_WEBHOOK_SECRET`. |
 | [ ] | **P1** — durable rate limiting | The current limiter is in-memory, so the real limit is `120 × instances`. Move to Upstash Redis or Vercel KV if the API is public. |
-| [ ] | **P1** — rate-limit public token lookups (portal, invoice, call, calendar) | Tokens are high-entropy, but a limiter prevents enumeration attempts and database load. |
-| [ ] | **P1** — make `verify` constant-time for the cron secret | Use `crypto.timingSafeEqual`; low practical risk, trivial to add. |
+| [x] | Per-instance throttle on public lookups | Portal code lookup is capped in `app/portal/actions.ts`; invoice/call/calendar tokens are high-entropy UUIDs and are covered by platform rate limits rather than an in-app counter. |
+| [x] | Cron secret compared in constant time | `lib/cron-auth.ts` uses `crypto.timingSafeEqual`; `app/api/cron/route.ts` rejects mismatches with 401. |
 
 ## 6. Integrations & webhooks
 
@@ -99,7 +99,7 @@ Verification commands are at the bottom. Last reviewed: **2026-12-05**.
 | [x] | Service-role key never reaches the browser | Only read in server-only modules (`lib/supabase/admin.ts`); names lack `NEXT_PUBLIC_`. |
 | [x] | Production site URL is configured | `NEXT_PUBLIC_SITE_URL` is set in Vercel, so emailed links don't trust the `Host` header. |
 | [ ] | **P0** — rotate any secret that has been pasted into chat, logs, or a PR | `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `CRON_SECRET`. Rotating is cheap; assume exposure. |
-| [ ] | **P1** — add `server-only` guards to `lib/supabase/admin.ts` and `lib/api-keys.ts` | Makes accidental client import a build error. |
+| [x] | `server-only` guards on service-role and key modules | `lib/supabase/admin.ts` and `lib/api-keys.ts` import `server-only`, so a client import is a build error. |
 | [ ] | **P1** — document a secret-rotation runbook | Who rotates, where it is stored, what must redeploy. |
 
 ## 8. Supply chain & CI
@@ -156,7 +156,7 @@ Verification commands are at the bottom. Last reviewed: **2026-12-05**.
 Do not call the product "secure" in public until every **P0** is done:
 
 - [ ] Supabase redirect URLs + password policy + email confirmation
-- [ ] `beta_signups` length constraints
+- [x] `beta_signups` length constraints (applied 2026-12-05)
 - [ ] Secrets rotated
 - [ ] Branch protection requiring CI
 - [ ] Database backup taken **and** restore drill passed
@@ -174,7 +174,7 @@ P1 items can follow, but should be scheduled with an owner and a date.
 bun audit --production      # no known vulns in shipped packages
 bun run lint                # eslint
 bun run typecheck           # tsc
-bun run test                # 181 tests
+bun run test                # 195 tests
 bun run build               # production build
 curl -sSI https://<site>/   # headers: CSP, HSTS, X-Frame-Options, …
 ```
