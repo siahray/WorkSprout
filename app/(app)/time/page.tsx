@@ -286,7 +286,7 @@ export default async function TimePage({
                 : monthLabel(monthKey(range.from))
               : filterName
                 ? `Time for ${filterName}`
-                : 'Recent time'}
+                : 'Recent Time'}
           </h2>
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-control border border-line p-0.5 text-xs font-semibold">

@@ -412,12 +412,12 @@ export default async function FocusPage({
           <div className="grid gap-4 sm:grid-cols-3">
             <FocusStat
               label="Current Streak"
-              value={currentStreak > 0 ? `${currentStreak} day${currentStreak === 1 ? '' : 's'}` : '—'}
+              value={currentStreak > 0 ? `${currentStreak} Day${currentStreak === 1 ? '' : 's'}` : '—'}
               accent="bg-sprout"
             />
             <FocusStat
               label="Best Streak"
-              value={bestStreak > 0 ? `${bestStreak} day${bestStreak === 1 ? '' : 's'}` : '—'}
+              value={bestStreak > 0 ? `${bestStreak} Day${bestStreak === 1 ? '' : 's'}` : '—'}
               accent="bg-mango"
             />
             <FocusStat label="Days Won" value={String(wonThisMonth)} hint="this month" accent="bg-ink/25" />

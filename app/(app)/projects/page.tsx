@@ -39,7 +39,7 @@ type TaskStats = {
 const STAGE_FILTERS = [
   { key: 'all', label: 'All', activeClass: 'border-ink bg-ink text-white' },
   { key: 'ongoing', label: 'Ongoing', activeClass: 'border-mango/50 bg-mango-wash text-mango-deep' },
-  { key: 'not_started', label: 'Not yet started', activeClass: 'border-line-strong bg-canvas text-ink' },
+  { key: 'not_started', label: 'Not Yet Started', activeClass: 'border-line-strong bg-canvas text-ink' },
   { key: 'finished', label: 'Finished', activeClass: 'border-sprout/40 bg-sprout-wash text-sprout-deep' },
 ] as const
 

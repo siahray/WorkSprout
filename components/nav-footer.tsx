@@ -24,15 +24,15 @@ export function NavFooter({
         onClick={onNavigate}
         className={`mt-3 inline-flex w-full items-center justify-center gap-2 rounded-control bg-mango px-3 py-2 text-small font-semibold text-ink transition-colors hover:bg-mango/90 active:translate-y-px ${focus}`}
       >
-        Send feedback
+        Send Feedback
       </Link>
       <form action={logout} className="mt-1">
         <ConfirmSubmit
           title="Sign out?"
           message="You'll need to sign in again to get back to your workspace."
-          className={`inline-flex w-full items-center justify-center gap-2 rounded-control px-3 py-2 text-small font-medium text-white/45 transition-colors hover:bg-danger/10 hover:text-white ${focus}`}
+          className={`inline-flex w-full items-center justify-center gap-2 rounded-control px-3 py-2 text-small font-medium text-white/45 transition-colors hover:bg-danger/75 hover:text-white ${focus}`}
         >
-          Sign out
+          Sign Out
         </ConfirmSubmit>
       </form>
     </>

@@ -79,10 +79,10 @@ export default async function ReportsPage({
   const presets = (() => {
     const lastMonth = monthStart(addMonths(today, -1))
     return [
-      { label: 'This month', from: monthStart(today), to: today },
-      { label: 'Last month', from: lastMonth, to: monthEnd(lastMonth) },
-      { label: 'Last 3 months', from: monthStart(addMonths(today, -2)), to: today },
-      { label: 'This year', from: `${today.slice(0, 4)}-01-01`, to: today },
+      { label: 'This Month', from: monthStart(today), to: today },
+      { label: 'Last Month', from: lastMonth, to: monthEnd(lastMonth) },
+      { label: 'Last 3 Months', from: monthStart(addMonths(today, -2)), to: today },
+      { label: 'This Year', from: `${today.slice(0, 4)}-01-01`, to: today },
     ]
   })()
 

@@ -169,7 +169,7 @@ export default async function ClientsPage({
               <tr>
                 <th className={th}>Client</th>
                 <th className={th}>Email</th>
-                <th className={th}>{showArchived ? 'Archived' : 'Client since'}</th>
+                <th className={th}>{showArchived ? 'Archived' : 'Client Since'}</th>
                 <th className={`${th} text-right`}>Projects</th>
                 <th className={`${th} text-right`}>Outstanding</th>
               </tr>
