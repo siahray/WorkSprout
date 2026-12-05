@@ -24,7 +24,7 @@ export default async function BusinessSettingsPage() {
     <SettingsSubpage
       group="Business"
       title="Business & Invoice Defaults"
-      description="Your sender details and default tax lines used on new invoices."
+      description="Your sender details, charges, and optional late fees for invoices."
     >
       <SettingsForm defaults={profile ?? {}} />
     </SettingsSubpage>

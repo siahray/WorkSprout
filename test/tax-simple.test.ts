@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test'
-import { coerceTaxes, round2, taxLines, taxTotal, type Tax } from '../lib/tax'
+import { coerceTaxes, extractLateFee, round2, taxLines, taxTotal, type Tax } from '../lib/tax'
 
 // round2 is the primitive every invoice total is built from, so its behaviour
 // under floating point is load-bearing. These pin what it *actually* does, not
@@ -102,4 +102,18 @@ test('coerceTaxes tolerates a partially valid array', () => {
     { label: 'VAT', rate: 12 },
     { label: 'Fee', rate: 5 },
   ])
+})
+
+test('coerceTaxes excludes late fees by default and extractLateFee reads them', () => {
+  const stored = [
+    { label: 'VAT', rate: 12 },
+    { label: 'Late fee', rate: 5, kind: 'late_fee' },
+  ]
+  expect(coerceTaxes(stored)).toEqual([{ label: 'VAT', rate: 12 }])
+  expect(coerceTaxes(stored, { includeLateFee: true })).toEqual([
+    { label: 'VAT', rate: 12 },
+    { label: 'Late fee', rate: 5, kind: 'late_fee' },
+  ])
+  expect(extractLateFee(stored)).toEqual({ label: 'Late fee', rate: 5, kind: 'late_fee' })
+  expect(extractLateFee([{ label: 'VAT', rate: 12 }])).toBeNull()
 })
