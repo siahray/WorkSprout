@@ -108,9 +108,9 @@ Verification commands are at the bottom. Last reviewed: **2026-12-05**.
 |---|---|---|
 | [x] | Production-dependency audit in CI | `.github/workflows/ci.yml` — `bun audit --production` fails the build. |
 | [x] | Dependabot for npm and GitHub Actions | `.github/dependabot.yml`, weekly. |
-| [x] | CodeQL, ZAP baseline, migration drift checks | `.github/workflows/{codeql,zap,drift}.yml`. |
+| [x] | CodeQL, ZAP baseline, migration drift checks | `.github/workflows/{codeql,zap,drift}.yml`. Drift currently skips (no `SUPABASE_ACCESS_TOKEN` repo secret — confirmed absent); add it to activate the check. |
 | [x] | Lockfile committed | `bun.lock`. |
-| [ ] | **P0** — require CI checks before merge on `main` | GitHub → Branches → branch protection: require `build-and-test`, CodeQL, and ZAP; no direct pushes. |
+| [x] | Required CI checks before merge on `main` | Branch protection enabled 2026-12-05 (admins included): PR required, `build-and-test` + `Analyze` + `ZAP baseline scan` must pass on an up-to-date branch, no force-push/delete. |
 | [ ] | **P1** — review Dependabot PRs weekly and merge security patches within 7 days | A critical CVE sat in `next` until this review; the audit step only helps if PRs are acted on. |
 | [ ] | **P1** — pin GitHub Actions to commit SHAs | `uses: owner/action@<sha>` instead of tags, so a compromised tag cannot run in CI. |
 
@@ -120,7 +120,7 @@ Verification commands are at the bottom. Last reviewed: **2026-12-05**.
 |---|---|---|
 | [x] | Account deletion removes auth user, rows, and storage objects | `deleteAccount` in `app/(app)/settings/actions.ts`, ordered storage → auth. |
 | [x] | TLS in transit; Supabase encrypts at rest | Platform default. |
-| [ ] | **P0** — take a database backup and store it off-site | Free tier has **no** automatic backups or PITR (`docs/operations.md` documents both dump paths). One encrypted dump outside this public repo is the minimum. |
+| [ ] | **P0** — take a database backup and store it off-site | Pre-migration schema + data dump taken 2026-12-05 in `~/Backups/worksprout/` (outside the repo). Still needs encryption and an off-site copy; free tier has **no** automatic backups or PITR. |
 | [ ] | **P0** — run the restore drill once | `docs/operations.md` has the steps. An untested backup is a hypothesis. |
 | [ ] | **P1** — upgrade to a plan with daily backups / PITR, or automate dumps | Decide based on how much data loss is acceptable. |
 | [ ] | **P2** — data-retention policy | How long are archived clients, inbox mail, and logs kept? Implement a purge. |
@@ -132,7 +132,7 @@ Verification commands are at the bottom. Last reviewed: **2026-12-05**.
 | [x] | Structured server logs with stable `event` names | `lib/log.ts`; uncaught errors via `instrumentation.ts`. |
 | [x] | Public liveness probe | `GET /api/health` (no config leakage). |
 | [x] | Admin audit trail | `admin_audit_log`. |
-| [ ] | **P0** — point an uptime monitor at `/api/health` | `docs/operations.md` — one-time account setup. |
+| [x] | Uptime monitor | `.github/workflows/uptime.yml` pings `/api/health` every 15 minutes and emails on failure. Stopgap: GitHub delays runs and disables schedules after 60 days of inactivity; move to UptimeRobot/Better Stack when sub-minute alerts matter. |
 | [ ] | **P1** — error alerting (Sentry) | Logs don't push; wire `instrumentation.ts` so a new error type alerts someone. |
 | [ ] | **P1** — alert on auth anomalies, 5xx spikes, and webhook failures | Vercel/Supabase dashboards or Sentry rules. |
 | [ ] | **P1** — write a one-page incident response plan | Who is called, how to revoke keys, how to roll back a deploy, where to post a status update. |
@@ -147,7 +147,7 @@ Verification commands are at the bottom. Last reviewed: **2026-12-05**.
 | Done | Item | Where / how |
 |---|---|---|
 | [ ] | **P0** — every change to an invoice, payment, tax, or claim path ships with a test | The repo already has `lib/tax.ts` / claim-review tests; keep the rule. A silent money bug destroys trust faster than an outage. |
-| [ ] | **P1** — review `confirm_payment_claim` / `reject_payment_claim` RPCs for ownership | They run under the caller's session; confirm the SQL itself re-checks `user_id`. |
+| [x] | `confirm_payment_claim` / `reject_payment_claim` re-check ownership | `20261203120000_claim_review.sql` — `security definer` with `auth.uid()` compared to `payment_claims.user_id`, row locked `for update`; `execute` revoked from `public, anon`. |
 
 ---
 
@@ -158,7 +158,7 @@ Do not call the product "secure" in public until every **P0** is done:
 - [ ] Supabase redirect URLs + password policy + email confirmation
 - [x] `beta_signups` length constraints (applied 2026-12-05)
 - [ ] Secrets rotated
-- [ ] Branch protection requiring CI
+- [x] Branch protection requiring CI (enabled 2026-12-05)
 - [ ] Database backup taken **and** restore drill passed
 - [ ] Uptime monitor live
 - [ ] Resend domain verified (SPF/DKIM/DMARC) and `RESEND_WEBHOOK_SECRET` set
