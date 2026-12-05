@@ -27,7 +27,7 @@ export function FeedbackForm({ page, email }: { page: string; email?: string }) 
 
   if (done) {
     return (
-      <div className="px-2 py-10 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center px-2 py-10 text-center">
         <span className="inline-flex rounded-full bg-sprout/10 p-3.5">
           <LogoMark size={40} />
         </span>
@@ -47,7 +47,7 @@ export function FeedbackForm({ page, email }: { page: string; email?: string }) 
   const remaining = MAX - message.length
 
   return (
-    <form action={action} aria-busy={pending}>
+    <form action={action} aria-busy={pending} className="flex h-full flex-col">
       <input type="hidden" name="page" value={page} />
 
       {email && (
@@ -74,7 +74,7 @@ export function FeedbackForm({ page, email }: { page: string; email?: string }) 
         disabled={pending}
         value={message}
         onChange={(e) => setMessage(e.target.value)}
-        className={`mt-1.5 ${input}`}
+        className={`mt-1.5 min-h-40 flex-1 resize-y ${input}`}
         placeholder="Tell us what's working, what isn't, or what you'd love to see."
       />
 

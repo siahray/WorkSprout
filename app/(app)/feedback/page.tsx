@@ -15,14 +15,14 @@ export default async function FeedbackPage() {
   if (!data?.claims) redirect('/login')
 
   return (
-    <>
+    <div className="flex min-h-0 flex-col lg:h-full">
       <PageHeader
         title="Send feedback"
         description="Bugs, ideas, or a thumbs-up — tell us what would make WorkSprout better."
       />
-      <div className={`${card} max-w-2xl p-8 sm:p-10`}>
+      <div className={`${card} flex flex-1 flex-col p-8 sm:p-10`}>
         <FeedbackForm page="/feedback" email={data.claims?.email} />
       </div>
-    </>
+    </div>
   )
 }
