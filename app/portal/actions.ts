@@ -1,7 +1,8 @@
 'use server'
 
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
+import { allow, clientKey } from '@/lib/abuse-limit'
 import {
   normalizePortalCode,
   snapshotFromPortalPayload,
@@ -13,6 +14,10 @@ import {
 export type PortalLookupState = { error?: string; data?: PortalSnapshot }
 
 export async function lookupPortalCode(_prev: PortalLookupState, formData: FormData): Promise<PortalLookupState> {
+  if (!allow(`portal:${clientKey(await headers())}`, 30, 10 * 60_000)) {
+    return { error: 'Too many attempts — wait a few minutes and try again.' }
+  }
+
   const code = normalizePortalCode(String(formData.get('code') ?? ''))
   if (code.length !== 9) return { error: 'Enter the code exactly as given to you.' }
 
