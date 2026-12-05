@@ -4,31 +4,53 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ListSearch } from '@/components/ui/list-search'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { listHref } from '@/lib/pagination'
+import { sanitizeSearch } from '@/lib/search'
 import { formatDate, peso } from '@/lib/format'
 import { btnPrimary, btnSecondary, card, focus, tableHead, th, rowHover } from '@/lib/ui'
+import { ClientSortSelect } from './sort-select'
 
 export const metadata: Metadata = {
   title: 'Clients · WorkSprout',
 }
 
+const SORTS = ['default', 'name', 'latest'] as const
+type ClientSort = (typeof SORTS)[number]
+
+function parseClientSort(value: string | undefined): ClientSort {
+  return SORTS.includes(value as ClientSort) ? (value as ClientSort) : 'default'
+}
+
 export default async function ClientsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ archived?: string }>
+  searchParams: Promise<{ archived?: string; q?: string; sort?: string }>
 }) {
-  const { archived } = await searchParams
+  const { archived, q: rawQ, sort: rawSort } = await searchParams
   const showArchived = archived === '1'
+  const q = sanitizeSearch(rawQ)
+  const sort = parseClientSort(rawSort)
 
   const supabase = await createClient()
   const { data: claimsData } = await supabase.auth.getClaims()
   if (!claimsData?.claims) redirect('/login')
 
   const base = supabase.from('clients').select('id, name, company, email, created_at, archived_at')
+  let filtered = showArchived ? base.not('archived_at', 'is', null) : base.is('archived_at', null)
+  if (q) {
+    filtered = filtered.or(`name.ilike.%${q}%,company.ilike.%${q}%,email.ilike.%${q}%`)
+  }
+  const ordered =
+    sort === 'name'
+      ? filtered.order('name', { ascending: true })
+      : sort === 'latest'
+        ? filtered.order('created_at', { ascending: false })
+        : filtered.order('created_at', { ascending: true })
+
   const [clientsRes, archivedCountRes, projectsRes, balancesRes] = await Promise.all([
-    (showArchived ? base.not('archived_at', 'is', null) : base.is('archived_at', null)).order('name', {
-      ascending: true,
-    }),
+    ordered,
     supabase.from('clients').select('id', { count: 'exact', head: true }).not('archived_at', 'is', null),
     supabase.from('projects').select('id, client_id'),
     supabase.from('invoice_balances').select('client_id, balance').in('status', ['sent', 'partial']),
@@ -38,55 +60,87 @@ export default async function ClientsPage({
   const archivedCount = archivedCountRes.count ?? 0
   const projects = projectsRes.data ?? []
   const balances = balancesRes.data ?? []
+  const showControls = clients.length > 0 || q !== '' || sort !== 'default'
+  const listParams = { archived: showArchived ? '1' : undefined, sort: sort !== 'default' ? sort : undefined }
+  const clearHref = listHref('/clients', listParams, 1)
+
+  const header = (
+    <PageHeader
+      title="Clients"
+      description={
+        showArchived
+          ? 'Hidden from lists and pickers — open one to restore or delete it.'
+          : 'The people and companies you work with.'
+      }
+    >
+      {showArchived ? (
+        <Link href="/clients" className={`${btnSecondary} ${focus}`}>
+          Active clients
+        </Link>
+      ) : (
+        archivedCount > 0 && (
+          <Link href="/clients?archived=1" className={`${btnSecondary} ${focus}`}>
+            Archived ({archivedCount})
+          </Link>
+        )
+      )}
+      <Link href="/clients/new" className={`${btnPrimary} ${focus}`}>
+        Add Client
+      </Link>
+    </PageHeader>
+  )
+
+  const controls = showControls && (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <ListSearch
+        action="/clients"
+        q={q}
+        placeholder="Name, company, or email"
+        extraParams={listParams}
+        className="min-w-0 flex-1"
+      />
+      <ClientSortSelect value={sort} archived={showArchived} q={q} />
+    </div>
+  )
 
   if (clients.length === 0) {
     return (
       <>
-        <PageHeader
-          title="Clients"
-          description={
-            showArchived
-              ? 'Hidden from lists and pickers — open one to restore or delete it.'
-              : 'The people and companies you work with.'
-          }
-        >
-          {showArchived ? (
-            <Link href="/clients" className={`${btnSecondary} ${focus}`}>
-              Active clients
-            </Link>
-          ) : (
-            archivedCount > 0 && (
-              <Link href="/clients?archived=1" className={`${btnSecondary} ${focus}`}>
-                Archived ({archivedCount})
+        {header}
+        {controls}
+        <div className={showControls ? 'mt-4' : undefined}>
+          {q ? (
+            <EmptyState
+              title="No clients match"
+              description={`Nothing here matches “${q}”. Try a different name, company, or email.`}
+            >
+              <Link href={clearHref} className={`mt-6 ${btnSecondary} ${focus}`}>
+                Clear search
               </Link>
-            )
+            </EmptyState>
+          ) : showArchived ? (
+            <EmptyState
+              title="No archived clients"
+              description="Clients you archive will appear here, with everything they own intact."
+              actionHref="/clients"
+              actionLabel="View active clients"
+            />
+          ) : archivedCount > 0 ? (
+            <EmptyState
+              title="No active clients"
+              description="Every client is archived. Restore one to work with it again."
+              actionHref="/clients?archived=1"
+              actionLabel="View archived clients"
+            />
+          ) : (
+            <EmptyState
+              title="No clients yet"
+              description="Add your first client to start grouping projects, time, and invoices."
+              actionHref="/clients/new"
+              actionLabel="Add a client"
+            />
           )}
-          <Link href="/clients/new" className={`${btnPrimary} ${focus}`}>
-            Add Client
-          </Link>
-        </PageHeader>
-        {showArchived ? (
-          <EmptyState
-            title="No archived clients"
-            description="Clients you archive will appear here, with everything they own intact."
-            actionHref="/clients"
-            actionLabel="View active clients"
-          />
-        ) : archivedCount > 0 ? (
-          <EmptyState
-            title="No active clients"
-            description="Every client is archived. Restore one to work with it again."
-            actionHref="/clients?archived=1"
-            actionLabel="View archived clients"
-          />
-        ) : (
-          <EmptyState
-            title="No clients yet"
-            description="Add your first client to start grouping projects, time, and invoices."
-            actionHref="/clients/new"
-            actionLabel="Add a client"
-          />
-        )}
+        </div>
       </>
     )
   }
@@ -103,31 +157,12 @@ export default async function ClientsPage({
 
   return (
     <>
-      <PageHeader
-        title="Clients"
-        description={
-          showArchived
-            ? 'Hidden from lists and pickers — open one to restore or delete it.'
-            : 'The people and companies you work with.'
-        }
-      >
-        {showArchived ? (
-          <Link href="/clients" className={`${btnSecondary} ${focus}`}>
-            Active clients
-          </Link>
-        ) : (
-          archivedCount > 0 && (
-            <Link href="/clients?archived=1" className={`${btnSecondary} ${focus}`}>
-              Archived ({archivedCount})
-            </Link>
-          )
-        )}
-        <Link href="/clients/new" className={`${btnPrimary} ${focus}`}>
-          Add Client
-        </Link>
-      </PageHeader>
+      {header}
 
-      <div className={`${card} overflow-hidden`}>
+      {controls}
+
+      <div className={showControls ? 'mt-4' : undefined}>
+        <div className={`${card} overflow-hidden`}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className={tableHead}>
@@ -165,6 +200,7 @@ export default async function ClientsPage({
               ))}
             </tbody>
           </table>
+        </div>
         </div>
       </div>
     </>
