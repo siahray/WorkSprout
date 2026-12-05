@@ -15,8 +15,13 @@ export async function joinBeta(_prevState: JoinState, formData: FormData): Promi
   const email = String(formData.get('email') ?? '').trim().toLowerCase()
   const profession = String(formData.get('profession') ?? '').trim()
   const source = String(formData.get('source') ?? 'beta-landing').trim() || 'beta-landing'
+  const consent = formData.get('consent')
 
   const fail = (error: string): JoinState => ({ error, fullName, email })
+
+  if (consent !== 'on') {
+    return fail('Please agree to the Terms of Service and Privacy Policy to join.')
+  }
 
   if (!allow(`join:${clientKey(await headers())}`, 10, 10 * 60_000)) {
     return fail('Too many signups from this network — wait a few minutes and try again.')

@@ -27,19 +27,16 @@ const loop = [
 ];
 
 const niches = [
-  { who: 'Virtual assistants', text: 'Log hours across several retainer clients and send one invoice per client at month end.' },
+  { who: 'Virtual Assistants', text: 'Log hours across several retainer clients and send one invoice per client at month end.' },
   { who: 'Developers', text: 'Track time per task, bill by milestone, and keep every project and client in one place.' },
-  { who: 'Artists and designers', text: 'Quote a fixed fee, track revisions as hours, and invoice when the file is approved.' },
+  { who: 'Artists and Designers', text: 'Quote a fixed fee, track revisions as hours, and invoice when the file is approved.' },
 ];
 
 const later = [
-  'Contract generator',
-  'Client message drafts',
-  'Niche workflows',
-  'Budgets and expenses',
-  'Quarterly BIR computation',
-  'Analytics',
-  'AI notes helper',
+  'Contract Generator',
+  'Client Message Drafts',
+  'Quarterly BIR Computation',
+  'AI Notes Helper',
 ];
 
 const faqs = [
@@ -94,14 +91,25 @@ function SignupForm({ id, dark = false }: { id: string; dark?: boolean }) {
           } ${focus}`}
         />
         <button type="submit" className={`${btnMango} px-6 py-4 text-lead`}>
-          Get free beta access
+          Get Free Beta Access
         </button>
       </div>
       <ul className={`mt-3 flex flex-wrap gap-x-5 gap-y-1 text-small ${dark ? 'text-white/75' : 'text-ink-3'}`}>
-        <li>✓ Free during beta</li>
-        <li>✓ No card needed</li>
-        <li>✓ Ready in minutes</li>
+        <li>✓ Free During Beta</li>
+        <li>✓ No Card Needed</li>
+        <li>✓ Ready in Minutes</li>
       </ul>
+      <p className={`mt-3 text-xs leading-relaxed ${dark ? 'text-white/70' : 'text-ink-3'}`}>
+        By continuing you agree to our{' '}
+        <Link href="/terms" className={`font-medium underline-offset-2 hover:underline ${dark ? 'text-mango' : 'text-sprout-deep'}`}>
+          Terms of Service
+        </Link>{' '}
+        and{' '}
+        <Link href="/privacy" className={`font-medium underline-offset-2 hover:underline ${dark ? 'text-mango' : 'text-sprout-deep'}`}>
+          Privacy Policy
+        </Link>
+        .
+      </p>
       {BETA_SPOTS_LEFT !== null && (
         <p className={`mt-2 text-small font-semibold ${dark ? 'text-mango' : 'text-sprout-deep'}`}>
           {BETA_SPOTS_LEFT} beta spots left
@@ -135,7 +143,7 @@ export default function Home() {
         </div>
         <div className="flex items-center gap-5">
           <Link href="#join" className={`${btnPrimary} hidden text-lead sm:inline-flex`}>
-            Join the beta
+            Join the Beta
           </Link>
         </div>
       </nav>
@@ -332,6 +340,11 @@ export default function Home() {
           <Logo />
           <p>© 2026 WorkSprout. This is a beta, so some things will change or break.</p>
           <p>Tax amounts are estimates, not tax advice. Confirm with the BIR or an accountant.</p>
+          <nav className="flex flex-wrap gap-x-5 gap-y-1 pt-1">
+            <Link href="/privacy" className={`hover:text-ink-2 ${focus}`}>Privacy Policy</Link>
+            <Link href="/terms" className={`hover:text-ink-2 ${focus}`}>Terms of Service</Link>
+            <Link href="/cookies" className={`hover:text-ink-2 ${focus}`}>Cookie Policy</Link>
+          </nav>
         </div>
       </footer>
 
@@ -341,7 +354,7 @@ export default function Home() {
         style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' }}
       >
         <Link href="#join" className={`${btnMango} flex w-full py-3.5`}>
-          Get free beta access
+          Get Free Beta Access
         </Link>
       </div>
     </div>

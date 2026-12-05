@@ -142,6 +142,30 @@ export function JoinForm({ initialEmail, source }: { initialEmail: string; sourc
           </div>
         </div>
 
+        <div className="ws-rise" style={delay(5)}>
+          <label htmlFor="consent" className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-2">
+            <input
+              id="consent"
+              name="consent"
+              type="checkbox"
+              required
+              disabled={pending}
+              className="mt-0.5 h-4 w-4 shrink-0 accent-sprout"
+            />
+            <span>
+              I agree to the{' '}
+              <Link href="/terms" target="_blank" className={`font-medium text-sprout-deep underline-offset-2 hover:underline ${focus}`}>
+                Terms of Service
+              </Link>{' '}
+              and{' '}
+              <Link href="/privacy" target="_blank" className={`font-medium text-sprout-deep underline-offset-2 hover:underline ${focus}`}>
+                Privacy Policy
+              </Link>
+              .
+            </span>
+          </label>
+        </div>
+
         {state.error && (
           <p
             key={state.error}
@@ -156,7 +180,7 @@ export function JoinForm({ initialEmail, source }: { initialEmail: string; sourc
           <button
             type="submit"
             disabled={pending}
-            className={`mt-7 w-full ${btnMango}`}
+            className={`mt-4 w-full ${btnMango}`}
           >
             {pending && <SproutLoader />}
             {pending ? 'Joining…' : 'Join the beta'}
