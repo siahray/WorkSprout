@@ -8,9 +8,11 @@
 import type { Job } from '@/lib/jobs/runner'
 import { createNotification } from '@/lib/notifications'
 import { manilaToday, OVERDUE_STEPS } from '@/lib/jobs/overdue-invoices'
+import { parseAutomationPrefs } from '@/lib/automation-prefs'
 
-// The brief waits until 7am Manila — a 12:15am "good morning" is a bug.
-const BRIEF_HOUR = 7
+// The brief waits until morning Manila time — a 12:15am "good morning" is a
+// bug. Users pick their own hour (5–12); this is the earliest anyone can set.
+const EARLIEST_BRIEF_HOUR = 5
 
 export function manilaHour(now: Date = new Date()): number {
   const manila = new Date(now.getTime() + 8 * 60 * 60 * 1000)
@@ -26,22 +28,26 @@ export function manilaDayBounds(date: string): { start: string; end: string } {
   }
 }
 
-type ProfileRow = { id: string }
+type ProfileRow = { id: string; automation_prefs: unknown }
 
 export const dailyBriefJob: Job = {
   kind: 'daily.brief',
 
   async findDue(admin) {
-    if (manilaHour() < BRIEF_HOUR) return []
+    const hour = manilaHour()
+    if (hour < EARLIEST_BRIEF_HOUR) return []
 
-    const { data, error } = await admin.from('profiles').select('id')
+    const { data, error } = await admin.from('profiles').select('id, automation_prefs')
     if (error) throw new Error(`load profiles: ${error.message}`)
 
     const today = manilaToday()
-    return ((data ?? []) as ProfileRow[]).map((profile) => ({
-      userId: profile.id,
-      periodKey: `brief:${today}`,
-    }))
+    return ((data ?? []) as ProfileRow[])
+      .map((profile) => ({ profile, prefs: parseAutomationPrefs(profile.automation_prefs) }))
+      .filter(({ prefs }) => prefs.dailyBrief && hour >= prefs.dailyBriefHour)
+      .map(({ profile }) => ({
+        userId: profile.id,
+        periodKey: `brief:${today}`,
+      }))
   },
 
   async handle({ admin, item }) {

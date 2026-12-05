@@ -13,10 +13,14 @@ import { emailConfigured, sendEmail } from '@/lib/email'
 import { isEmail } from '@/lib/validation'
 import { manilaToday, peso } from '@/lib/format'
 import { siteUrl } from '@/lib/site'
+import { loadAutomationPrefs } from '@/lib/automation-prefs'
 
 export const OVERDUE_STEPS = [3, 7, 14] as const
 
 const DAY_MS = 24 * 60 * 60 * 1000
+// Widest reminder day a user can configure — the query scans this far back and
+// each user's own steps decide what actually fires.
+const MAX_REMINDER_DAYS = 90
 
 export { manilaToday }
 
@@ -30,9 +34,9 @@ export function daysBetween(fromDate: string, toDate: string): number {
 // The largest ladder step reached, or null when the invoice is not yet 3 days
 // overdue. Steps are claimed per invoice, so returning the max is what stops
 // a late-discovered invoice from firing every step in one run.
-export function overdueStep(daysOverdue: number): number | null {
+export function overdueStep(daysOverdue: number, steps: readonly number[] = OVERDUE_STEPS): number | null {
   let step: number | null = null
-  for (const candidate of OVERDUE_STEPS) {
+  for (const candidate of steps) {
     if (daysOverdue >= candidate) step = candidate
   }
   return step
@@ -59,8 +63,9 @@ export const overdueInvoicesJob: Job = {
 
   async findDue(admin) {
     const today = manilaToday()
-    // Only invoices at least 3 days past due can produce a step.
-    const earliest = new Date(Date.parse(`${today}T00:00:00Z`) - OVERDUE_STEPS[0] * DAY_MS)
+    // Scan back as far as the widest configurable reminder step; each user's
+    // own overdueReminderDays decide which invoices actually produce a step.
+    const earliest = new Date(Date.parse(`${today}T00:00:00Z`) - MAX_REMINDER_DAYS * DAY_MS)
       .toISOString()
       .slice(0, 10)
 
@@ -77,14 +82,22 @@ export const overdueInvoicesJob: Job = {
     const rows = (data ?? []) as BalanceRow[]
     if (rows.length === 0) return []
 
+    // Users who turned off overdue reminders are skipped entirely.
+    const prefs = await loadAutomationPrefs(admin, [...new Set(rows.map((r) => r.user_id))])
+    const enabled = rows.filter((row) => {
+      const userPrefs = prefs.get(row.user_id)
+      return userPrefs?.overdueReminders !== false && (userPrefs?.overdueReminderDays.length ?? 0) > 0
+    })
+    if (enabled.length === 0) return []
+
     // The public link and recipient live on invoices/clients, not the view.
-    const ids = rows.map((row) => row.id)
+    const ids = enabled.map((row) => row.id)
     const [{ data: metas }, { data: clients }] = await Promise.all([
       admin.from('invoices').select('id, public_token, sent_to, client_id').in('id', ids),
       admin
         .from('clients')
         .select('id, email')
-        .in('id', [...new Set(rows.map((r) => r.client_id).filter(Boolean))] as string[]),
+        .in('id', [...new Set(enabled.map((r) => r.client_id).filter(Boolean))] as string[]),
     ])
 
     const metaById = new Map<string, InvoiceMeta>()
@@ -97,9 +110,10 @@ export const overdueInvoicesJob: Job = {
     }
 
     const items: DueItem[] = []
-    for (const row of rows) {
+    for (const row of enabled) {
       const days = daysBetween(row.due_date!, today)
-      const step = overdueStep(days)
+      const steps = prefs.get(row.user_id)?.overdueReminderDays ?? [...OVERDUE_STEPS]
+      const step = overdueStep(days, steps)
       if (step === null) continue
       const meta = metaById.get(row.id)
       items.push({
