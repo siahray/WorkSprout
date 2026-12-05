@@ -6,7 +6,7 @@ import { LogoMark } from '@/components/logo-mark'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { formatDate, peso } from '@/lib/format'
-import { callWhen } from '@/lib/call'
+import { callJoinUrl, callWhen } from '@/lib/call'
 import { card, btnSecondary, focus, meta, rowHover, tableHead, th } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 import type { PortalProject, PortalSnapshot, PortalTask } from '@/lib/client-portal'
@@ -166,14 +166,33 @@ export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; on
         <LedgerCell label="Next call" value={nextCall ? formatDate(nextCall.scheduledAt) : '—'} />
       </dl>
 
-      {nextCall && (
-        <section className={`${card} p-5`}>
-          <h2 className="text-sm font-semibold text-ink-2">Upcoming call</h2>
-          <p className="mt-2 font-medium">{nextCall.title}</p>
-          <p className="text-sm text-ink-2">{callWhen(nextCall.scheduledAt, nextCall.durationMinutes)}</p>
-          {nextCall.location && <p className="mt-1 text-sm text-ink-2">{nextCall.location}</p>}
-        </section>
-      )}
+      {nextCall && (() => {
+        const join = callJoinUrl(nextCall.location)
+        return (
+          <section className={`${card} p-5`}>
+            <h2 className="text-sm font-semibold text-ink-2">Upcoming call</h2>
+            <p className="mt-2 font-medium">{nextCall.title}</p>
+            <p className="text-sm text-ink-2">{callWhen(nextCall.scheduledAt, nextCall.durationMinutes)}</p>
+            {nextCall.location && (
+              <p className="mt-1.5 text-sm text-ink-2">
+                {join ? (
+                  <a
+                    href={join}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`inline-flex items-center gap-1 font-semibold text-sprout-deep underline-offset-2 hover:underline ${focus}`}
+                  >
+                    <span>Join call</span>
+                    <span aria-hidden="true">↗</span>
+                  </a>
+                ) : (
+                  nextCall.location
+                )}
+              </p>
+            )}
+          </section>
+        )
+      })()}
 
       <section>
         <h2 className="mb-3 text-lg font-bold tracking-tight">Projects</h2>

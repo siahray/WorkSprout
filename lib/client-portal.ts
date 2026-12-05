@@ -8,6 +8,11 @@ import { randomInt } from 'node:crypto'
 const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 const CODE_LENGTH = 8
 
+// Remember the entered code so a reload or restart reopens the same portal.
+// HttpOnly: the browser sends it back, page scripts never read it.
+export const PORTAL_COOKIE = 'ws_portal_code'
+export const PORTAL_COOKIE_MAX_AGE = 60 * 60 * 24 * 30
+
 /** `XXXX-XXXX` from a 32-symbol alphabet: ~1.1 trillion combinations. */
 export function generatePortalCode(): string {
   let raw = ''

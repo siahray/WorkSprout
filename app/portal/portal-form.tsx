@@ -2,12 +2,13 @@
 
 import { useActionState } from 'react'
 import Link from 'next/link'
-import { lookupPortalCode } from './actions'
+import { forgetPortalCode, lookupPortalCode } from './actions'
 import { PortalView } from './portal-view'
 import { AuthShell } from '@/components/auth-shell'
 import { Logo } from '@/components/logo'
 import { display } from '@/lib/fonts'
 import { alertError, btnMango, focus, input, label } from '@/lib/ui'
+import type { PortalSnapshot } from '@/lib/client-portal'
 
 // Staggered entrance: each block rises in slightly after the previous one —
 // same choreography as the other AuthShell forms (login, signup, reset).
@@ -19,13 +20,24 @@ const FEATURES = [
   { title: 'Upcoming Calls', body: 'The next time you are talking, right up front.' },
 ]
 
-export function PortalForm() {
-  const [state, action, pending] = useActionState(lookupPortalCode, {})
+export function PortalForm({ initialSnapshot }: { initialSnapshot?: PortalSnapshot | null }) {
+  const [state, action, pending] = useActionState(
+    lookupPortalCode,
+    initialSnapshot ? { data: initialSnapshot } : {},
+  )
+
+  async function resetPortal() {
+    await forgetPortalCode()
+    // Full reload, not a router push: it clears the cached action result so the
+    // code form mounts again.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign('/portal')
+  }
 
   if (state.data) {
     return (
       <main className="mx-auto w-full min-h-screen max-w-6xl px-4 py-10 sm:py-16">
-        <PortalView snapshot={state.data} onReset={() => window.location.reload()} />
+        <PortalView snapshot={state.data} onReset={resetPortal} />
       </main>
     )
   }

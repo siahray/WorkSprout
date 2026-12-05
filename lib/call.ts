@@ -78,11 +78,39 @@ export function callManilaDate(scheduledAt: string): string {
   return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
 }
 
-// A meeting link, when the location looks like one.
+// The Manila wall-clock time (HH:MM, 24h) for prefilling `<input type="time">`.
+export function callManilaTime(scheduledAt: string): string {
+  const date = new Date(scheduledAt)
+  if (Number.isNaN(date.getTime())) return '09:00'
+  return date.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Manila',
+  })
+}
+
+const BARE_URL_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+([/:?#]\S*)?$/i
+
+// A meeting link, when the location looks like a URL (with or without scheme).
 export function callJoinUrl(location: string | null): string | null {
   if (!location) return null
   const trimmed = location.trim()
-  return /^https?:\/\//i.test(trimmed) ? trimmed : null
+  if (!trimmed || /\s/.test(trimmed)) return null
+
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : BARE_URL_RE.test(trimmed)
+      ? `https://${trimmed}`
+      : null
+  if (!candidate) return null
+
+  try {
+    const parsed = new URL(candidate)
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.toString() : null
+  } catch {
+    return null
+  }
 }
 
 // The iCalendar invite for a call. Loaded lazily so the Buffer-based iCalendar
