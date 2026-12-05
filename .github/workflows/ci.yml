@@ -22,6 +22,11 @@ jobs:
       - name: Install dependencies
         run: bun install
 
+      - name: Audit production dependencies
+        # Fails the build on a known vuln in a shipped package (dev tooling is
+        # excluded). This is what would have caught the Next.js RCEs.
+        run: bun audit --production
+
       - name: Run Linters (ESLint & Oxlint)
         run: |
           bun run lint
