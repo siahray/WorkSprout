@@ -1,13 +1,13 @@
 'use server'
 
 import { logError } from '@/lib/log'
-import { headers } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { generateAuthLink } from '@/lib/auth-link'
 import { renderInviteEmail } from '@/lib/auth-email'
 import { emailConfigured, sendEmail } from '@/lib/email'
+import { siteUrl } from '@/lib/site'
 import { recordAdminAction } from './audit'
 
 export type InviteState = { error?: string; ok?: string; email?: string }
@@ -59,11 +59,9 @@ export async function sendInvite(_prevState: InviteState, formData: FormData): P
     return { error: 'Could not record the invite — please try again.', email }
   }
 
-  const h = await headers()
-  const host = h.get('host')
-  const proto = h.get('x-forwarded-proto') ?? 'http'
-  const emailRedirectTo = host
-    ? `${proto}://${host}/auth/confirm?next=/reset-password`
+  const origin = await siteUrl()
+  const emailRedirectTo = origin
+    ? `${origin}/auth/confirm?next=/reset-password`
     : undefined
 
   if (!emailRedirectTo) {
