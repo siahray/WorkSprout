@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
-import { coerceTaxes } from '@/lib/tax'
+import { coerceTaxes, extractLateFee } from '@/lib/tax'
 import { updateProfile } from './actions'
 import { alertError, alertOk, btnSecondary, card, focus, input } from '@/lib/ui'
 
@@ -25,8 +25,8 @@ function toInputTaxes(value: unknown): TaxInput[] {
   }))
 }
 
-// Common Philippine taxes, offered as one-click presets. Users can still add a
-// custom tax with the "Add tax" button.
+// Common Philippine charges, offered as one-click presets. Users can still add
+// a custom charge with the "Add charge" button.
 const PRESETS: { label: string; rate: number }[] = [
   { label: 'VAT', rate: 12 },
   { label: 'Percentage tax', rate: 3 },
@@ -37,6 +37,10 @@ const PRESETS: { label: string; rate: number }[] = [
 export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
   const [state, formAction, pending] = useActionState(updateProfile, {})
   const [taxes, setTaxes] = useState<TaxInput[]>(() => toInputTaxes(defaults.taxes))
+  const [initialLateFee] = useState(() => extractLateFee(defaults.taxes))
+  const [lateFeeEnabled, setLateFeeEnabled] = useState(() => initialLateFee !== null)
+  const [lateFeeLabel, setLateFeeLabel] = useState(() => initialLateFee?.label ?? 'Late fee')
+  const [lateFeeRate, setLateFeeRate] = useState(() => (initialLateFee ? String(initialLateFee.rate) : '5'))
 
   const taxesPayload = taxes
     .filter((tax) => tax.label.trim() !== '')
@@ -89,14 +93,14 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
       <section className={`${card} space-y-5 p-6`}>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-lg font-bold tracking-tight">Taxes</h2>
+            <h2 className="text-lg font-bold tracking-tight">Charges</h2>
             <p className="mt-1 text-sm text-ink-2">
-              Add each tax you charge — VAT, percentage tax, a service fee. They are applied to new
-              invoices and snapshotted at creation, so past invoices never change.
+              Add each charge you apply — VAT, percentage tax, or a service fee. They are applied to
+              new invoices and snapshotted at creation, so past invoices never change.
             </p>
           </div>
           <button type="button" onClick={addTax} className={`${btnSecondary} shrink-0`}>
-            Add tax
+            Add charge
           </button>
         </div>
 
@@ -117,14 +121,14 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
 
         {taxes.length === 0 ? (
           <p className="text-sm text-ink-3">
-            No taxes yet. Add one if you charge VAT or a service fee.
+            No charges yet. Add one if you charge VAT or a service fee.
           </p>
         ) : (
           <div className="space-y-3">
             {taxes.map((tax) => (
               <div key={tax.id} className="flex flex-wrap items-end gap-3">
                 <label className="min-w-0 flex-1">
-                  <span className="sr-only">Tax label</span>
+                  <span className="sr-only">Charge label</span>
                   <input
                     value={tax.label}
                     onChange={(event) => updateTax(tax.id, { label: event.target.value })}
@@ -161,6 +165,60 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
             ))}
           </div>
         )}
+
+        <div className="space-y-4 border-t border-line pt-5">
+          <label className="flex items-start gap-2.5 text-sm">
+            <input
+              type="checkbox"
+              name="late_fee_enabled"
+              checked={lateFeeEnabled}
+              onChange={(event) => setLateFeeEnabled(event.target.checked)}
+              className="mt-0.5 h-4 w-4 rounded border-ink-4 accent-ink text-sprout focus:ring-sprout"
+            />
+            <span>
+              <span className="font-medium text-ink">Late fee for late payments (optional)</span>
+              <span className="block text-xs text-ink-3">
+                Never added to new or on-time invoices. Available to apply on an invoice only after
+                its due date passes.
+              </span>
+            </span>
+          </label>
+
+          {lateFeeEnabled && (
+            <div className="flex flex-wrap items-end gap-3 pl-6">
+              <label className="min-w-0 flex-1">
+                <span className="mb-1.5 block text-xs font-medium text-ink-2">Late fee label</span>
+                <input
+                  name="late_fee_label"
+                  value={lateFeeLabel}
+                  onChange={(event) => setLateFeeLabel(event.target.value)}
+                  placeholder="Late fee"
+                  maxLength={60}
+                  className={input}
+                />
+              </label>
+              <label className="w-32">
+                <span className="mb-1.5 block text-xs font-medium text-ink-2">Rate (%)</span>
+                <div className="relative">
+                  <input
+                    name="late_fee_rate"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={lateFeeRate}
+                    onChange={(event) => setLateFeeRate(event.target.value)}
+                    placeholder="5"
+                    className={`${input} pr-7`}
+                  />
+                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-sm text-ink-3">
+                    %
+                  </span>
+                </div>
+              </label>
+            </div>
+          )}
+        </div>
       </section>
 
       {state.error && (

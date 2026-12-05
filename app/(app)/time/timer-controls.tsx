@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { pauseTimer, resumeTimer, startTimer, stopTimer } from './actions'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { alertError, btnMango, btnPrimary, btnSecondary, card, focus, input } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 import { formatElapsed, timerElapsedSeconds, type RunningTimer } from '@/lib/timer'
@@ -130,6 +131,7 @@ export function StartTimer({
 export function RunningTimerCard({ active }: { active: ActiveTimer }) {
   const [now, setNow] = useState(() => Date.now())
   const [pending, startTransition] = useTransition()
+  const [confirmStop, setConfirmStop] = useState(false)
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000)
@@ -194,11 +196,23 @@ export function RunningTimerCard({ active }: { active: ActiveTimer }) {
           <button
             type="button"
             disabled={pending}
-            onClick={() => run(() => stopTimer(active.id))}
+            onClick={() => setConfirmStop(true)}
             className={`${btnPrimary} ${focus}`}
           >
             {pending ? 'Stopping…' : 'Stop & save'}
           </button>
+          <ConfirmDialog
+            open={confirmStop}
+            onOpenChange={setConfirmStop}
+            title="Stop timer?"
+            message={`Save ${active.label} with ${elapsed} elapsed as a time entry?`}
+            confirmLabel="Stop & save"
+            tone="confirm"
+            onConfirm={() => {
+              setConfirmStop(false)
+              run(() => stopTimer(active.id))
+            }}
+          />
         </div>
       </div>
     </div>

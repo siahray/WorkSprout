@@ -1,5 +1,6 @@
 import type { NextRequest } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { manilaToday } from '@/lib/format'
 import { sanitizeSearch } from '@/lib/search'
 import { csvResponse, toCsv } from '@/lib/csv'
 import { fetchAll } from '@/lib/export'
@@ -44,16 +45,23 @@ export async function GET(request: NextRequest) {
   if (!data?.claims) return new Response('Unauthorized', { status: 401 })
 
   const q = sanitizeSearch(request.nextUrl.searchParams.get('q') ?? undefined)
+  const status = request.nextUrl.searchParams.get('status') ?? ''
+  const today = manilaToday()
 
   const rows = await fetchAll<InvoiceRow>((from, to) => {
-    const query = supabase
+    let query = supabase
       .from('invoice_balances')
       .select(
         'number, client_name, project_name, issue_date, due_date, status, subtotal, tax_amount, total, amount_paid, balance, sent_at',
       )
       .order('created_at', { ascending: false })
-    const matching = q ? query.or(`number.ilike.%${q}%,client_name.ilike.%${q}%`) : query
-    return matching.range(from, to)
+    if (q) query = query.or(`number.ilike.%${q}%,client_name.ilike.%${q}%`)
+    if (status === 'overdue') {
+      query = query.in('status', ['sent', 'partial']).lt('due_date', today).gt('balance', 0)
+    } else if (['draft', 'sent', 'partial', 'paid', 'void'].includes(status)) {
+      query = query.eq('status', status)
+    }
+    return query.range(from, to)
   })
   if (!rows) return new Response('Failed to load invoices', { status: 500 })
 

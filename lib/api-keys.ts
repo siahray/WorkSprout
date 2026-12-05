@@ -5,6 +5,7 @@
 // there is no low-entropy secret here to brute force, so a slow key-derivation
 // function would add latency to every request without adding security.
 
+import 'server-only'
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 
 export const API_KEY_PREFIX = 'wsp_live_'

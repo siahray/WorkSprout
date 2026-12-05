@@ -6,6 +6,7 @@ import { LogoMark } from '@/components/logo-mark'
 import { AdminNav } from '@/app/admin/nav'
 import { logout } from '@/app/admin/actions'
 import { display } from '@/lib/fonts'
+import { ConfirmSubmit } from '@/components/ui/confirm-submit'
 import { focus } from '@/lib/ui'
 
 const weave = {
@@ -60,11 +61,13 @@ export default async function AdminConsoleLayout({ children }: { children: React
             </p>
             <p className="mt-0.5 truncate text-sm font-semibold text-white">{email}</p>
             <form action={logout} className="mt-3">
-              <button
+              <ConfirmSubmit
+                title="Sign out?"
+                message="You'll need to sign in again to get back to the admin console."
                 className={`inline-flex w-full items-center justify-center gap-2 rounded-control px-3 py-2 text-sm font-medium text-white/70 transition-colors hover:bg-white/5 hover:text-white ${focus}`}
               >
                 Sign out
-              </button>
+              </ConfirmSubmit>
             </form>
           </div>
         </aside>
@@ -83,11 +86,13 @@ export default async function AdminConsoleLayout({ children }: { children: React
                 </span>
               </Link>
               <form action={logout} className="ml-auto">
-                <button
+                <ConfirmSubmit
+                  title="Sign out?"
+                  message="You'll need to sign in again to get back to the admin console."
                   className={`inline-flex items-center justify-center gap-2 rounded-control px-3 py-2 text-sm font-medium text-ink-2 transition-colors hover:bg-ink/5 hover:text-ink ${focus}`}
                 >
                   Sign out
-                </button>
+                </ConfirmSubmit>
               </form>
             </div>
             <div className="overflow-x-auto border-t border-line px-2">

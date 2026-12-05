@@ -148,6 +148,7 @@ export default async function AdminUsersPage({
                                 <ConfirmAction
                                   action={setUserRole}
                                   id={u.id}
+                                  tone="confirm"
                                   extra={{ is_admin: '1' }}
                                   message={`Grant admin access to ${u.email ?? 'this user'}?`}
                                   className={`${btnSecondary} px-2.5 py-1.5 text-xs`}
@@ -159,6 +160,7 @@ export default async function AdminUsersPage({
                                 <ConfirmAction
                                   action={setUserBanned}
                                   id={u.id}
+                                  tone="confirm"
                                   extra={{ banned: '0' }}
                                   message={`Restore access for ${u.email ?? 'this user'}?`}
                                   className={`${btnSecondary} px-2.5 py-1.5 text-xs`}

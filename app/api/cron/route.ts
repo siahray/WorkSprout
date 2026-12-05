@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createAdminClient, adminClientConfigured } from '@/lib/supabase/admin'
 import { runScheduledJobs } from '@/lib/jobs/runner'
 import { logError } from '@/lib/log'
+import { cronSecretMatches } from '@/lib/cron-auth'
 
 // Vercel Cron calls this on the schedule in vercel.json. When CRON_SECRET is
 // set, Vercel sends it as `Authorization: Bearer <secret>`; anything else is
@@ -12,7 +13,7 @@ export async function GET(request: Request) {
   if (!secret) {
     return NextResponse.json({ error: 'cron not configured' }, { status: 503 })
   }
-  if (request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!cronSecretMatches(request.headers.get('authorization'), secret)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 })
   }
   if (!adminClientConfigured()) {

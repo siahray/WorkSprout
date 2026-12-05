@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from 'react'
 import { ConfirmAction } from '@/components/ui/confirm-action'
+import { ConfirmSubmit } from '@/components/ui/confirm-submit'
 import { RecurringForm, type RecurringDefaults } from './recurring-form'
 import { deleteRecurringInvoice, setRecurringStatus } from './actions'
 import { formatDate, peso } from '@/lib/format'
@@ -14,14 +15,25 @@ function lineTotal(lines: RecurringDefaults['lines']): number {
 }
 
 function StatusToggle({ id, status }: { id: string; status: string }) {
-  const [state, formAction, pending] = useActionState(setRecurringStatus, {})
+  const [state, formAction] = useActionState(setRecurringStatus, {})
+  const pausing = status === 'active'
   return (
     <form action={formAction} className="inline">
       <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="status" value={status === 'active' ? 'paused' : 'active'} />
-      <button type="submit" disabled={pending} className={`${btnGhost} px-2.5! py-1.5! text-xs`}>
-        {status === 'active' ? 'Pause' : 'Resume'}
-      </button>
+      <input type="hidden" name="status" value={pausing ? 'paused' : 'active'} />
+      <ConfirmSubmit
+        title={pausing ? 'Pause template?' : 'Resume template?'}
+        tone="confirm"
+        message={
+          pausing
+            ? 'No invoices will be drafted on schedule until you resume it.'
+            : 'Drafting resumes — the next scheduled invoice will be created on its next run date.'
+        }
+        pendingText="Saving…"
+        className={`${btnGhost} px-2.5! py-1.5! text-xs`}
+      >
+        {pausing ? 'Pause' : 'Resume'}
+      </ConfirmSubmit>
       {state.error && (
         <span role="alert" className="block text-xs font-medium text-danger">
           {state.error}

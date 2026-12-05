@@ -1,9 +1,10 @@
 'use client'
 
-import { useActionState, useState } from 'react'
+import { useActionState, useState, useTransition } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { ConfirmAction } from '@/components/ui/confirm-action'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
   createWebhookEndpoint,
   deleteWebhookEndpoint,
@@ -53,6 +54,42 @@ function CopyableSecret({ value }: { value: string }) {
         {copied ? 'Copied' : 'Copy'}
       </button>
     </div>
+  )
+}
+
+function EndpointToggle({ id, url, active }: { id: string; url: string; active: boolean }) {
+  const [open, setOpen] = useState(false)
+  const [pending, startTransition] = useTransition()
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() => setOpen(true)}
+        className={`${btnGhost} px-2.5! py-1.5! text-xs disabled:opacity-60`}
+      >
+        {active ? 'Pause' : 'Resume'}
+      </button>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={active ? 'Pause endpoint?' : 'Resume endpoint?'}
+        tone="confirm"
+        message={
+          active
+            ? `Events will stop being delivered to ${url}. You can resume at any time.`
+            : `Events will be delivered to ${url} again, including anything queued while paused.`
+        }
+        confirmLabel={active ? 'Pause' : 'Resume'}
+        onConfirm={() => {
+          setOpen(false)
+          startTransition(async () => {
+            await setWebhookEndpointActive(id, !active)
+          })
+        }}
+      />
+    </>
   )
 }
 
@@ -236,13 +273,7 @@ export function WebhooksCard({
                   </td>
                   <td className="px-5 py-3">
                     <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setWebhookEndpointActive(endpoint.id, !endpoint.active)}
-                        className={`${btnGhost} px-2.5! py-1.5! text-xs`}
-                      >
-                        {endpoint.active ? 'Pause' : 'Resume'}
-                      </button>
+                      <EndpointToggle id={endpoint.id} url={endpoint.url} active={endpoint.active} />
                       <ConfirmAction
                         action={deleteWebhookEndpoint}
                         id={endpoint.id}

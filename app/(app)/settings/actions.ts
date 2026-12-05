@@ -22,9 +22,11 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
   try {
     rawTaxes = JSON.parse(text(formData, 'taxes') || '[]')
   } catch {
-    return { error: 'Those tax settings could not be read — please try again.' }
+    return { error: 'Those charge settings could not be read — please try again.' }
   }
-  if (!Array.isArray(rawTaxes)) return { error: 'Those tax settings could not be read — please try again.' }
+  if (!Array.isArray(rawTaxes)) {
+    return { error: 'Those charge settings could not be read — please try again.' }
+  }
 
   const taxes: Tax[] = []
   for (const entry of rawTaxes) {
@@ -37,7 +39,20 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
     }
     taxes.push({ label: label.slice(0, 60), rate: round2(rate) })
   }
-  if (taxes.length > 12) return { error: 'You can add up to 12 taxes.' }
+  if (taxes.length > 12) return { error: 'You can add up to 12 charges.' }
+
+  if (formData.get('late_fee_enabled') === 'on') {
+    const lateFeeLabel = text(formData, 'late_fee_label').trim() || 'Late fee'
+    const lateFeeRate = Number(text(formData, 'late_fee_rate'))
+    if (!Number.isFinite(lateFeeRate) || lateFeeRate <= 0 || lateFeeRate > 100) {
+      return { error: 'Enter a late fee rate between 0 and 100.' }
+    }
+    taxes.push({
+      label: lateFeeLabel.slice(0, 60),
+      rate: round2(lateFeeRate),
+      kind: 'late_fee',
+    })
+  }
 
   const supabase = await createClient()
   const { data } = await supabase.auth.getClaims()

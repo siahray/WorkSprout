@@ -50,9 +50,9 @@ export default async function SettingsPage() {
         {
           href: '/settings/business',
           title: 'Business & Invoice Defaults',
-          description: 'Business name, contact info, address, and default invoice tax lines.',
+          description: 'Business name, contact info, address, charges, and optional late fees.',
           meta: businessLabel,
-          keywords: ['name', 'phone', 'address', 'tax', 'taxes', 'vat', 'invoice', 'profile'],
+          keywords: ['name', 'phone', 'address', 'charges', 'tax', 'taxes', 'vat', 'late fee', 'overdue', 'invoice', 'profile'],
           icon: 'M3 21h18M5 21V7l7-4 7 4v14M9 9h1m4 0h1m-6 4h1m4 0h1m-4 8v-4h2v4',
         },
       ],

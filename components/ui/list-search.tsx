@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { listHref } from '@/lib/pagination'
 import { btnPrimary, btnSecondary, input } from '@/lib/ui'
 
 /**
@@ -13,29 +14,36 @@ export function ListSearch({
   action,
   q,
   placeholder,
+  extraParams,
   className = '',
 }: {
   action: string
   q: string
   placeholder: string
+  extraParams?: Record<string, string | undefined>
   className?: string
 }) {
+  const entries = Object.entries(extraParams ?? {}).filter(([, value]) => Boolean(value))
+
   return (
     <form method="get" action={action} className={`flex flex-wrap items-center gap-2 ${className}`}>
+      {entries.map(([key, value]) => (
+        <input key={key} type="hidden" name={key} value={value} />
+      ))}
       <input
         id="q"
         name="q"
         defaultValue={q}
         placeholder={placeholder}
         aria-label={placeholder}
-        className={`${input} max-w-md`}
+        className={`${input} min-w-[200px] flex-1 max-w-md`}
         autoComplete="off"
       />
       <button type="submit" className={btnPrimary}>
         Search
       </button>
       {q && (
-        <Link href={action} className={btnSecondary}>
+        <Link href={listHref(action, extraParams ?? {}, 1)} className={btnSecondary}>
           Clear
         </Link>
       )}

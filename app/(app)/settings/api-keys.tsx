@@ -3,6 +3,7 @@
 import { useActionState, useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
+import { ConfirmSubmit } from '@/components/ui/confirm-submit'
 import { createApiKey, revokeApiKey, type ApiKeyFormState } from './actions'
 import { alertError, alertOk, btnDanger, btnGhost, input, rowHover, th, tableHead } from '@/lib/ui'
 
@@ -125,21 +126,13 @@ export function ApiKeysCard({ keys }: { keys: ApiKeyRow[] }) {
                   <td className="px-5 py-3 text-ink-2">{key.createdAt}</td>
                   <td className="px-5 py-3 text-ink-2">{key.lastUsedAt ?? 'Never'}</td>
                   <td className="px-5 py-3 text-right">
-                    <form
-                      action={revokeApiKey.bind(null, key.id)}
-                      onSubmit={(event) => {
-                        if (
-                          !window.confirm(
-                            `Revoke “${key.name}”? Anything using it will stop working immediately.`,
-                          )
-                        ) {
-                          event.preventDefault()
-                        }
-                      }}
-                    >
-                      <button type="submit" className={btnDanger}>
+                    <form action={revokeApiKey.bind(null, key.id)}>
+                      <ConfirmSubmit
+                        message={`Revoke “${key.name}”? Anything using it will stop working immediately.`}
+                        className={btnDanger}
+                      >
                         Revoke
-                      </button>
+                      </ConfirmSubmit>
                     </form>
                   </td>
                 </tr>
