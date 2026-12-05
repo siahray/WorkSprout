@@ -174,6 +174,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                 <ConfirmAction
                   action={restoreClient}
                   id={id}
+                  tone="confirm"
                   message="Restore this client to your lists and pickers?"
                   className={btnSecondary}
                   errorClassName="mt-2 text-xs font-medium text-danger"

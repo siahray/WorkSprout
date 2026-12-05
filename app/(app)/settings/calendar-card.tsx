@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
-import { ActionButton } from '@/components/ui/action-button'
+import { ConfirmAction } from '@/components/ui/confirm-action'
 import {
   disableCalendarFeed,
   enableCalendarFeed,
@@ -53,12 +53,26 @@ export function CalendarCard({ feedUrl }: { feedUrl: string | null }) {
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <ActionButton action={resetCalendarToken} id="calendar" pendingText="Resetting…" className={`${btnGhost} px-3 py-1.5! text-sm`}>
+            <ConfirmAction
+              action={resetCalendarToken}
+              id="calendar"
+              title="Reset calendar link?"
+              message="Existing subscriptions stop updating immediately. You'll need to re-subscribe with the new URL."
+              pendingText="Resetting…"
+              className={`${btnGhost} px-3 py-1.5! text-sm`}
+            >
               Reset link
-            </ActionButton>
-            <ActionButton action={disableCalendarFeed} id="calendar" pendingText="Disabling…" className={`${btnGhost} px-3 py-1.5! text-sm`}>
+            </ConfirmAction>
+            <ConfirmAction
+              action={disableCalendarFeed}
+              id="calendar"
+              title="Disable calendar feed?"
+              message="The feed URL stops working and every subscribed calendar loses your calls until you re-enable it."
+              pendingText="Disabling…"
+              className={`${btnGhost} px-3 py-1.5! text-sm`}
+            >
               Disable feed
-            </ActionButton>
+            </ConfirmAction>
           </div>
           <p className="text-xs text-ink-3">
             Resetting or disabling breaks existing subscriptions — they will stop updating until

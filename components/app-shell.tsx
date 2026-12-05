@@ -7,7 +7,6 @@ import { NavLinks } from '@/components/nav-links'
 import { PageTransition } from '@/components/page-transition'
 import { ActiveTimer, type ActiveTimerInfo } from '@/components/active-timer'
 import { TimerSync } from '@/components/timer-sync'
-import { logout } from '@/app/(app)/actions'
 import { focus, railSurface } from '@/lib/ui'
 
 export function AppShell({
@@ -91,13 +90,6 @@ export function AppShell({
                   )}
                 </Link>
                 <ActiveTimer active={active} />
-                <form action={logout} className="hidden sm:block">
-                  <button
-                    className={`rounded-control px-3 py-2 text-small font-medium text-ink-2 transition-colors hover:bg-ink/5 hover:text-ink ${focus}`}
-                  >
-                    Sign out
-                  </button>
-                </form>
                 <MobileNav email={email} name={name} />
               </div>
             </div>
