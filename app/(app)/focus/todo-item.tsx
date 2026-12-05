@@ -31,7 +31,7 @@ export function TodoItem({
   const [armed, setArmed] = useState(false)
 
   return (
-    <li className="flex items-center gap-3 py-2.5" onClick={() => setArmed(!done)}>
+    <li className="flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-canvas/60" onClick={() => setArmed(!done)}>
       <ActionButton
         action={toggleAction}
         id={todo.id}
@@ -53,7 +53,7 @@ export function TodoItem({
       </ActionButton>
 
       <span
-        className={`min-w-0 flex-1 truncate text-sm ${
+        className={`min-w-0 flex-1 truncate text-sm font-medium ${
           done ? 'text-ink-3 line-through' : 'text-ink'
         }`}
       >
@@ -61,7 +61,7 @@ export function TodoItem({
       </span>
 
       {todo.project && (
-        <span className="shrink-0 rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-ink-2">
+        <span className="shrink-0 rounded-full border border-line bg-canvas px-2.5 py-0.5 text-xs font-medium text-ink-2">
           {todo.project.name}
         </span>
       )}

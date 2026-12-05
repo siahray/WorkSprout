@@ -27,6 +27,12 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
 type DeliverableTask = { id: string; title: string; status: string | null; project_id: string; phase_id: string | null }
 type DeliverableSubtask = { id: string; title: string; status: string | null; project_id: string; parent_task_id: string }
 
+function statusDot(status: string | null): string {
+  if (status === 'done') return 'bg-sprout'
+  if (status === 'in_progress') return 'bg-mango'
+  return 'bg-ink-4/50'
+}
+
 function DeliverableTaskItem({
   task,
   subtasks,
@@ -37,33 +43,44 @@ function DeliverableTaskItem({
   todayIso: string
 }) {
   return (
-    <li className="px-4 py-2.5">
-      <div className="flex items-center justify-between gap-3">
-        <span
-          className={`min-w-0 flex-1 truncate text-sm ${
-            task.status === 'done' ? 'text-ink-3 line-through' : 'text-ink'
-          }`}
-        >
-          {task.title}
+    <li className="px-5 py-3.5 transition-colors hover:bg-canvas/50">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="flex min-w-0 flex-1 items-center gap-2.5">
+          <span className={`h-2 w-2 shrink-0 rounded-full ${statusDot(task.status)}`} aria-hidden="true" />
+          <span
+            className={`min-w-0 truncate text-sm font-medium ${
+              task.status === 'done' ? 'text-ink-3 line-through' : 'text-ink'
+            }`}
+          >
+            {task.title}
+          </span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
+          {task.status !== 'done' && (
+            <AddToTodayButton title={task.title} projectId={task.project_id} dueDate={todayIso} />
+          )}
           <TaskStatusSelect id={task.id} status={task.status ?? 'todo'} />
         </span>
       </div>
 
       {subtasks.length > 0 && (
-        <ul className="mt-2 space-y-1.5 border-l-2 border-line pl-4">
+        <ul className="mt-2.5 space-y-2 border-l-2 border-sprout/30 pl-4">
           {subtasks.map((subtask) => (
-            <li key={subtask.id} className="flex items-center justify-between gap-3">
-              <span
-                className={`min-w-0 flex-1 truncate text-sm ${
-                  subtask.status === 'done' ? 'text-ink-3 line-through' : 'text-ink-2'
-                }`}
-              >
-                {subtask.title}
+            <li key={subtask.id} className="flex flex-wrap items-center justify-between gap-3">
+              <span className="flex min-w-0 flex-1 items-center gap-2">
+                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDot(subtask.status)}`} aria-hidden="true" />
+                <span
+                  className={`min-w-0 truncate text-sm ${
+                    subtask.status === 'done' ? 'text-ink-3 line-through' : 'text-ink-2'
+                  }`}
+                >
+                  {subtask.title}
+                </span>
               </span>
               <span className="flex shrink-0 items-center gap-2">
-                <AddToTodayButton title={subtask.title} projectId={subtask.project_id} dueDate={todayIso} />
+                {subtask.status !== 'done' && (
+                  <AddToTodayButton title={subtask.title} projectId={subtask.project_id} dueDate={todayIso} />
+                )}
                 <SubtaskStatusSelect id={subtask.id} status={subtask.status ?? 'todo'} />
               </span>
             </li>
@@ -218,13 +235,31 @@ export default async function FocusPage({
         .order('scheduled_at', { ascending: true }),
     ])
 
-  // --- Calendar grid (Sunday-first) with per-day achievement dots.
+  const clients = (clientsRes.data ?? []) as { id: string; name: string }[]
+  const calls = ((callsRes.data ?? []) as unknown as CallRow[]).map(mapCallRow)
+  const callDates = new Set<string>()
+  for (const call of calls) {
+    if (call.status !== 'cancelled') {
+      const date = callManilaDate(call.scheduledAt)
+      if (date) callDates.add(date)
+    }
+  }
+
+  // --- Calendar grid (Sunday-first) with per-day to-do + call markers.
   const cells: (CalendarCell | null)[] = []
   const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay()
   for (let i = 0; i < lead; i += 1) cells.push(null)
   for (let d = 1; d <= daysInMonth(y, m); d += 1) {
     const iso = `${monthIso}-${pad(d)}`
-    cells.push({ day: d, iso, href: `/focus?month=${monthIso}&day=${iso}`, status: 'none', isToday: iso === todayIso })
+    cells.push({
+      day: d,
+      iso,
+      href: `/focus?month=${monthIso}&day=${iso}`,
+      status: 'none',
+      hasCalls: callDates.has(iso),
+      isToday: iso === todayIso,
+      isSelected: iso === dayIso,
+    })
   }
 
   const monthStats = summarize((monthRes.data ?? []) as { due_date: string; completed_at: string | null }[])
@@ -294,8 +329,6 @@ export default async function FocusPage({
   const nextHref = `/focus?month=${shiftMonth(monthIso, 1)}${dayParam}`
   const relative = relativeDay(dayIso, todayIso)
 
-  const clients = (clientsRes.data ?? []) as { id: string; name: string }[]
-  const calls = ((callsRes.data ?? []) as unknown as CallRow[]).map(mapCallRow)
   const dayCalls = calls.filter((call) => callManilaDate(call.scheduledAt) === dayIso)
   const upcomingCalls = calls
     .filter(
@@ -307,10 +340,16 @@ export default async function FocusPage({
     .slice(0, 8)
 
   const callSidebar = (
-    <section className={`${card} self-start p-5`}>
-      <h2 className={`${display.className} text-base font-bold tracking-tight`}>Schedule a Call</h2>
-      <div className="mt-4">
-        <CallForm clients={clients} defaultDate={dayIso} />
+    <section className={`${card} self-start overflow-hidden`}>
+      <div className="h-1 bg-mango" aria-hidden="true" />
+      <div className="p-5">
+        <div className="border-b border-line pb-3">
+          <h2 className={`${display.className} text-base font-bold tracking-tight`}>Schedule a call</h2>
+          <p className="mt-0.5 text-xs text-ink-3">Selected day: {formatDate(dayIso)}</p>
+        </div>
+        <div className="mt-4">
+          <CallForm clients={clients} defaultDate={dayIso} />
+        </div>
       </div>
     </section>
   )
@@ -318,17 +357,22 @@ export default async function FocusPage({
   const callList = (
     <div className="space-y-6">
       <section>
-        <h2 className={`${display.className} text-base font-bold tracking-tight`}>
-          Calls on {formatDate(dayIso)}
-        </h2>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className={`${display.className} text-base font-bold tracking-tight`}>
+            Calls on {formatDate(dayIso)}
+          </h2>
+          <span className="rounded-full bg-mango-wash px-2.5 py-0.5 text-xs font-semibold tabular-nums text-mango-deep">
+            {dayCalls.length}
+          </span>
+        </div>
         {dayCalls.length === 0 ? (
-          <p className="mt-3 rounded-control bg-canvas px-4 py-6 text-center text-sm text-ink-3">
-            No calls this day. Schedule one beside the calendar.
-          </p>
+          <div className={`${card} mt-3 px-5 py-8 text-center text-sm text-ink-3`}>
+            No calls scheduled for this day. Schedule one beside the calendar.
+          </div>
         ) : (
-          <ul className={`${card} mt-3 divide-y divide-line px-5`}>
+          <ul className={`${card} mt-3 divide-y divide-line overflow-hidden`}>
             {dayCalls.map((call) => (
-              <CallItem key={call.id} call={call} />
+              <CallItem key={call.id} call={call} clients={clients} />
             ))}
           </ul>
         )}
@@ -336,10 +380,15 @@ export default async function FocusPage({
 
       {upcomingCalls.length > 0 && (
         <section>
-          <h2 className={`${display.className} text-base font-bold tracking-tight`}>Upcoming</h2>
-          <ul className={`${card} mt-3 divide-y divide-line px-5`}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className={`${display.className} text-base font-bold tracking-tight`}>Upcoming</h2>
+            <span className="rounded-full bg-canvas px-2.5 py-0.5 text-xs font-semibold tabular-nums text-ink-2">
+              {upcomingCalls.length}
+            </span>
+          </div>
+          <ul className={`${card} mt-3 divide-y divide-line overflow-hidden`}>
             {upcomingCalls.map((call) => (
-              <CallItem key={call.id} call={call} />
+              <CallItem key={call.id} call={call} clients={clients} showDate />
             ))}
           </ul>
         </section>
@@ -376,102 +425,109 @@ export default async function FocusPage({
         }
         calendar={<Calendar label={monthLabel(y, m)} prevHref={prevHref} nextHref={nextHref} cells={cells} />}
         todoSidebar={
-          <section className={`${card} self-start p-5`}>
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h2 className={`${display.className} text-base font-bold tracking-tight`}>{formatDate(dayIso)}</h2>
-                {relative && <p className="text-xs font-medium text-sprout">{relative}</p>}
-              </div>
-              {dayWon && (
-                <span className="rounded-full bg-sprout/12 px-2.5 py-1 text-xs font-semibold text-sprout-deep">
-                  Day won
-                </span>
-              )}
-            </div>
-
-            {dayTotal > 0 && (
-              <div className="mt-3">
-                <div className="h-1.5 overflow-hidden rounded-full bg-ink/10">
-                  <div className="h-full rounded-full bg-sprout transition-all" style={{ width: `${donePercent}%` }} />
+          <section className={`${card} self-start overflow-hidden`}>
+            <div className="h-1 bg-sprout" aria-hidden="true" />
+            <div className="p-5">
+              <div className="flex items-center justify-between gap-3 border-b border-line pb-3">
+                <div>
+                  <h2 className={`${display.className} text-base font-bold tracking-tight`}>{formatDate(dayIso)}</h2>
+                  {relative && (
+                    <span className="mt-1 inline-block rounded-full bg-sprout-wash px-2 py-0.5 text-[11px] font-semibold text-sprout-deep">
+                      {relative}
+                    </span>
+                  )}
                 </div>
-                <p className="mt-1.5 text-xs text-ink-3">
-                  {dayDone} of {dayTotal} done{dayWon ? ' — keep it up!' : ''}
-                </p>
+                {dayWon && (
+                  <span className="rounded-full bg-sprout px-2.5 py-1 text-xs font-semibold text-white">
+                    Day won
+                  </span>
+                )}
               </div>
-            )}
 
-            <div className="mt-4">
-              <TodoForm key={`${dayIso}:${dayTotal}`} action={createTodo} projects={projects} defaultDate={dayIso} />
+              {dayTotal > 0 && (
+                <div className="mt-3.5">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-ink/10">
+                    <div className="h-full rounded-full bg-sprout transition-all" style={{ width: `${donePercent}%` }} />
+                  </div>
+                  <p className="mt-1.5 text-xs text-ink-3">
+                    {dayDone} of {dayTotal} done{dayWon ? ' — keep it up!' : ''}
+                  </p>
+                </div>
+              )}
+
+              <div className="mt-4">
+                <TodoForm key={`${dayIso}:${dayTotal}`} action={createTodo} projects={projects} defaultDate={dayIso} />
+              </div>
             </div>
           </section>
         }
         todoList={
-          dayRows.length === 0 ? (
-            <p className="rounded-control bg-canvas px-4 py-6 text-center text-sm text-ink-3">
-              Nothing scheduled for this day. Add your first to-do beside the calendar.
-            </p>
-          ) : (
-            <ul className={`${card} divide-y divide-line px-5`}>
-              {dayRows.map((todo) => (
-                <TodoItem key={todo.id} todo={todo} toggleAction={toggleTodo} deleteAction={deleteTodo} />
-              ))}
-            </ul>
-          )
+          <section>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className={`${display.className} text-base font-bold tracking-tight`}>
+                To-dos on {formatDate(dayIso)}
+              </h2>
+              <span className="rounded-full bg-sprout-wash px-2.5 py-0.5 text-xs font-semibold tabular-nums text-sprout-deep">
+                {dayDone}/{dayTotal}
+              </span>
+            </div>
+            {dayRows.length === 0 ? (
+              <div className={`${card} mt-3 px-5 py-8 text-center text-sm text-ink-3`}>
+                Nothing scheduled for this day. Add your first to-do beside the calendar.
+              </div>
+            ) : (
+              <ul className={`${card} mt-3 divide-y divide-line overflow-hidden`}>
+                {dayRows.map((todo) => (
+                  <TodoItem key={todo.id} todo={todo} toggleAction={toggleTodo} deleteAction={deleteTodo} />
+                ))}
+              </ul>
+            )}
+          </section>
         }
         deliverablesList={
           deliverableCount === 0 ? (
-            <p className={`${card} px-4 py-10 text-center text-sm text-ink-3`}>
+            <div className={`${card} px-5 py-12 text-center text-sm text-ink-3`}>
               No project deliverables yet. Add tasks inside a project and they will show up here.
-            </p>
+            </div>
           ) : (
-            <section className={`${card} p-5`}>
-              <div className="space-y-6">
-                {projects.map((project) => {
-                  const projectTasks = tasksByProject.get(project.id)
-                  if (!projectTasks || projectTasks.length === 0) return null
-                  const projectPhases = phasesByProject.get(project.id) ?? []
-                  const unassigned = projectTasks.filter((task) => !task.phase_id)
-                  return (
-                    <div key={project.id}>
-                      <h2 className={`${display.className} text-base font-bold tracking-tight text-ink`}>
-                        {project.name}
-                      </h2>
-                      <div className="mt-3 space-y-4">
-                        {projectPhases.map((phase) => {
-                          const phaseTasks = projectTasks.filter((task) => task.phase_id === phase.id)
-                          if (phaseTasks.length === 0) return null
-                          return (
-                            <div key={phase.id}>
-                              <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
-                                {phase.title}
-                                <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-ink-3">
-                                  {phaseTasks.length}
-                                </span>
-                              </h3>
-                              <ul className="mt-2 divide-y divide-line overflow-hidden rounded-control border border-line">
-                                {phaseTasks.map((task) => (
-                                  <DeliverableTaskItem
-                                    key={task.id}
-                                    task={task}
-                                    subtasks={subtasksByTask.get(task.id) ?? []}
-                                    todayIso={todayIso}
-                                  />
-                                ))}
-                              </ul>
-                            </div>
-                          )
-                        })}
+            <div className="space-y-6">
+              {projects.map((project) => {
+                const projectTasks = tasksByProject.get(project.id)
+                if (!projectTasks || projectTasks.length === 0) return null
+                const projectPhases = phasesByProject.get(project.id) ?? []
+                const unassigned = projectTasks.filter((task) => !task.phase_id)
+                const doneTasks = projectTasks.filter((task) => task.status === 'done').length
 
-                        {unassigned.length > 0 && (
-                          <div>
-                            <h3 className="flex items-center gap-2 text-sm font-semibold text-ink-2">
-                              Unassigned
-                              <span className="rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-ink-3">
-                                {unassigned.length}
+                return (
+                  <section key={project.id} className={`${card} overflow-hidden`}>
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-canvas/50 px-5 py-3.5">
+                      <Link
+                        href={`/projects/${project.id}`}
+                        className={`${display.className} text-base font-bold tracking-tight text-ink hover:text-sprout-deep ${focus}`}
+                      >
+                        {project.name}
+                      </Link>
+                      <span className="rounded-full bg-sprout-wash px-2.5 py-0.5 text-xs font-semibold tabular-nums text-sprout-deep">
+                        {doneTasks}/{projectTasks.length} done
+                      </span>
+                    </div>
+
+                    <div className="divide-y divide-line">
+                      {projectPhases.map((phase) => {
+                        const phaseTasks = projectTasks.filter((task) => task.phase_id === phase.id)
+                        if (phaseTasks.length === 0) return null
+                        return (
+                          <div key={phase.id}>
+                            <div className="flex items-center justify-between border-b border-line bg-canvas/30 px-5 py-2">
+                              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-2">
+                                {phase.title}
+                              </h3>
+                              <span className="rounded-full bg-panel px-2 py-0.5 text-xs font-medium tabular-nums text-ink-3">
+                                {phaseTasks.length}
                               </span>
-                            </h3>
-                            <ul className="mt-2 divide-y divide-line overflow-hidden rounded-control border border-line">
-                              {unassigned.map((task) => (
+                            </div>
+                            <ul className="divide-y divide-line">
+                              {phaseTasks.map((task) => (
                                 <DeliverableTaskItem
                                   key={task.id}
                                   task={task}
@@ -481,13 +537,36 @@ export default async function FocusPage({
                               ))}
                             </ul>
                           </div>
-                        )}
-                      </div>
+                        )
+                      })}
+
+                      {unassigned.length > 0 && (
+                        <div>
+                          <div className="flex items-center justify-between border-b border-line bg-canvas/30 px-5 py-2">
+                            <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-3">
+                              Unassigned
+                            </h3>
+                            <span className="rounded-full bg-panel px-2 py-0.5 text-xs font-medium tabular-nums text-ink-3">
+                              {unassigned.length}
+                            </span>
+                          </div>
+                          <ul className="divide-y divide-line">
+                            {unassigned.map((task) => (
+                              <DeliverableTaskItem
+                                key={task.id}
+                                task={task}
+                                subtasks={subtasksByTask.get(task.id) ?? []}
+                                todayIso={todayIso}
+                              />
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </div>
-                  )
-                })}
-              </div>
-            </section>
+                  </section>
+                )
+              })}
+            </div>
           )
         }
         callSidebar={callSidebar}

@@ -5,7 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { nowDateInput } from '@/lib/format'
 import { callIcs, fetchCallSnapshot, isCallStatus, manilaToIso } from '@/lib/call'
-import { scheduleCall } from '@/lib/api-mutations'
+import { scheduleCall, updateCallRecord } from '@/lib/api-mutations'
 import { renderCallEmail } from '@/lib/call-email'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { siteUrl } from '@/lib/site'
@@ -154,6 +154,41 @@ export async function createCall(_prev: FormState, formData: FormData): Promise<
 
   revalidatePath('/focus')
   return { ok: 'Call scheduled.' }
+}
+
+export async function updateCall(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  const date = text(formData, 'call_date')
+  const time = text(formData, 'call_time')
+
+  if (!isUuid(id)) return { error: 'That call could not be found.' }
+  if (!TIME_RE.test(time)) return { error: 'Pick a start time.' }
+
+  const scheduledAt = manilaToIso(date, time)
+  if (!scheduledAt) return { error: 'Pick a valid date and time.' }
+
+  const duration = Number(text(formData, 'duration_minutes'))
+  if (!Number.isInteger(duration) || duration < 1 || duration > 1440) {
+    return { error: 'Pick a duration between 1 minute and 24 hours.' }
+  }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const result = await updateCallRecord(supabase, userId, id, {
+    title: text(formData, 'title'),
+    client_id: optionalText(formData, 'client_id') ?? null,
+    scheduled_at: scheduledAt,
+    duration_minutes: duration,
+    location: optionalText(formData, 'location') ?? null,
+    notes: optionalText(formData, 'notes') ?? null,
+  })
+  if (!result.ok) return { error: result.error }
+
+  revalidatePath('/focus')
+  return { ok: 'Call updated.' }
 }
 
 export async function deleteCall(_prev: FormState, formData: FormData): Promise<FormState> {
