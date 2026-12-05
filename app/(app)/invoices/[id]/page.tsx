@@ -6,13 +6,16 @@ import { PageHeader } from '@/components/ui/page-header'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { PrintButton } from '@/components/ui/print-button'
 import { InvoiceDocument } from '@/components/invoice-document'
+import { InvoiceShareLink } from './share-link'
 import { AttachmentSection } from '@/components/attachments/attachment-section'
 import { PaymentForm } from './payment-form'
 import { PaymentEditDialog } from './payment-edit-dialog'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { formatDate, formatDateTime, formatPercent, manilaToday, peso } from '@/lib/format'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
+import { siteUrl } from '@/lib/site'
 import { extractLateFee, round2 } from '@/lib/tax'
+import { decryptField } from '@/lib/field-crypto'
 import { paymentMethodCategoryLabel } from '@/lib/payment-methods'
 import type { Attachment } from '@/lib/attachments'
 import { btnDanger, btnGhost, btnMango, btnPrimary, btnSecondary, card, focus } from '@/lib/ui'
@@ -56,7 +59,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const invoice = await fetchInvoiceSnapshot(supabase, id, userId)
   if (!invoice) notFound()
 
-  const [{ data: paymentsData }, { data: attachmentsData }, { data: claimsRows }, { data: profile }] =
+  const [{ data: paymentsData }, { data: attachmentsData }, { data: claimsRows }, { data: profile }, { data: tokenRow }, base] =
     await Promise.all([
       supabase
         .from('payments')
@@ -76,10 +79,13 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
         .eq('invoice_id', id)
         .order('created_at', { ascending: false }),
       supabase.from('profiles').select('taxes').eq('id', userId).maybeSingle(),
+      supabase.from('invoices').select('public_token').eq('id', id).eq('user_id', userId).maybeSingle(),
+      siteUrl(),
     ])
   const payments = (paymentsData ?? []) as PaymentRow[]
   const attachments = (attachmentsData ?? []) as Attachment[]
   const claims = (claimsRows ?? []) as unknown as ClaimRow[]
+  const shareUrl = tokenRow?.public_token && base ? `${base}/i/${tokenRow.public_token}` : null
 
   const canVoid = invoice.baseStatus !== 'void' && invoice.status !== 'paid'
   const hasEmail = Boolean(invoice.client?.email)
@@ -232,7 +238,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                       </div>
                       <dl className="space-y-0.5 text-xs text-ink-2">
                         <div>
-                          From {c.sender_account_name} · {c.sender_account_number}
+                          From {c.sender_account_name} · {decryptField(c.sender_account_number) ?? c.sender_account_number}
                         </div>
                         <div>Ref: {c.reference_number}</div>
                       </dl>
@@ -323,6 +329,16 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
             attachments={attachments}
             emptyText="No receipts attached yet."
           />
+
+          {shareUrl && invoice.status !== 'void' && (
+            <section className={`${card} p-5`}>
+              <h2 className="text-sm font-semibold text-ink-2">Client payment link</h2>
+              <p className="mt-1 text-xs text-ink-3">
+                Anyone with this link can view the invoice and pay. Rotate it if it may have leaked.
+              </p>
+              <InvoiceShareLink id={id} url={shareUrl} />
+            </section>
+          )}
 
           <section className={`${card} p-5`}>
             <h2 className="text-sm font-semibold text-ink-2">Actions</h2>

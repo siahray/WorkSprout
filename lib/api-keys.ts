@@ -20,6 +20,9 @@ export type GeneratedApiKey = {
 }
 
 export function hashApiKey(raw: string): string {
+  // Keys are 256-bit random secrets looked up by hash — SHA-256 is correct
+  // here; a password KDF would only slow every API request.
+  // codeql[js/insufficient-password-hash]
   return createHash('sha256').update(raw).digest('hex')
 }
 

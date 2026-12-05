@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { PaymentMethodsManager } from './payment-methods-manager'
 import type { PaymentMethodDefaults } from './payment-method-form'
+import { decryptField } from '@/lib/field-crypto'
 
 export const metadata: Metadata = {
   title: 'Payment methods · WorkSprout',
@@ -27,7 +28,7 @@ export default async function PaymentMethodsPage() {
     category: row.category as string,
     label: row.label as string,
     accountName: row.account_name as string,
-    accountNumber: row.account_number as string,
+    accountNumber: decryptField(row.account_number as string) ?? '',
   }))
 
   return (

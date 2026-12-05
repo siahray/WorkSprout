@@ -9,6 +9,8 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { removeAttachmentObjects } from '@/lib/attachments-server'
 import { generateApiKey } from '@/lib/api-keys'
 import { parseWebhookEventFilter, validateWebhookUrl } from '@/lib/webhooks'
+import { encryptField } from '@/lib/field-crypto'
+import { checkBreachedPassword } from '@/lib/password-check'
 import { round2, type Tax } from '@/lib/tax'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
 
@@ -92,6 +94,11 @@ export async function changePassword(_prev: FormState, formData: FormData): Prom
   if (next.length < 8) return { error: 'Choose a new password with at least 8 characters.' }
   if (next !== confirm) return { error: 'The new passwords do not match.' }
   if (next === current) return { error: 'Your new password must differ from your current one.' }
+
+  const breach = await checkBreachedPassword(next)
+  if (breach.breached) {
+    return { error: 'That password appears in a known data breach — choose a different one.' }
+  }
 
   const supabase = await createClient()
   const { data: claimsData } = await supabase.auth.getClaims()
@@ -247,7 +254,7 @@ export async function createWebhookEndpoint(
   const { error } = await supabase.from('webhook_endpoints').insert({
     user_id: userId,
     url: check.url.toString(),
-    secret,
+    secret: encryptField(secret) ?? secret,
     events,
   })
   if (error) {

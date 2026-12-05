@@ -72,6 +72,77 @@ Vercel env var, and initialise it in `instrumentation.ts`'s `register()`
 Sentry's Next.js guide). `logError` stays as it is — logs remain in Vercel
 either way. Blocked on an account/DSN, which is why it is not built.
 
+## Security scanning
+
+Automated coverage runs in CI (`.github/workflows/`):
+
+| Check | When | What it does |
+|---|---|---|
+| `bun audit --production` | every CI run | Fails on known-vulnerable dependencies. Dependabot opens weekly update PRs. |
+| CodeQL | push/PR + weekly | SAST over the TypeScript/JavaScript surface. |
+| ZAP baseline | push/PR + manual | Passive DAST against a locally built app — headers, cookies, mixed content. Non-blocking while the report is being cleaned up. |
+| ZAP full scan | weekly + manual only | Active scan (spider + attack probes, 20-min cap). Findings are filed as a GitHub issue. Never runs per-PR — it is slow and aggressive. |
+
+Both ZAP jobs boot `next start` against the **real** Supabase project using
+repo secrets, so they only see the unauthenticated surface — everything
+behind login is invisible to them. An authenticated scan needs a dedicated
+test user and is not wired yet.
+
+Database-side, run the Supabase security advisors any time:
+
+```sh
+bunx supabase db advisors --linked --type security
+```
+
+It flags `SECURITY DEFINER` functions executable via `/rest/v1/rpc`. The
+remaining warnings are **intentional**: `invoice_public`, `call_public`,
+`invoice_payment_methods`, and `client_portal_lookup` are capability-URL
+RPCs granted to `anon` on purpose (unguessable tokens are the credential),
+and the `admin_*`/`confirm_payment_claim`/`reject_payment_claim` functions
+are `authenticated`-only and check `admin_is_admin()`/`auth.uid()`
+internally. Internal trigger functions had `EXECUTE` revoked in migration
+`20261210120000` — trigger firing does not need it. The one non-code item
+it reports, `auth_leaked_password_protection`, is a Supabase Auth dashboard
+toggle (Auth → Password Security) that requires the Pro plan. On the free tier
+the app implements the equivalent check itself: `lib/password-check.ts` queries
+the HaveIBeenPwned Pwned Passwords range API (k-anonymity — only the first 5
+SHA-1 hex chars leave the server) before accepting a new password in
+`/reset-password` and Settings → password change. It fails open if the API is
+unreachable, so a third-party outage can't lock users out. If the project is
+upgraded to Pro later, enable the dashboard toggle anyway — it's defense in
+depth, and the app-level check can stay.
+
+## Field-level encryption & link rotation
+
+Sensitive columns are encrypted at the application layer (`lib/field-crypto.ts`,
+AES-256-GCM) on top of RLS — ciphertext format `enc:v1:…`, key derived from
+`SUPABASE_SERVICE_ROLE_KEY`:
+
+- `payment_methods.account_number`
+- `payment_claims.sender_account_number`
+- `webhook_endpoints.secret` (decrypted only inside the delivery job)
+
+`decryptField` passes unprefixed legacy plaintext through, so reads work before
+and after encryption. To encrypt rows written before this shipped:
+
+```sh
+bun scripts/encrypt-fields.ts   # idempotent, safe to re-run
+```
+
+**Rotation caveat:** the field key derives from the service-role key — rotating
+`SUPABASE_SERVICE_ROLE_KEY` makes existing ciphertext unreadable. Re-run the
+backfill script after such a rotation (decrypt will fail first, so keep the old
+key until re-encryption is done — plan rotations accordingly).
+
+Public capability links (`/i/<token>` invoices, `/c/<token>` calls) can be
+rotated from the UI — invoice detail has a "Client payment link" card, calls
+have "Rotate public link" inside Edit. Rotation kills every previously emailed
+link; resend to issue the fresh URL.
+
+The `payment.claimed` webhook event no longer includes `sender_account_name` /
+`sender_account_number` (migration `20261211120000`) — automation gets status,
+amount, reference number, and invoice number only.
+
 ---
 
 ## Migration drift check

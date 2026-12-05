@@ -5,6 +5,7 @@ import { headers } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ATTACHMENT_BUCKET, isAllowedMimeType } from '@/lib/attachments'
 import { buildPaymentClaimScreenshotPath, MAX_SCREENSHOT_BYTES, claimError } from '@/lib/payment-methods'
+import { encryptField } from '@/lib/field-crypto'
 import { isUuid, money, text } from '@/lib/validation'
 import { allow, clientKey } from '@/lib/abuse-limit'
 
@@ -76,7 +77,7 @@ export async function submitPaymentClaim(_prev: PaymentClaimState, formData: For
     client_id: invoice.client_id,
     payment_method_id: method.id,
     sender_account_name: senderAccountName,
-    sender_account_number: senderAccountNumber,
+    sender_account_number: encryptField(senderAccountNumber) ?? senderAccountNumber,
     reference_number: referenceNumber,
     amount,
     screenshot_path: path,

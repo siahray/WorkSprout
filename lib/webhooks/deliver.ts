@@ -12,6 +12,7 @@ import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 import type { Job } from '@/lib/jobs/runner'
 import { logError, logInfo } from '@/lib/log'
+import { decryptField } from '@/lib/field-crypto'
 import {
   WEBHOOK_MAX_ATTEMPTS,
   WEBHOOK_TIMEOUT_MS,
@@ -157,7 +158,7 @@ export const webhookDeliveryJob: Job = {
           'user-agent': 'WorkSprout-Webhook/1.0',
           'x-worksprout-event': event.type,
           'x-worksprout-delivery': row.id,
-          'x-worksprout-signature': signWebhookPayload(endpoint.secret, rawBody),
+          'x-worksprout-signature': signWebhookPayload(decryptField(endpoint.secret) ?? endpoint.secret, rawBody),
         },
         body: rawBody,
         redirect: 'manual',
