@@ -1,9 +1,10 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { useActionState } from 'react'
+import { useActionState, useEffect, useRef } from 'react'
 import type { ConfirmTone } from './confirm-dialog'
 import { ConfirmSubmit } from './confirm-submit'
+import { cancelRowDeleteAnimation } from '@/lib/row-delete-animation'
 import type { FormState } from '@/lib/validation'
 
 export function ConfirmAction({
@@ -11,6 +12,7 @@ export function ConfirmAction({
   id,
   message,
   title,
+  confirmLabel,
   pendingText,
   tone = 'destructive',
   children,
@@ -23,6 +25,7 @@ export function ConfirmAction({
   id: string
   message: string
   title?: string
+  confirmLabel?: ReactNode
   pendingText?: string
   tone?: ConfirmTone
   children: ReactNode
@@ -32,9 +35,16 @@ export function ConfirmAction({
   extra?: Record<string, string>
 }) {
   const [state, formAction] = useActionState(action, {})
+  const formRef = useRef<HTMLFormElement>(null)
+
+  useEffect(() => {
+    if (state.error) {
+      cancelRowDeleteAnimation(formRef.current?.closest('tr'))
+    }
+  }, [state.error])
 
   return (
-    <form action={formAction} className="inline-flex flex-col items-start gap-1">
+    <form ref={formRef} action={formAction} className="inline-flex flex-col items-start gap-1">
       <input type="hidden" name="id" value={id} />
       {extra &&
         Object.entries(extra).map(([key, value]) => (
@@ -43,6 +53,7 @@ export function ConfirmAction({
       <ConfirmSubmit
         message={message}
         title={title}
+        confirmLabel={confirmLabel}
         pendingText={pendingText}
         tone={tone}
         className={className}

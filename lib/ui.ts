@@ -45,7 +45,7 @@ export const btnSafeConfirm = `${button} border border-sprout/30 bg-sprout-wash 
    figures right-aligned and tabular. */
 export const tableHead = 'border-b border-line text-left text-meta font-medium text-ink-3'
 export const th = 'px-5 py-2.5'
-export const rowHover = 'transition-colors hover:bg-canvas'
+export const rowHover = 'animate-row-in transition-colors hover:bg-canvas'
 
 /* Panel chrome. */
 export const panelHeader = 'flex items-center justify-between gap-3 border-b border-line px-5 py-3.5'

@@ -69,6 +69,7 @@ export function TodoItem({
       <ConfirmAction
         action={deleteAction}
         id={todo.id}
+        confirmLabel="Delete"
         message="Delete this to-do?"
         className="shrink-0 rounded-control p-2 text-ink-4 transition-colors hover:bg-danger-wash hover:text-danger"
       >
