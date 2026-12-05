@@ -9,6 +9,10 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { removeAttachmentObjects } from '@/lib/attachments-server'
 import { generateApiKey } from '@/lib/api-keys'
 import { parseWebhookEventFilter, validateWebhookUrl } from '@/lib/webhooks'
+import { encryptField } from '@/lib/field-crypto'
+import { checkBreachedPassword } from '@/lib/password-check'
+import { isInvoiceCadence } from '@/lib/automations/cadence'
+import { parseAutomationPrefs } from '@/lib/automation-prefs'
 import { round2, type Tax } from '@/lib/tax'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
 
@@ -92,6 +96,11 @@ export async function changePassword(_prev: FormState, formData: FormData): Prom
   if (next.length < 8) return { error: 'Choose a new password with at least 8 characters.' }
   if (next !== confirm) return { error: 'The new passwords do not match.' }
   if (next === current) return { error: 'Your new password must differ from your current one.' }
+
+  const breach = await checkBreachedPassword(next)
+  if (breach.breached) {
+    return { error: 'That password appears in a known data breach — choose a different one.' }
+  }
 
   const supabase = await createClient()
   const { data: claimsData } = await supabase.auth.getClaims()
@@ -247,7 +256,7 @@ export async function createWebhookEndpoint(
   const { error } = await supabase.from('webhook_endpoints').insert({
     user_id: userId,
     url: check.url.toString(),
-    secret,
+    secret: encryptField(secret) ?? secret,
     events,
   })
   if (error) {
@@ -438,4 +447,55 @@ export async function disableCalendarFeed(_prev: FormState, _formData: FormData)
   revalidatePath('/settings')
   revalidatePath('/settings/calendar')
   return { ok: 'Calendar feed disabled.' }
+}
+
+// Saves the user's automation preferences — every toggle plus per-automation
+// parameters. Everything produces drafts and notifications; nothing is sent
+// to clients automatically regardless of these settings.
+export async function updateAutomationPrefs(_prev: FormState, formData: FormData): Promise<FormState> {
+  const cadence = String(formData.get('invoiceCadence') ?? '')
+  if (!isInvoiceCadence(cadence)) {
+    return { error: 'Pick a valid invoice schedule.' }
+  }
+
+  // "3, 7, 14" → [3, 7, 14]; blanks and junk are dropped by the parser.
+  const reminderDays = String(formData.get('overdueReminderDays') ?? '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map(Number)
+
+  const prefs = parseAutomationPrefs({
+    invoiceCadence: cadence,
+    invoiceDueDays: Number(formData.get('invoiceDueDays')),
+    projectFinalInvoice: formData.get('projectFinalInvoice') === 'on',
+    recurringInvoices: formData.get('recurringInvoices') === 'on',
+    overdueReminders: formData.get('overdueReminders') === 'on',
+    overdueReminderDays: reminderDays,
+    callReminders: formData.get('callReminders') === 'on',
+    callReminderDay: formData.get('callReminderDay') === 'on',
+    callReminderHour: formData.get('callReminderHour') === 'on',
+    dailyBrief: formData.get('dailyBrief') === 'on',
+    dailyBriefHour: Number(formData.get('dailyBriefHour')),
+    callFollowup: formData.get('callFollowup') === 'on',
+    timerAutostop: formData.get('timerAutostop') === 'on',
+    autostopHours: Number(formData.get('autostopHours')),
+  })
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ automation_prefs: prefs })
+    .eq('id', userId)
+  if (error) {
+    logError('update automation prefs failed', { error })
+    return { error: 'Could not save your automation settings — please try again.' }
+  }
+
+  revalidatePath('/settings')
+  revalidatePath('/settings/automation')
+  return { ok: 'Automation settings saved.' }
 }

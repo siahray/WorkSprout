@@ -9,6 +9,7 @@
 import type { DueItem, Job } from '@/lib/jobs/runner'
 import { createNotification } from '@/lib/notifications'
 import { callWhen } from '@/lib/call'
+import { loadAutomationPrefs } from '@/lib/automation-prefs'
 
 export type CallReminderKind = 'h24' | 'h1'
 
@@ -67,7 +68,15 @@ export const callRemindersJob: Job = {
     const rows = (data ?? []) as CallRow[]
     if (rows.length === 0) return []
 
-    const clientIds = [...new Set(rows.map((r) => r.client_id).filter((id): id is string => Boolean(id)))]
+    // Users who turned off call reminders (or both lead times) are skipped.
+    const prefs = await loadAutomationPrefs(admin, [...new Set(rows.map((r) => r.user_id))])
+    const enabled = rows.filter((row) => {
+      const p = prefs.get(row.user_id)
+      return p?.callReminders !== false && (p?.callReminderDay !== false || p?.callReminderHour !== false)
+    })
+    if (enabled.length === 0) return []
+
+    const clientIds = [...new Set(enabled.map((r) => r.client_id).filter((id): id is string => Boolean(id)))]
     const { data: clients } = clientIds.length
       ? await admin.from('clients').select('id, name').in('id', clientIds)
       : { data: [] }
@@ -77,12 +86,18 @@ export const callRemindersJob: Job = {
     }
 
     const items: DueItem[] = []
-    for (const row of rows) {
+    for (const row of enabled) {
+      const userPrefs = prefs.get(row.user_id)
+      const allowed = new Set<CallReminderKind>()
+      if (userPrefs?.callReminderDay !== false) allowed.add('h24')
+      if (userPrefs?.callReminderHour !== false) allowed.add('h1')
+
       for (const kind of callReminderKinds({
         scheduledAt: row.scheduled_at,
         createdAt: row.created_at,
         now,
       })) {
+        if (!allowed.has(kind)) continue
         const clientName = row.client_id ? clientNameById.get(row.client_id) : undefined
         items.push({
           userId: row.user_id,

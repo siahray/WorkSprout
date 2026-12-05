@@ -783,3 +783,29 @@ export async function rejectPaymentClaim(_prev: FormState, formData: FormData): 
   if (data) revalidatePath(`/invoices/${data as string}`)
   return { ok: 'Payment rejected.' }
 }
+
+// Rotating public_token kills every previously sent invoice link — use it when
+// a link may have leaked. The client needs a fresh email for the new /i/ URL.
+export async function rotateInvoiceLink(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That invoice could not be found.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase
+    .from('invoices')
+    .update({ public_token: crypto.randomUUID() })
+    .eq('id', id)
+    .eq('user_id', userId)
+  if (error) {
+    logError('rotate invoice link failed', { error })
+    return { error: 'Could not rotate the link — please try again.' }
+  }
+
+  revalidatePath(`/invoices/${id}`)
+  revalidatePath('/invoices')
+  return { ok: 'Link rotated — send the invoice again so the client gets the fresh URL.' }
+}

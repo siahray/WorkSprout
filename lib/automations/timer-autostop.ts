@@ -5,8 +5,12 @@
 
 import type { Job } from '@/lib/jobs/runner'
 import { createNotification } from '@/lib/notifications'
+import { loadAutomationPrefs } from '@/lib/automation-prefs'
 
 export const AUTO_STOP_HOURS = 8
+// Widest configurable cap — the query scans this far back and each user's own
+// autostopHours decide which entries actually stop.
+const MAX_AUTO_STOP_HOURS = 24
 const HOUR_MS = 60 * 60 * 1000
 
 export type OpenEntry = {
@@ -24,12 +28,15 @@ export function autoStopEnd(startTime: string, hours = AUTO_STOP_HOURS): Date {
   return new Date(new Date(startTime).getTime() + hours * HOUR_MS)
 }
 
-export function autoStopDurationMinutes(entry: {
-  start_time: string
-  paused_at: string | null
-  paused_seconds: number | null
-}): number {
-  const end = autoStopEnd(entry.start_time)
+export function autoStopDurationMinutes(
+  entry: {
+    start_time: string
+    paused_at: string | null
+    paused_seconds: number | null
+  },
+  hours = AUTO_STOP_HOURS,
+): number {
+  const end = autoStopEnd(entry.start_time, hours)
   const start = new Date(entry.start_time).getTime()
   let pausedMs = (entry.paused_seconds ?? 0) * 1000
   if (entry.paused_at) {
@@ -42,7 +49,8 @@ export const timerAutostopJob: Job = {
   kind: 'time.autostop',
 
   async findDue(admin) {
-    const cutoff = new Date(Date.now() - AUTO_STOP_HOURS * HOUR_MS).toISOString()
+    const now = Date.now()
+    const cutoff = new Date(now - MAX_AUTO_STOP_HOURS * HOUR_MS).toISOString()
     const { data, error } = await admin
       .from('time_entries')
       .select('id, user_id, start_time, paused_at, paused_seconds, task:tasks(title, project:projects(name))')
@@ -51,15 +59,31 @@ export const timerAutostopJob: Job = {
 
     if (error) throw new Error(`load open time entries: ${error.message}`)
 
-    return ((data ?? []) as unknown as OpenEntry[]).map((entry) => ({
-      userId: entry.user_id,
-      periodKey: entry.id,
-      payload: { entryId: entry.id },
-    }))
+    const entries = (data ?? []) as unknown as OpenEntry[]
+    if (entries.length === 0) return []
+
+    // Users who turned off timer auto-stop keep runaway timers running; the
+    // rest get their own cap hours.
+    const prefs = await loadAutomationPrefs(admin, [...new Set(entries.map((e) => e.user_id))])
+
+    const items = []
+    for (const entry of entries) {
+      const userPrefs = prefs.get(entry.user_id)
+      if (userPrefs?.timerAutostop === false) continue
+      const hours = userPrefs?.autostopHours ?? AUTO_STOP_HOURS
+      if (new Date(entry.start_time).getTime() + hours * HOUR_MS > now) continue
+      items.push({
+        userId: entry.user_id,
+        periodKey: entry.id,
+        payload: { entryId: entry.id, hours },
+      })
+    }
+    return items
   },
 
   async handle({ admin, item }) {
-    const entryId = (item.payload as { entryId: string }).entryId
+    const { entryId, hours } = item.payload as { entryId: string; hours?: number }
+    const capHours = hours ?? AUTO_STOP_HOURS
 
     const { data: entry, error } = await admin
       .from('time_entries')
@@ -74,9 +98,9 @@ export const timerAutostopJob: Job = {
     const { error: updateError } = await admin
       .from('time_entries')
       .update({
-        end_time: autoStopEnd(entry.start_time as string).toISOString(),
+        end_time: autoStopEnd(entry.start_time as string, capHours).toISOString(),
         paused_at: null,
-        duration_minutes: autoStopDurationMinutes(entry as OpenEntry),
+        duration_minutes: autoStopDurationMinutes(entry as OpenEntry, capHours),
         needs_review: true,
       })
       .eq('id', entryId)
@@ -86,8 +110,8 @@ export const timerAutostopJob: Job = {
     const note = await createNotification(admin, {
       userId: item.userId,
       kind: 'time.autostop',
-      title: 'Timer auto-stopped after 8 hours',
-      body: 'A timer was still running, so it was capped at 8 hours and flagged for review on the Time page.',
+      title: `Timer auto-stopped after ${capHours} hours`,
+      body: `A timer was still running, so it was capped at ${capHours} hours and flagged for review on the Time page.`,
       href: '/time',
       dedupeKey: `time.autostop:${entryId}`,
     })

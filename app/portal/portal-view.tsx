@@ -1,9 +1,11 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { LogoMark } from '@/components/logo-mark'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { formatDate, peso } from '@/lib/format'
 import { callJoinUrl, callWhen } from '@/lib/call'
@@ -126,6 +128,7 @@ function EmptyBlock({ children }: { children: string }) {
 export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; onReset: () => void }) {
   const { client, business, projects, invoices, nextCall } = snapshot
   const searchParams = useSearchParams()
+  const [confirmReset, setConfirmReset] = useState(false)
   const projectParam = searchParams.get('project')
   const selectedProject = projectParam !== null ? projects[Number(projectParam)] : undefined
 
@@ -155,10 +158,23 @@ export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; on
             </h1>
           </div>
         </div>
-        <button type="button" onClick={onReset} className={`${btnSecondary} ${focus}`}>
+        <button type="button" onClick={() => setConfirmReset(true)} className={`${btnSecondary} ${focus}`}>
           Use another code
         </button>
       </div>
+
+      <ConfirmDialog
+        open={confirmReset}
+        onOpenChange={setConfirmReset}
+        title="Use a different code?"
+        message="This clears the code you entered and takes you back to the sign-in screen. You'll need the code again to see this portal."
+        confirmLabel="Use another code"
+        tone="confirm"
+        onConfirm={() => {
+          setConfirmReset(false)
+          onReset()
+        }}
+      />
 
       <dl className={`${card} grid grid-cols-1 divide-y divide-line overflow-hidden sm:grid-cols-3 sm:divide-y-0 sm:divide-x`}>
         <LedgerCell label="Outstanding balance" value={peso(outstanding)} />

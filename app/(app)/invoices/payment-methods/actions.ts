@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { ATTACHMENT_BUCKET, isAllowedMimeType } from '@/lib/attachments'
 import { buildPaymentMethodQrPath, isPaymentMethodCategory, MAX_QR_BYTES } from '@/lib/payment-methods'
+import { encryptField } from '@/lib/field-crypto'
 import { isUuid, text, type FormState } from '@/lib/validation'
 
 function readFields(formData: FormData) {
@@ -49,7 +50,7 @@ export async function createPaymentMethod(_prev: FormState, formData: FormData):
     category,
     label,
     account_name: accountName,
-    account_number: accountNumber,
+    account_number: encryptField(accountNumber) ?? accountNumber,
     qr_code_path: path,
   })
   if (error) {
@@ -110,7 +111,7 @@ export async function updatePaymentMethod(_prev: FormState, formData: FormData):
 
   const { error } = await supabase
     .from('payment_methods')
-    .update({ category, label, account_name: accountName, account_number: accountNumber, qr_code_path: path })
+    .update({ category, label, account_name: accountName, account_number: encryptField(accountNumber) ?? accountNumber, qr_code_path: path })
     .eq('id', id)
     .eq('user_id', userId)
   if (error) {

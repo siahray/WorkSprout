@@ -2,8 +2,10 @@
 
 import { useCallback, useState } from 'react'
 import { Modal } from '@/components/ui/modal'
+import { ConfirmAction } from '@/components/ui/confirm-action'
 import { callManilaDate, callManilaTime, type CallListItem } from '@/lib/call'
-import { btnGhost, focus } from '@/lib/ui'
+import { rotateCallLink } from './actions'
+import { btnGhost, btnSecondary, focus } from '@/lib/ui'
 import { CallForm } from './call-form'
 
 export function EditCallDialog({
@@ -43,6 +45,21 @@ export function EditCallDialog({
             onSuccess={close}
             onCancel={close}
           />
+        )}
+        {open && (
+          <div className="mt-4 border-t border-line pt-4">
+            <ConfirmAction
+              action={rotateCallLink}
+              id={call.id}
+              title="Rotate public link?"
+              message="The current /c/ link stops working immediately. Send a new invite so the client gets the fresh URL."
+              pendingText="Rotating…"
+              className={`${btnSecondary} px-3! py-1.5! text-xs`}
+              okClassName="text-xs font-medium text-sprout-deep"
+            >
+              Rotate public link
+            </ConfirmAction>
+          </div>
         )}
       </Modal>
     </>

@@ -1,0 +1,295 @@
+'use client'
+
+import { useActionState, useState } from 'react'
+import { Field } from '@/components/ui/field'
+import { SubmitButton } from '@/components/ui/submit-button'
+import { updateAutomationPrefs } from '../actions'
+import { alertError, alertOk, card, focus, input } from '@/lib/ui'
+import { CADENCE_LABELS, INVOICE_CADENCES } from '@/lib/automations/cadence'
+import type { AutomationPrefs } from '@/lib/automation-prefs'
+
+const DUE_DAY_OPTIONS = [7, 14, 30]
+const BRIEF_HOUR_OPTIONS = [5, 6, 7, 8, 9, 10, 11, 12]
+const AUTOSTOP_OPTIONS = [4, 8, 12, 24]
+
+function ToggleRow({
+  name,
+  title,
+  hint,
+  checked,
+  onChange,
+  disabled,
+  children,
+}: {
+  name: string
+  title: string
+  hint: string
+  checked: boolean
+  onChange: (next: boolean) => void
+  disabled: boolean
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="py-4 first:pt-0 last:pb-0">
+      <label className="flex cursor-pointer items-start justify-between gap-4">
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-ink">{title}</span>
+          <span className="mt-0.5 block text-xs text-ink-3">{hint}</span>
+        </span>
+        <span className="relative mt-0.5 inline-flex shrink-0 items-center">
+          <input
+            type="checkbox"
+            name={name}
+            checked={checked}
+            onChange={(event) => onChange(event.target.checked)}
+            disabled={disabled}
+            className="peer sr-only"
+          />
+          <span
+            aria-hidden="true"
+            className={`h-6 w-11 rounded-full bg-line-strong transition-colors peer-checked:bg-sprout-deep peer-disabled:cursor-not-allowed peer-disabled:opacity-55 ${focus} peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-sprout`}
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-panel shadow-sm transition-transform peer-checked:translate-x-5"
+          />
+        </span>
+      </label>
+
+      {children && (
+        <div className={checked ? 'mt-3 rounded-control bg-canvas p-3.5' : 'hidden'}>
+          {children}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
+  const [state, formAction, pending] = useActionState(updateAutomationPrefs, {})
+
+  const [projectFinalInvoice, setProjectFinalInvoice] = useState(prefs.projectFinalInvoice)
+  const [recurringInvoices, setRecurringInvoices] = useState(prefs.recurringInvoices)
+  const [overdueReminders, setOverdueReminders] = useState(prefs.overdueReminders)
+  const [callReminders, setCallReminders] = useState(prefs.callReminders)
+  const [dailyBrief, setDailyBrief] = useState(prefs.dailyBrief)
+  const [callFollowup, setCallFollowup] = useState(prefs.callFollowup)
+  const [timerAutostop, setTimerAutostop] = useState(prefs.timerAutostop)
+
+  return (
+    <form action={formAction} aria-busy={pending} className="space-y-6">
+      <section className={`${card} space-y-5 p-6`}>
+        <div>
+          <h2 className="text-base font-bold tracking-tight text-ink">Invoice drafts</h2>
+          <p className="mt-0.5 text-sm text-ink-3">
+            Everything lands as a draft for your review — nothing is sent automatically.
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Unbilled-time schedule" htmlFor="invoiceCadence">
+            <select
+              id="invoiceCadence"
+              name="invoiceCadence"
+              defaultValue={prefs.invoiceCadence}
+              disabled={pending}
+              className={input}
+            >
+              {INVOICE_CADENCES.map((c) => (
+                <option key={c} value={c}>
+                  {CADENCE_LABELS[c]}
+                </option>
+              ))}
+            </select>
+          </Field>
+
+          <Field label="Payment due window" htmlFor="invoiceDueDays">
+            <select
+              id="invoiceDueDays"
+              name="invoiceDueDays"
+              defaultValue={String(prefs.invoiceDueDays)}
+              disabled={pending}
+              className={input}
+            >
+              {DUE_DAY_OPTIONS.map((d) => (
+                <option key={d} value={d}>
+                  {d} days after issue
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
+
+        <div className="divide-y divide-line border-t border-line pt-4">
+          <ToggleRow
+            name="projectFinalInvoice"
+            title="Project completion drafts"
+            hint="Draft a final invoice once when all tasks in a project are done and unbilled time remains."
+            checked={projectFinalInvoice}
+            onChange={setProjectFinalInvoice}
+            disabled={pending}
+          />
+          <ToggleRow
+            name="recurringInvoices"
+            title="Recurring invoice drafts"
+            hint="Draft invoices from your recurring templates when their schedule comes due."
+            checked={recurringInvoices}
+            onChange={setRecurringInvoices}
+            disabled={pending}
+          />
+        </div>
+      </section>
+
+      <section className={`${card} space-y-5 p-6`}>
+        <div>
+          <h2 className="text-base font-bold tracking-tight text-ink">Reminders &amp; summaries</h2>
+          <p className="mt-0.5 text-sm text-ink-3">
+            Notifications and follow-ups for overdue invoices, calls, and your daily agenda.
+          </p>
+        </div>
+
+        <div className="divide-y divide-line">
+          <ToggleRow
+            name="overdueReminders"
+            title="Overdue invoice reminders"
+            hint="Email your client on each configured day past due, and notify you."
+            checked={overdueReminders}
+            onChange={setOverdueReminders}
+            disabled={pending}
+          >
+            <Field
+              label="Reminder days past due"
+              htmlFor="overdueReminderDays"
+              hint="Comma-separated days after the due date (1–90)."
+              className="max-w-xs"
+            >
+              <input
+                id="overdueReminderDays"
+                name="overdueReminderDays"
+                type="text"
+                inputMode="numeric"
+                defaultValue={prefs.overdueReminderDays.join(', ')}
+                disabled={pending}
+                placeholder="3, 7, 14"
+                className={`${input} font-mono`}
+              />
+            </Field>
+          </ToggleRow>
+
+          <ToggleRow
+            name="callReminders"
+            title="Call reminders"
+            hint="Notify you before a scheduled call."
+            checked={callReminders}
+            onChange={setCallReminders}
+            disabled={pending}
+          >
+            <div className="flex flex-wrap gap-5">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  name="callReminderDay"
+                  defaultChecked={prefs.callReminderDay}
+                  disabled={pending}
+                  className="h-4 w-4 accent-sprout"
+                />
+                24 hours before
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
+                  name="callReminderHour"
+                  defaultChecked={prefs.callReminderHour}
+                  disabled={pending}
+                  className="h-4 w-4 accent-sprout"
+                />
+                1 hour before
+              </label>
+            </div>
+          </ToggleRow>
+
+          <ToggleRow
+            name="dailyBrief"
+            title="Daily brief"
+            hint="One morning notification summarising to-dos, calls, and overdue invoices."
+            checked={dailyBrief}
+            onChange={setDailyBrief}
+            disabled={pending}
+          >
+            <Field label="Brief time (Manila)" htmlFor="dailyBriefHour" className="max-w-xs">
+              <select
+                id="dailyBriefHour"
+                name="dailyBriefHour"
+                defaultValue={String(prefs.dailyBriefHour)}
+                disabled={pending}
+                className={input}
+              >
+                {BRIEF_HOUR_OPTIONS.map((h) => (
+                  <option key={h} value={h}>
+                    {h}:00
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </ToggleRow>
+
+          <ToggleRow
+            name="callFollowup"
+            title="Call follow-up to-dos"
+            hint="Add a follow-up to-do when you mark a call as completed."
+            checked={callFollowup}
+            onChange={setCallFollowup}
+            disabled={pending}
+          />
+        </div>
+      </section>
+
+      <section className={`${card} space-y-5 p-6`}>
+        <div>
+          <h2 className="text-base font-bold tracking-tight text-ink">Time tracking</h2>
+          <p className="mt-0.5 text-sm text-ink-3">
+            Guardrails for active timers.
+          </p>
+        </div>
+
+        <ToggleRow
+          name="timerAutostop"
+          title="Timer auto-stop"
+          hint="Stop a forgotten timer at the cap and flag the entry for review."
+          checked={timerAutostop}
+          onChange={setTimerAutostop}
+          disabled={pending}
+        >
+          <Field label="Auto-stop after" htmlFor="autostopHours" className="max-w-xs">
+            <select
+              id="autostopHours"
+              name="autostopHours"
+              defaultValue={String(prefs.autostopHours)}
+              disabled={pending}
+              className={input}
+            >
+              {AUTOSTOP_OPTIONS.map((h) => (
+                <option key={h} value={h}>
+                  {h} hours
+                </option>
+              ))}
+            </select>
+          </Field>
+        </ToggleRow>
+      </section>
+
+      {state.error && (
+        <p role="alert" className={alertError}>
+          {state.error}
+        </p>
+      )}
+      {state.ok && (
+        <p role="status" className={alertOk}>
+          {state.ok}
+        </p>
+      )}
+
+      <SubmitButton pendingText="Saving…">Save automation settings</SubmitButton>
+    </form>
+  )
+}

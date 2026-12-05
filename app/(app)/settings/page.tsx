@@ -3,6 +3,8 @@ import { redirect } from 'next/navigation'
 import { PageHeader } from '@/components/ui/page-header'
 import { createClient } from '@/lib/supabase/server'
 import { card } from '@/lib/ui'
+import { CADENCE_LABELS } from '@/lib/automations/cadence'
+import { parseAutomationPrefs } from '@/lib/automation-prefs'
 import { SettingsDirectory, type SettingGroup } from './settings-directory'
 
 export const metadata: Metadata = {
@@ -20,7 +22,7 @@ export default async function SettingsPage() {
   const [profileRes, keysRes, webhooksRes] = await Promise.all([
     supabase
       .from('profiles')
-      .select('business_name, full_name, calendar_token')
+      .select('business_name, full_name, calendar_token, automation_prefs')
       .eq('id', userId)
       .maybeSingle(),
     supabase
@@ -42,6 +44,7 @@ export default async function SettingsPage() {
   const keyCount = keysRes.count ?? 0
   const webhookCount = webhooksRes.count ?? 0
   const calendarEnabled = Boolean(profile?.calendar_token)
+  const cadence = parseAutomationPrefs(profile?.automation_prefs).invoiceCadence
 
   const groups: SettingGroup[] = [
     {
@@ -73,6 +76,14 @@ export default async function SettingsPage() {
     {
       heading: 'Automation',
       items: [
+        {
+          href: '/settings/automation',
+          title: 'Automation',
+          description: 'How often unbilled time is drafted into invoices — everything produces drafts you review.',
+          meta: CADENCE_LABELS[cadence],
+          keywords: ['automation', 'invoice', 'draft', 'schedule', 'cadence', 'weekly', 'daily', 'monthly', 'recurring'],
+          icon: 'M13 2 3 14h7l-1 8 10-12h-7l1-8Z',
+        },
         {
           href: '/settings/api-keys',
           title: 'API Keys',

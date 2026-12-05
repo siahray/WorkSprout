@@ -9,6 +9,7 @@ import { PayForm } from './pay-form'
 import { snapshotFromPublic } from '@/lib/invoice'
 import { peso } from '@/lib/format'
 import { isPaymentMethodCategory, type PaymentMethod } from '@/lib/payment-methods'
+import { decryptField } from '@/lib/field-crypto'
 import { isUuid } from '@/lib/validation'
 import { btnPrimary, focus } from '@/lib/ui'
 
@@ -45,7 +46,7 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
       category: m.category as PaymentMethod['category'],
       label: m.label,
       accountName: m.account_name,
-      accountNumber: m.account_number,
+      accountNumber: decryptField(m.account_number) ?? '',
     }))
   const claim = invoice.claim ?? null
   // A pending claim is already in the owner's queue; showing the form again

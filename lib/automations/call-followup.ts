@@ -5,6 +5,7 @@
 
 import type { Job } from '@/lib/jobs/runner'
 import { createNotification } from '@/lib/notifications'
+import { loadAutomationPrefs } from '@/lib/automation-prefs'
 
 export const callFollowupJob: Job = {
   kind: 'call.followup',
@@ -18,11 +19,20 @@ export const callFollowupJob: Job = {
 
     if (error) throw new Error(`load completed calls: ${error.message}`)
 
-    return ((data ?? []) as { id: string; user_id: string; title: string }[]).map((call) => ({
-      userId: call.user_id,
-      periodKey: call.id,
-      payload: { callId: call.id, title: call.title },
-    }))
+    const rows = (data ?? []) as { id: string; user_id: string; title: string }[]
+    if (rows.length === 0) return []
+
+    // Users who turned off follow-up to-dos keep completed calls unmarked —
+    // the job simply never picks them up.
+    const prefs = await loadAutomationPrefs(admin, [...new Set(rows.map((r) => r.user_id))])
+
+    return rows
+      .filter((call) => prefs.get(call.user_id)?.callFollowup !== false)
+      .map((call) => ({
+        userId: call.user_id,
+        periodKey: call.id,
+        payload: { callId: call.id, title: call.title },
+      }))
   },
 
   async handle({ admin, item }) {

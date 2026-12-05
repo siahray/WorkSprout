@@ -23,7 +23,7 @@ export function AppShell({
   children: ReactNode
 }) {
   return (
-    <div className="min-h-screen bg-canvas text-ink lg:h-screen lg:overflow-hidden print:h-auto print:overflow-visible">
+    <div className="min-h-screen overflow-x-clip bg-canvas text-ink lg:h-screen lg:overflow-hidden print:h-auto print:overflow-visible">
       <TimerSync running={active != null} />
       <div className="lg:grid lg:h-full lg:grid-cols-[260px_1fr] print:block print:h-auto">
         <aside
@@ -49,14 +49,19 @@ export function AppShell({
 
         <div
           data-app-scroll
-          className="flex min-h-screen flex-col lg:h-full lg:min-h-0 lg:overflow-y-auto print:h-auto print:min-h-0 print:overflow-visible"
+          className="flex min-h-screen min-w-0 flex-col lg:h-full lg:min-h-0 lg:overflow-y-auto print:h-auto print:min-h-0 print:overflow-visible"
         >
           <header className="sticky top-0 z-20 border-b border-line bg-canvas/80 backdrop-blur-md print:hidden">
-            <div className="flex items-center gap-3 px-5 py-3 sm:px-8 lg:px-12">
-              <Link href="/dashboard" className={`lg:hidden ${focus}`} aria-label="WorkSprout dashboard">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 sm:flex-nowrap sm:px-8 lg:px-12">
+              <Link href="/dashboard" className={`shrink-0 lg:hidden ${focus}`} aria-label="WorkSprout dashboard">
                 <Logo size={28} />
               </Link>
-              <div className="ml-auto flex items-center gap-3">
+              {active && (
+                <div className="order-last w-full sm:order-none sm:ml-auto sm:w-auto">
+                  <ActiveTimer active={active} />
+                </div>
+              )}
+              <div className={`ml-auto flex shrink-0 items-center gap-3 ${active ? 'sm:ml-0' : ''}`}>
                 <Link
                   href="/notifications"
                   aria-label={
@@ -89,7 +94,6 @@ export function AppShell({
                     </span>
                   )}
                 </Link>
-                <ActiveTimer active={active} />
                 <MobileNav email={email} name={name} />
               </div>
             </div>

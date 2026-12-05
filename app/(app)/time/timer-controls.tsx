@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { pauseTimer, resumeTimer, startTimer, stopTimer } from './actions'
-import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { StopTimerDialog } from '@/components/stop-timer-dialog'
 import { alertError, btnMango, btnPrimary, btnSecondary, card, focus, input } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 import { formatElapsed, timerElapsedSeconds, type RunningTimer } from '@/lib/timer'
@@ -49,6 +49,20 @@ export function StartTimer({
         }
       >
         {emptyMessage ?? 'Add a project and at least one task, then you can start tracking time here.'}
+      </div>
+    )
+  }
+
+  if (hasRunning) {
+    return (
+      <div
+        className={
+          bare
+            ? 'rounded-control bg-canvas p-5 text-sm text-ink-2'
+            : `${card} p-6 text-sm text-ink-2`
+        }
+      >
+        A timer is already running. Pause or stop it above to start a new one.
       </div>
     )
   }
@@ -120,9 +134,8 @@ export function StartTimer({
 
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending || !taskId} className={`${btnMango} ${focus}`}>
-          {pending ? 'Starting…' : 'Start timer'}
+          {pending ? 'Starting…' : 'Start Timer'}
         </button>
-        {hasRunning && <span className="text-xs text-ink-3">Starting a new timer stops the current one.</span>}
       </div>
     </form>
   )
@@ -199,15 +212,13 @@ export function RunningTimerCard({ active }: { active: ActiveTimer }) {
             onClick={() => setConfirmStop(true)}
             className={`${btnPrimary} ${focus}`}
           >
-            {pending ? 'Stopping…' : 'Stop & save'}
+            {pending ? 'Stopping…' : 'Stop & Save'}
           </button>
-          <ConfirmDialog
+          <StopTimerDialog
             open={confirmStop}
             onOpenChange={setConfirmStop}
-            title="Stop timer?"
-            message={`Save ${active.label} with ${elapsed} elapsed as a time entry?`}
-            confirmLabel="Stop & save"
-            tone="confirm"
+            label={active.label}
+            elapsed={elapsed}
             onConfirm={() => {
               setConfirmStop(false)
               run(() => stopTimer(active.id))

@@ -3,6 +3,7 @@
 import { logError } from '@/lib/log'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { checkBreachedPassword } from '@/lib/password-check'
 
 export type ResetState = { error?: string }
 
@@ -14,6 +15,11 @@ export async function setNewPassword(_prev: ResetState, formData: FormData): Pro
 
   if (next.length < 8) return { error: 'Choose a password with at least 8 characters.' }
   if (next !== confirm) return { error: 'The passwords do not match.' }
+
+  const breach = await checkBreachedPassword(next)
+  if (breach.breached) {
+    return { error: 'That password appears in a known data breach — choose a different one.' }
+  }
 
   const supabase = await createClient()
 

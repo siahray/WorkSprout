@@ -136,6 +136,7 @@ export function CallItem({
         <ConfirmAction
           action={deleteCall}
           id={call.id}
+          confirmLabel="Delete"
           message="Delete this call?"
           className="rounded-control p-2 text-ink-4 transition-colors hover:bg-danger-wash hover:text-danger"
         >

@@ -4,7 +4,7 @@ import { useActionState } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import type { FormState } from '@/lib/validation'
-import { alertError, alertOk, input } from '@/lib/ui'
+import { alertError, alertOk, btnMango, input } from '@/lib/ui'
 
 export function TodoForm({
   action,
@@ -65,7 +65,7 @@ export function TodoForm({
       )}
       {state.ok && <p className={alertOk}>{state.ok}</p>}
 
-      <SubmitButton pendingText="Adding…" className="w-full">
+      <SubmitButton pendingText="Adding…" className={`${btnMango} w-full`}>
         Add to-do
       </SubmitButton>
     </form>

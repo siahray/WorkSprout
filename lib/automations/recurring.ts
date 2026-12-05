@@ -12,6 +12,7 @@ import { createNotification } from '@/lib/notifications'
 import { insertInvoiceDraft, type DraftInvoiceLine } from '@/lib/invoice-draft'
 import { manilaToday } from '@/lib/jobs/overdue-invoices'
 import { advanceCadence, profileTaxes } from '@/lib/automations/shared'
+import { loadAutomationPrefs } from '@/lib/automation-prefs'
 
 type RecurringRow = {
   id: string
@@ -56,17 +57,26 @@ export const recurringInvoiceJob: Job = {
 
     if (error) throw new Error(`load recurring invoices: ${error.message}`)
 
-    return ((data ?? []) as RecurringRow[])
-      .filter((row) => parseRecurringLines(row.lines) !== null)
+    const rows = ((data ?? []) as RecurringRow[]).filter(
+      (row) => parseRecurringLines(row.lines) !== null,
+    )
+    if (rows.length === 0) return []
+
+    // Users who turned off recurring drafts keep their templates paused by
+    // the job — templates themselves stay untouched.
+    const prefs = await loadAutomationPrefs(admin, [...new Set(rows.map((r) => r.user_id))])
+
+    return rows
+      .filter((row) => prefs.get(row.user_id)?.recurringInvoices !== false)
       .map((row) => ({
         userId: row.user_id,
         periodKey: `recurring:${row.id}:${row.next_run_on}`,
-        payload: { templateId: row.id },
+        payload: { templateId: row.id, dueDays: prefs.get(row.user_id)?.invoiceDueDays ?? DUE_DAYS },
       }))
   },
 
   async handle({ admin, item }) {
-    const templateId = (item.payload as { templateId: string }).templateId
+    const { templateId, dueDays } = item.payload as { templateId: string; dueDays?: number }
 
     const { data: template, error } = await admin
       .from('recurring_invoices')
@@ -83,7 +93,7 @@ export const recurringInvoiceJob: Job = {
     if (!items) throw new Error('template lines are invalid')
 
     const period = `recurring:${row.id}:${row.next_run_on}`
-    const due = new Date(Date.parse(`${row.next_run_on}T00:00:00Z`) + DUE_DAYS * 24 * 60 * 60 * 1000)
+    const due = new Date(Date.parse(`${row.next_run_on}T00:00:00Z`) + (dueDays ?? DUE_DAYS) * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10)
 

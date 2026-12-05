@@ -12,6 +12,7 @@ import { createNotification } from '@/lib/notifications'
 import { insertInvoiceDraft, type DraftInvoiceLine } from '@/lib/invoice-draft'
 import { manilaToday } from '@/lib/jobs/overdue-invoices'
 import { bucketEntriesByProject, hourlyLines, profileTaxes, type EntryWithProject } from '@/lib/automations/shared'
+import { loadAutomationPrefs } from '@/lib/automation-prefs'
 import { round2 } from '@/lib/tax'
 
 const DUE_DAYS = 14
@@ -59,17 +60,23 @@ export const projectFinalJob: Job = {
       if (entry.task?.project_id) withTime.add(entry.task.project_id)
     }
 
-    return finished
-      .filter((project) => withTime.has(project.id))
+    const candidates = finished.filter((project) => withTime.has(project.id))
+    if (candidates.length === 0) return []
+
+    // Users who turned off project-final drafts are skipped entirely.
+    const prefs = await loadAutomationPrefs(admin, [...new Set(candidates.map((p) => p.user_id))])
+
+    return candidates
+      .filter((project) => prefs.get(project.user_id)?.projectFinalInvoice !== false)
       .map((project) => ({
         userId: project.user_id,
         periodKey: `project-final:${project.id}`,
-        payload: { projectId: project.id },
+        payload: { projectId: project.id, dueDays: prefs.get(project.user_id)?.invoiceDueDays ?? DUE_DAYS },
       }))
   },
 
   async handle({ admin, item }) {
-    const projectId = (item.payload as { projectId: string }).projectId
+    const { projectId, dueDays } = item.payload as { projectId: string; dueDays?: number }
 
     const { data: project, error } = await admin
       .from('projects')
@@ -131,7 +138,7 @@ export const projectFinalJob: Job = {
     if (items.length === 0) return
 
     const today = manilaToday()
-    const due = new Date(Date.parse(`${today}T00:00:00Z`) + DUE_DAYS * 24 * 60 * 60 * 1000)
+    const due = new Date(Date.parse(`${today}T00:00:00Z`) + (dueDays ?? DUE_DAYS) * 24 * 60 * 60 * 1000)
       .toISOString()
       .slice(0, 10)
 

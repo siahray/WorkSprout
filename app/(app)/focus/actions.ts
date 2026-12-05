@@ -1,5 +1,6 @@
 'use server'
 
+import { randomUUID } from 'node:crypto'
 import { logError } from '@/lib/log'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
@@ -207,6 +208,31 @@ export async function deleteCall(_prev: FormState, formData: FormData): Promise<
 
   revalidatePath('/focus')
   return { ok: 'Call removed.' }
+}
+
+// Rotating public_token kills every previously sent invite link — use it when
+// a link may have leaked. The client needs a fresh invite email for the new
+// /c/ URL.
+export async function rotateCallLink(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That call could not be found.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase
+    .from('calls')
+    .update({ public_token: randomUUID() })
+    .eq('id', id)
+    .eq('user_id', data.claims.sub)
+  if (error) {
+    logError('rotate call link failed', { error })
+    return { error: 'Could not rotate the link — please try again.' }
+  }
+
+  revalidatePath('/focus')
+  return { ok: 'Link rotated — send a new invite so the client gets the fresh URL.' }
 }
 
 export async function setCallStatus(id: string, status: string): Promise<void> {
