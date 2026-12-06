@@ -17,7 +17,8 @@ import {
 import { StartTimer, RunningTimerCard, type ActiveTimer, type ProjectOption } from '@/app/(app)/time/timer-controls'
 import { AttachmentSection } from '@/components/attachments/attachment-section'
 import { Collapsible } from '@/components/ui/collapsible'
-import { decimalHours, formatDate, hoursFromMinutes, peso } from '@/lib/format'
+import { PhaseCard } from '../phase-card'
+import { decimalHours, formatDate, hoursFromMinutes, manilaToday, peso } from '@/lib/format'
 import { btnPrimary, btnSecondary, btnDanger, card, focus, tableHead, th, rowHover } from '@/lib/ui'
 import type { Attachment } from '@/lib/attachments'
 import {
@@ -38,8 +39,15 @@ export const metadata: Metadata = {
   title: 'Project · WorkSprout',
 }
 
-type PhaseRow = { id: string; title: string; position: number }
-type TaskRow = { id: string; title: string; status: string | null; phase_id: string | null; position: number }
+type PhaseRow = { id: string; title: string; position: number; due_date: string | null }
+type TaskRow = {
+  id: string
+  title: string
+  status: string | null
+  phase_id: string | null
+  position: number
+  due_date: string | null
+}
 type SubtaskRow = { id: string; title: string; status: string | null; parent_task_id: string; position: number }
 type TimeRow = {
   id: string
@@ -65,26 +73,37 @@ function TaskItem({
   isFirst: boolean
   isLast: boolean
 }) {
+  const today = manilaToday()
+  const overdue = Boolean(task.due_date && task.due_date < today && task.status !== 'done')
+
   return (
     <li className="px-4 py-3">
       <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <InlineRename
-            action={updateTask}
-            id={task.id}
-            value={task.title}
-            label={`task ${task.title}`}
-            className={
-              task.status === 'done'
-                ? 'text-sm font-medium text-ink-3 line-through'
-                : 'text-sm font-medium'
-            }
-          />
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
+          <TaskStatusSelect id={task.id} status={task.status ?? 'todo'} />
+          <div className="min-w-0 flex-1">
+            <InlineRename
+              action={updateTask}
+              id={task.id}
+              value={task.title}
+              label={`task ${task.title}`}
+              className={
+                task.status === 'done'
+                  ? 'text-sm font-medium text-ink-3 line-through'
+                  : 'text-sm font-medium'
+              }
+            />
+            {task.due_date && (
+              <p className={`mt-0.5 text-xs ${overdue ? 'font-medium text-danger' : 'text-ink-3'}`}>
+                {overdue ? 'Overdue · ' : 'Due '}
+                {formatDate(task.due_date)}
+              </p>
+            )}
+          </div>
         </div>
         <span className="flex items-center gap-1.5">
           <MoveItem action={moveTask} id={task.id} direction="up" disabled={isFirst} label={task.title} />
           <MoveItem action={moveTask} id={task.id} direction="down" disabled={isLast} label={task.title} />
-          <TaskStatusSelect id={task.id} status={task.status ?? 'todo'} />
           <ConfirmAction
             action={deleteTask}
             id={task.id}
@@ -100,18 +119,21 @@ function TaskItem({
         <ul className="mt-2 space-y-1.5 border-l-2 border-line pl-4">
           {subtasks.map((subtask, subIndex) => (
             <li key={subtask.id} className="flex items-center justify-between gap-3">
-              <div className="min-w-0 flex-1">
-                <InlineRename
-                  action={updateSubtask}
-                  id={subtask.id}
-                  value={subtask.title}
-                  label={`subtask ${subtask.title}`}
-                  className={`text-sm ${
-                    subtask.status === 'done'
-                      ? 'text-ink-3 line-through'
-                      : 'text-ink-2'
-                  }`}
-                />
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <SubtaskStatusSelect id={subtask.id} status={subtask.status ?? 'todo'} />
+                <div className="min-w-0 flex-1">
+                  <InlineRename
+                    action={updateSubtask}
+                    id={subtask.id}
+                    value={subtask.title}
+                    label={`subtask ${subtask.title}`}
+                    className={`text-sm ${
+                      subtask.status === 'done'
+                        ? 'text-ink-3 line-through'
+                        : 'text-ink-2'
+                    }`}
+                  />
+                </div>
               </div>
               <span className="flex items-center gap-1.5">
                 <MoveItem
@@ -128,7 +150,6 @@ function TaskItem({
                   disabled={subIndex === subtasks.length - 1}
                   label={subtask.title}
                 />
-                <SubtaskStatusSelect id={subtask.id} status={subtask.status ?? 'todo'} />
                 <ConfirmAction
                   action={deleteSubtask}
                   id={subtask.id}
@@ -193,13 +214,13 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes] = await Promise.all([
     supabase
       .from('phases')
-      .select('id, title, position')
+      .select('id, title, position, due_date')
       .eq('project_id', id)
       .order('position', { ascending: true })
       .order('created_at', { ascending: true }),
     supabase
       .from('tasks')
-      .select('id, title, status, phase_id, position')
+      .select('id, title, status, phase_id, position, due_date')
       .eq('project_id', id)
       .order('position', { ascending: true })
       .order('created_at', { ascending: true }),
@@ -247,7 +268,6 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     list.push(task)
     tasksByPhase.set(task.phase_id, list)
   }
-  const unassignedTasks = tasks.filter((task) => !task.phase_id)
 
   const timerOptions: ProjectOption[] = [
     {
@@ -371,19 +391,20 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             {phases.map((phase, phaseIndex) => {
               const phaseTasks = tasksByPhase.get(phase.id) ?? []
               return (
-                <div key={phase.id} className={`${card} p-4`}>
-                  <div className="flex items-center justify-between gap-3">
-                    <h3 className="flex min-w-0 items-center gap-2 text-sm font-semibold text-ink">
-                      <InlineRename
-                        action={updatePhase}
-                        id={phase.id}
-                        value={phase.title}
-                        label={`phase ${phase.title}`}
-                        className="text-sm font-semibold"
-                      />
-                      <span className="font-normal text-ink-3">({phaseTasks.length})</span>
-                    </h3>
-                    <span className="flex items-center gap-1.5">
+                <PhaseCard
+                  key={phase.id}
+                  count={phaseTasks.length}
+                  title={
+                    <InlineRename
+                      action={updatePhase}
+                      id={phase.id}
+                      value={phase.title}
+                      label={`phase ${phase.title}`}
+                      className="text-sm font-semibold"
+                    />
+                  }
+                  actions={
+                    <>
                       <MoveItem
                         action={movePhase}
                         id={phase.id}
@@ -407,8 +428,9 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
                       >
                         Delete phase
                       </ConfirmAction>
-                    </span>
-                  </div>
+                    </>
+                  }
+                >
                   {phaseTasks.length > 0 && (
                     <ul className="mt-3 divide-y divide-line">
                       {phaseTasks.map((t, taskIndex) => (
@@ -426,32 +448,9 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
                   <div className="mt-3">
                     <AddTaskForm projectId={id} phaseId={phase.id} />
                   </div>
-                </div>
+                </PhaseCard>
               )
             })}
-
-            <div className={`${card} p-4`}>
-              <h3 className="text-sm font-semibold text-ink">
-                Unassigned <span className="font-normal text-ink-3">({unassignedTasks.length})</span>
-              </h3>
-              {unassignedTasks.length > 0 && (
-                <ul className="mt-3 divide-y divide-line">
-                  {unassignedTasks.map((t, taskIndex) => (
-                    <TaskItem
-                      key={t.id}
-                      task={t}
-                      subtasks={subtasksByTask.get(t.id) ?? []}
-                      projectId={id}
-                      isFirst={taskIndex === 0}
-                      isLast={taskIndex === unassignedTasks.length - 1}
-                    />
-                  ))}
-                </ul>
-              )}
-              <div className="mt-3">
-                <AddTaskForm projectId={id} phases={phases} />
-              </div>
-            </div>
             </div>
           </Collapsible>
         </section>

@@ -40,14 +40,11 @@ export function AddPhaseForm({ projectId }: { projectId: string }) {
 export function AddTaskForm({
   projectId,
   phaseId,
-  phases = [],
 }: {
   projectId: string
   phaseId?: string
-  phases?: { id: string; title: string }[]
 }) {
   const [state, formAction, pending] = useActionState(addTask, {})
-  const showPhaseSelect = !phaseId && phases.length > 0
   const inputId = phaseId ? `task-title-${phaseId}` : 'task-title'
 
   return (
@@ -63,19 +60,6 @@ export function AddTaskForm({
           Add
         </SubmitButton>
       </div>
-      {showPhaseSelect && (
-        <label className="block">
-          <span className="sr-only">Phase</span>
-          <select name="phase_id" defaultValue="" className={input} aria-label="Phase">
-            <option value="">No phase</option>
-            {phases.map((phase) => (
-              <option key={phase.id} value={phase.id}>
-                {phase.title}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
       {state.error && (
         <p role="alert" className={alertError}>
           {state.error}
@@ -86,25 +70,67 @@ export function AddTaskForm({
   )
 }
 
-export function TaskStatusSelect({ id, status }: { id: string; status: string }) {
-  const [pending, startTransition] = useTransition()
+function StatusCheckbox({
+  checked,
+  pending,
+  label,
+  onToggle,
+  size = 'md',
+}: {
+  checked: boolean
+  pending: boolean
+  label: string
+  onToggle: () => void
+  size?: 'sm' | 'md'
+}) {
+  const dim = size === 'sm' ? 'h-4 w-4' : 'h-5 w-5'
+  const iconDim = size === 'sm' ? 'h-2.5 w-2.5' : 'h-3 w-3'
 
   return (
-    <select
-      aria-label="Task status"
-      value={status}
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-label={label}
       disabled={pending}
-      onChange={(event) =>
+      onClick={onToggle}
+      className={`inline-flex ${dim} shrink-0 items-center justify-center rounded-full border transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+        checked
+          ? 'border-sprout bg-sprout text-white'
+          : 'border-line-strong bg-panel text-transparent hover:border-sprout'
+      } ${focusRing}`}
+    >
+      <svg
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className={iconDim}
+      >
+        <path d="M20 6 9 17l-5-5" />
+      </svg>
+    </button>
+  )
+}
+
+export function TaskStatusSelect({ id, status }: { id: string; status: string }) {
+  const [pending, startTransition] = useTransition()
+  const done = status === 'done'
+
+  return (
+    <StatusCheckbox
+      checked={done}
+      pending={pending}
+      label={done ? 'Mark task as to do' : 'Mark task as done'}
+      onToggle={() =>
         startTransition(async () => {
-          await setTaskStatus(id, event.target.value)
+          await setTaskStatus(id, done ? 'todo' : 'done')
         })
       }
-      className={`rounded-control border border-line-strong bg-panel px-3.5 py-1.5 text-xs text-ink disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sprout w-[130px]`}
-    >
-      <option value="todo">To do</option>
-      <option value="in_progress">In progress</option>
-      <option value="done">Done</option>
-    </select>
+    />
   )
 }
 
@@ -142,23 +168,20 @@ export function AddSubtaskForm({ parentTaskId, projectId }: { parentTaskId: stri
 
 export function SubtaskStatusSelect({ id, status }: { id: string; status: string }) {
   const [pending, startTransition] = useTransition()
+  const done = status === 'done'
 
   return (
-    <select
-      aria-label='Subtask status'
-      value={status}
-      disabled={pending}
-      onChange={(event) =>
+    <StatusCheckbox
+      checked={done}
+      pending={pending}
+      size="sm"
+      label={done ? 'Mark subtask as to do' : 'Mark subtask as done'}
+      onToggle={() =>
         startTransition(async () => {
-          await setSubtaskStatus(id, event.target.value)
+          await setSubtaskStatus(id, done ? 'todo' : 'done')
         })
       }
-      className={`rounded-control border border-line-strong bg-panel px-2.5 py-1 text-xs text-ink disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sprout w-[110px]`}
-    >
-      <option value='todo'>To do</option>
-      <option value='in_progress'>In progress</option>
-      <option value='done'>Done</option>
-    </select>
+    />
   )
 }
 

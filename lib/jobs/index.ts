@@ -2,6 +2,7 @@ import type { Job } from '@/lib/jobs/runner'
 import { overdueInvoicesJob } from '@/lib/jobs/overdue-invoices'
 import { callRemindersJob } from '@/lib/jobs/call-reminders'
 import { dailyBriefJob } from '@/lib/jobs/daily-brief'
+import { taskDeadlinesJob } from '@/lib/jobs/task-deadlines'
 import { AUTOMATION_JOBS } from '@/lib/automations'
 import { webhookDeliveryJob } from '@/lib/webhooks/deliver'
 
@@ -10,6 +11,7 @@ import { webhookDeliveryJob } from '@/lib/webhooks/deliver'
 export const JOBS: Job[] = [
   overdueInvoicesJob,
   callRemindersJob,
+  taskDeadlinesJob,
   dailyBriefJob,
   ...AUTOMATION_JOBS,
   webhookDeliveryJob,
