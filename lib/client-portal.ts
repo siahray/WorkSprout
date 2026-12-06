@@ -27,7 +27,7 @@ export function normalizePortalCode(raw: string): string {
   return `${stripped.slice(0, 4)}-${stripped.slice(4)}`
 }
 
-export type PortalTask = { title: string; status: string }
+export type PortalTask = { title: string; status: string; dueDate: string | null }
 export type PortalPhase = { title: string; tasks: PortalTask[] }
 export type PortalProject = {
   name: string
@@ -46,13 +46,16 @@ export type PortalInvoice = {
   publicToken: string
 }
 export type PortalCall = { title: string; scheduledAt: string; durationMinutes: number; location: string | null }
+export type PortalAnnouncement = { title: string; body: string; createdAt: string }
 
 export type PortalSnapshot = {
   client: { name: string; company: string | null }
   business: { name: string; email: string | null }
   projects: PortalProject[]
   invoices: PortalInvoice[]
+  calls: PortalCall[]
   nextCall: PortalCall | null
+  announcements: PortalAnnouncement[]
 }
 
 function str(value: unknown): string | null {
@@ -66,8 +69,8 @@ type PortalPayload = {
     name: string
     status: string
     description: string | null
-    phases: { title: string; tasks: { title: string; status: string }[] }[]
-    unphased_tasks: { title: string; status: string }[]
+    phases: { title: string; tasks: { title: string; status: string; due_date: string | null }[] }[]
+    unphased_tasks: { title: string; status: string; due_date: string | null }[]
   }[]
   invoices: {
     number: string
@@ -78,13 +81,22 @@ type PortalPayload = {
     balance: unknown
     public_token: string
   }[]
-  next_call: { title: string; scheduled_at: string; duration_minutes: unknown; location: string | null } | null
+  calls?: { title: string; scheduled_at: string; duration_minutes: unknown; location: string | null }[]
+  next_call?: { title: string; scheduled_at: string; duration_minutes: unknown; location: string | null } | null
+  announcements?: { title: string; body: string; created_at: string }[]
 }
 
 export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | null {
   if (!payload || typeof payload !== 'object') return null
   const p = payload as PortalPayload
   if (!p.client || !p.business) return null
+
+  const calls = (p.calls ?? (p.next_call ? [p.next_call] : [])).map((call) => ({
+    title: call.title,
+    scheduledAt: call.scheduled_at,
+    durationMinutes: Number(call.duration_minutes) || 0,
+    location: str(call.location),
+  }))
 
   return {
     client: { name: p.client.name, company: str(p.client.company) },
@@ -98,9 +110,13 @@ export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | nu
       description: str(pr.description),
       phases: (pr.phases ?? []).map((ph) => ({
         title: ph.title,
-        tasks: (ph.tasks ?? []).map((t) => ({ title: t.title, status: t.status })),
+        tasks: (ph.tasks ?? []).map((t) => ({ title: t.title, status: t.status, dueDate: t.due_date ?? null })),
       })),
-      unphasedTasks: (pr.unphased_tasks ?? []).map((t) => ({ title: t.title, status: t.status })),
+      unphasedTasks: (pr.unphased_tasks ?? []).map((t) => ({
+        title: t.title,
+        status: t.status,
+        dueDate: t.due_date ?? null,
+      })),
     })),
     invoices: (p.invoices ?? []).map((inv) => ({
       number: inv.number,
@@ -111,13 +127,12 @@ export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | nu
       balance: Number(inv.balance) || 0,
       publicToken: inv.public_token,
     })),
-    nextCall: p.next_call
-      ? {
-          title: p.next_call.title,
-          scheduledAt: p.next_call.scheduled_at,
-          durationMinutes: Number(p.next_call.duration_minutes) || 0,
-          location: str(p.next_call.location),
-        }
-      : null,
+    calls,
+    nextCall: calls[0] ?? null,
+    announcements: (p.announcements ?? []).map((a) => ({
+      title: a.title,
+      body: a.body,
+      createdAt: a.created_at,
+    })),
   }
 }
