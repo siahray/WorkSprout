@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react'
 import { Modal } from '@/components/ui/modal'
 import { PaymentMethodForm, type PaymentMethodDefaults } from './payment-method-form'
-import { btnGhost } from '@/lib/ui'
+import { btnSecondary } from '@/lib/ui'
 
 export function PaymentMethodEditDialog({ method }: { method: PaymentMethodDefaults }) {
   const [open, setOpen] = useState(false)
@@ -11,7 +11,7 @@ export function PaymentMethodEditDialog({ method }: { method: PaymentMethodDefau
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`${btnGhost} px-2.5! py-1.5! text-xs`}>
+      <button type="button" onClick={() => setOpen(true)} className={`${btnSecondary} px-2.5! py-1! text-xs`}>
         Edit
       </button>
 

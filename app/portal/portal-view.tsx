@@ -9,9 +9,11 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { formatDate, peso } from '@/lib/format'
 import { callJoinUrl, callWhen } from '@/lib/call'
+import { portalCalendarEvents, lastDeliverableDue } from '@/lib/portal-calendar'
 import { card, btnSecondary, focus, meta, rowHover, tableHead, th } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 import type { PortalProject, PortalSnapshot, PortalTask } from '@/lib/client-portal'
+import { PortalCalendar } from './portal-calendar'
 
 function TaskRow({ task }: { task: PortalTask }) {
   return (
@@ -22,11 +24,19 @@ function TaskRow({ task }: { task: PortalTask }) {
   )
 }
 
+function projectDelivery(project: PortalProject): string | null {
+  return lastDeliverableDue([
+    ...project.phases.flatMap((phase) => phase.tasks),
+    ...project.unphasedTasks,
+  ])
+}
+
 function ProjectRow({ project, href }: { project: PortalProject; href: string }) {
   const totalTasks = project.phases.reduce((n, ph) => n + ph.tasks.length, 0) + project.unphasedTasks.length
   const doneTasks =
     project.phases.reduce((n, ph) => n + ph.tasks.filter((t) => t.status === 'done').length, 0) +
     project.unphasedTasks.filter((t) => t.status === 'done').length
+  const delivery = projectDelivery(project)
 
   return (
     <Link
@@ -34,7 +44,12 @@ function ProjectRow({ project, href }: { project: PortalProject; href: string })
       scroll
       className={`flex items-center justify-between gap-3 ${card} p-5 hover:border-line-strong ${focus}`}
     >
-      <span className="font-medium">{project.name}</span>
+      <span>
+        <span className="font-medium">{project.name}</span>
+        {delivery && (
+          <span className="block text-xs text-ink-3">Delivery {formatDate(delivery)}</span>
+        )}
+      </span>
       <span className="flex items-center gap-3">
         <span className="hidden text-xs text-ink-3 tabular-nums sm:inline">
           {doneTasks} / {totalTasks} tasks
@@ -78,23 +93,31 @@ function ProjectDetailView({ project, backHref }: { project: PortalProject; back
         <div className={`${card} p-6 text-center text-sm text-ink-2`}>No tasks yet.</div>
       ) : (
         <div className="space-y-6">
-          {project.phases.map((ph, j) => (
-            <section key={j} className={`${card} p-5`}>
-              <h2 className="font-semibold">{ph.title}</h2>
-              <ProgressBar
-                done={ph.tasks.filter((t) => t.status === 'done').length}
-                total={ph.tasks.length}
-                className="mt-2 mb-3"
-              />
-              <div className="divide-y divide-line">
-                {ph.tasks.length === 0 ? (
-                  <p className="py-1.5 text-sm text-ink-3">No tasks yet.</p>
-                ) : (
-                  ph.tasks.map((t, k) => <TaskRow key={k} task={t} />)
+          {project.phases.map((ph, j) => {
+            const delivery = lastDeliverableDue(ph.tasks)
+            return (
+              <section key={j} className={`${card} p-5`}>
+                <h2 className="font-semibold">{ph.title}</h2>
+                {delivery && (
+                  <p className="mt-0.5 text-xs text-ink-3">
+                    Phase Delivery Date · {formatDate(delivery)}
+                  </p>
                 )}
-              </div>
-            </section>
-          ))}
+                <ProgressBar
+                  done={ph.tasks.filter((t) => t.status === 'done').length}
+                  total={ph.tasks.length}
+                  className="mt-2 mb-3"
+                />
+                <div className="divide-y divide-line">
+                  {ph.tasks.length === 0 ? (
+                    <p className="py-1.5 text-sm text-ink-3">No tasks yet.</p>
+                  ) : (
+                    ph.tasks.map((t, k) => <TaskRow key={k} task={t} />)
+                  )}
+                </div>
+              </section>
+            )
+          })}
           {project.unphasedTasks.length > 0 && (
             <section className={`${card} p-5`}>
               {project.phases.length > 0 && <h2 className="font-semibold">Other tasks</h2>}
@@ -126,7 +149,7 @@ function EmptyBlock({ children }: { children: string }) {
 }
 
 export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; onReset: () => void }) {
-  const { client, business, projects, invoices, nextCall } = snapshot
+  const { client, business, projects, invoices, calls, nextCall, announcements } = snapshot
   const searchParams = useSearchParams()
   const [confirmReset, setConfirmReset] = useState(false)
   const projectParam = searchParams.get('project')
@@ -144,6 +167,7 @@ export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; on
     .filter((inv) => inv.status === 'sent' || inv.status === 'partial')
     .reduce((sum, inv) => sum + inv.balance, 0)
   const activeProjects = projects.filter((p) => p.status === 'active').length
+  const calendarEvents = portalCalendarEvents(calls, invoices)
 
   return (
     <div className="space-y-8">
@@ -175,6 +199,51 @@ export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; on
           onReset()
         }}
       />
+
+      {announcements.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-lg font-bold tracking-tight">Announcements</h2>
+          <div className="space-y-3">
+            {announcements.map((a, i) => (
+              <article
+                key={i}
+                className={`${card} border-l-4 border-l-mango p-5`}
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-mango-wash text-mango-deep">
+                      <svg
+                        width="15"
+                        height="15"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="m3 11 18-5v12L3 14v-3z" />
+                        <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6" />
+                      </svg>
+                    </span>
+                    <h3 className="font-semibold text-ink">{a.title}</h3>
+                  </div>
+                  <time
+                    className="shrink-0 rounded-chip bg-canvas px-2.5 py-1 text-xs font-medium text-ink-3"
+                    dateTime={a.createdAt}
+                  >
+                    {formatDate(a.createdAt)}
+                  </time>
+                </div>
+                <p className="mt-2.5 whitespace-pre-line pl-9.5 text-sm leading-relaxed text-ink-2">
+                  {a.body}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       <dl className={`${card} grid grid-cols-1 divide-y divide-line overflow-hidden sm:grid-cols-3 sm:divide-y-0 sm:divide-x`}>
         <LedgerCell label="Outstanding balance" value={peso(outstanding)} />
@@ -209,6 +278,13 @@ export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; on
           </section>
         )
       })()}
+
+      {calendarEvents.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-lg font-bold tracking-tight">Calendar</h2>
+          <PortalCalendar events={calendarEvents} />
+        </section>
+      )}
 
       <section>
         <h2 className="mb-3 text-lg font-bold tracking-tight">Projects</h2>

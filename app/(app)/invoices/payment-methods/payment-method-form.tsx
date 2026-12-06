@@ -102,7 +102,7 @@ export function PaymentMethodForm({
           type="file"
           accept={QR_ACCEPT}
           required={!method}
-          className={input}
+          className={`${input} cursor-pointer py-1.5! text-sm text-ink-2 file:mr-3 file:cursor-pointer file:rounded-chip file:border file:border-line-strong file:bg-canvas file:px-3 file:py-1 file:text-xs file:font-semibold file:text-ink file:transition-colors hover:file:bg-line/40`}
         />
       </Field>
 

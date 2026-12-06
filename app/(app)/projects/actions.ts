@@ -9,6 +9,14 @@ import { isUuid, money, optionalText, text, type FormState } from '@/lib/validat
 
 const PROJECT_STATUSES = ['active', 'completed', 'on_hold', 'archived']
 const TASK_STATUSES = ['todo', 'in_progress', 'done']
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/
+
+// HTML date inputs submit YYYY-MM-DD or ''. Anything else is treated as unset.
+function dueDate(formData: FormData): string | null {
+  const value = optionalText(formData, 'due_date')
+  return value && DATE_RE.test(value) ? value : null
+}
 
 function readProject(formData: FormData) {
   const hourlyRaw = text(formData, 'hourly_rate')
@@ -158,6 +166,7 @@ export async function addPhase(_prev: FormState, formData: FormData): Promise<Fo
   const { error } = await supabase.from('phases').insert({
     project_id: projectId,
     title,
+    due_date: dueDate(formData),
     position: (last?.position ?? -1) + 1,
   })
 
@@ -214,6 +223,7 @@ export async function addTask(_prev: FormState, formData: FormData): Promise<For
     project_id: projectId,
     phase_id: phaseId ?? null,
     title,
+    due_date: dueDate(formData),
     position: (last?.position ?? -1) + 1,
   })
 
@@ -395,6 +405,25 @@ export async function updatePhase(_prev: FormState, formData: FormData): Promise
   return { ok: 'Phase renamed.' }
 }
 
+export async function setPhaseDueDate(id: string, value: string | null): Promise<void> {
+  if (!isUuid(id)) return
+  const due = value && DATE_RE.test(value) ? value : null
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('phases')
+    .update({ due_date: due })
+    .eq('id', id)
+    .select('project_id')
+    .maybeSingle()
+  if (error) logError('set phase due date failed', { error })
+
+  if (data?.project_id) {
+    revalidatePath(`/projects/${data.project_id}`)
+    revalidatePath('/focus')
+  }
+}
+
 export async function movePhase(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = text(formData, 'id')
   const direction = text(formData, 'direction')
@@ -460,6 +489,45 @@ export async function updateTask(_prev: FormState, formData: FormData): Promise<
   revalidatePath('/time')
   revalidatePath('/focus')
   return { ok: 'Task renamed.' }
+}
+
+export async function setTaskDueDate(id: string, value: string | null): Promise<void> {
+  if (!isUuid(id)) return
+  const due = value && DATE_RE.test(value) ? value : null
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('tasks')
+    .update({ due_date: due })
+    .eq('id', id)
+    .select('project_id')
+    .maybeSingle()
+  if (error) logError('set task due date failed', { error })
+
+  if (data?.project_id) {
+    revalidatePath(`/projects/${data.project_id}`)
+    revalidatePath('/time')
+    revalidatePath('/focus')
+  }
+}
+
+export async function setTaskDueTime(id: string, value: string | null): Promise<void> {
+  if (!isUuid(id)) return
+  const time = value && TIME_RE.test(value) ? value : null
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('tasks')
+    .update({ due_time: time })
+    .eq('id', id)
+    .select('project_id')
+    .maybeSingle()
+  if (error) logError('set task due time failed', { error })
+
+  if (data?.project_id) {
+    revalidatePath(`/projects/${data.project_id}`)
+    revalidatePath('/focus')
+  }
 }
 
 export async function moveTask(_prev: FormState, formData: FormData): Promise<FormState> {

@@ -11,7 +11,7 @@ import {
 import { PortalForm } from './portal-form'
 
 export const metadata: Metadata = {
-  title: 'Client portal · WorkSprout',
+  title: 'Client Portal · WorkSprout',
   robots: { index: false, follow: false },
 }
 

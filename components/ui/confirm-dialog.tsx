@@ -82,7 +82,9 @@ export function ConfirmDialog({
           <h2 id={titleId} className="text-base font-semibold text-ink">
             {title}
           </h2>
-          <p className="mt-1 text-sm text-ink-2">{message}</p>
+          <p suppressHydrationWarning className="mt-1 text-sm text-ink-2">
+            {message}
+          </p>
         </div>
         <div className="mt-1 flex w-full gap-3">
           <button ref={cancelRef} type="button" className={`${btnSecondary} flex-1`} onClick={() => onOpenChange(false)}>

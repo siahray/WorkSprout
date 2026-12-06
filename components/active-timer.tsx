@@ -52,6 +52,7 @@ export function ActiveTimer({ active }: { active: ActiveTimerInfo | null }) {
         {active.label}
       </span>
       <span
+        suppressHydrationWarning
         className={`shrink-0 tabular-nums text-small font-semibold ${paused ? 'text-mango-deep' : 'text-sprout-deep'}`}
       >
         {display}

@@ -11,6 +11,10 @@ import { renderCallEmail } from '@/lib/call-email'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { siteUrl } from '@/lib/site'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
+import { createNotification } from '@/lib/notifications'
+import { manilaDate } from '@/lib/due'
+import { taskReminderInputs } from '@/lib/task-reminders'
+import { noteHtmlFromText, sanitizeNoteHtml } from '@/lib/note-html'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^\d{2}:\d{2}$/
@@ -79,6 +83,39 @@ export async function toggleTodo(_prev: FormState, formData: FormData): Promise<
   return {}
 }
 
+// Focus fills the bell for anything already overdue and anything due by
+// tomorrow. The shared builder dedupes per task, due date, and state, so
+// repeated page loads are safe and the daily cron can write the same rows.
+export async function remindDueSoon(): Promise<void> {
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return
+
+  const now = new Date()
+  const tomorrow = manilaDate(new Date(now.getTime() + 86_400_000))
+  const { data: rows, error } = await supabase
+    .from('tasks')
+    .select('id, title, status, due_date, due_time')
+    .lte('due_date', tomorrow)
+    .neq('status', 'done')
+  if (error) {
+    logError('task reminders lookup failed', { error })
+    return
+  }
+
+  let inserted = false
+  for (const input of taskReminderInputs({ userId, rows: rows ?? [], now })) {
+    const result = await createNotification(supabase, input)
+    if (!result.ok) logError('task reminder failed', { kind: input.kind, error: result.error })
+    else if (result.inserted) inserted = true
+  }
+
+  // Refresh the header bell now that the rows exist; the client component
+  // stays mounted, so this cannot loop back into the effect.
+  if (inserted) revalidatePath('/', 'layout')
+}
+
 export async function addToToday(_prev: FormState, formData: FormData): Promise<FormState> {
   const title = text(formData, 'title')
   const projectId = optionalText(formData, 'project_id')
@@ -108,6 +145,59 @@ export async function addToToday(_prev: FormState, formData: FormData): Promise<
   return { ok: 'Added to today.' }
 }
 
+export async function addDeliverablesToDate(_prev: FormState, formData: FormData): Promise<FormState> {
+  const dueDate = text(formData, 'due_date') || nowDateInput()
+  if (!DATE_RE.test(dueDate)) return { error: 'Pick a valid date.' }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text(formData, 'items') || '[]')
+  } catch {
+    return { error: 'Could not read selected deliverables.' }
+  }
+  if (!Array.isArray(parsed) || parsed.length === 0) {
+    return { error: 'Select at least one deliverable.' }
+  }
+  if (parsed.length > 50) {
+    return { error: 'Add up to 50 deliverables at a time.' }
+  }
+
+  const items: { title: string; projectId: string | null }[] = []
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== 'object') continue
+    const rawTitle = String((entry as { title?: unknown }).title ?? '').trim()
+    const rawProjectId = (entry as { projectId?: unknown }).projectId
+    const projectId = typeof rawProjectId === 'string' && rawProjectId ? rawProjectId : null
+    if (!rawTitle || rawTitle.length > 200) continue
+    if (projectId && !isUuid(projectId)) return { error: 'Invalid project reference.' }
+    items.push({ title: rawTitle, projectId })
+  }
+
+  if (items.length === 0) return { error: 'Select at least one deliverable.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase.from('todos').insert(
+    items.map((item) => ({
+      user_id: data.claims.sub,
+      project_id: item.projectId,
+      title: item.title,
+      due_date: dueDate,
+    })),
+  )
+  if (error) {
+    logError('batch add deliverables failed', { error })
+    return { error: 'Could not add deliverables — please try again.' }
+  }
+
+  revalidatePath('/focus')
+  return {
+    ok: items.length === 1 ? 'Added 1 deliverable.' : `Added ${items.length} deliverables.`,
+  }
+}
+
 export async function deleteTodo(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = text(formData, 'id')
   if (!isUuid(id)) return { error: 'That to-do could not be found.' }
@@ -124,6 +214,194 @@ export async function deleteTodo(_prev: FormState, formData: FormData): Promise<
 
   revalidatePath('/focus')
   return { ok: 'To-do removed.' }
+}
+
+// --- Notes -------------------------------------------------------------------
+
+async function noteLinks(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  projectId: string | null,
+  clientId: string | null,
+): Promise<{ error?: string }> {
+  if (projectId && !isUuid(projectId)) return { error: 'That project could not be found.' }
+  if (clientId && !isUuid(clientId)) return { error: 'That client could not be found.' }
+  if (projectId) {
+    const { data } = await supabase.from('projects').select('id').eq('id', projectId).maybeSingle()
+    if (!data) return { error: 'That project could not be found.' }
+  }
+  if (clientId) {
+    const { data } = await supabase.from('clients').select('id').eq('id', clientId).maybeSingle()
+    if (!data) return { error: 'That client could not be found.' }
+  }
+  return {}
+}
+
+function noteFields(formData: FormData) {
+  const title = optionalText(formData, 'title')
+  const body = text(formData, 'body')
+  // The rich editor sends body_html; plain forms (quick note, card edit) do
+  // not, so their text becomes the HTML and the note flattens cleanly.
+  const bodyHtml = formData.has('body_html')
+    ? sanitizeNoteHtml(String(formData.get('body_html') ?? ''))
+    : noteHtmlFromText(body)
+  const day = optionalText(formData, 'day')
+  const projectId = optionalText(formData, 'project_id')
+  const clientId = optionalText(formData, 'client_id')
+  return { title, body, bodyHtml, day, projectId, clientId }
+}
+
+export async function createNote(_prev: FormState, formData: FormData): Promise<FormState> {
+  const { title, body, bodyHtml, day, projectId, clientId } = noteFields(formData)
+  if (!body) return { error: 'Write something first.' }
+  if (body.length > 10000) return { error: 'Keep the note under 10,000 characters.' }
+  if (bodyHtml.length > 20000) return { error: 'Keep the note under 20,000 characters.' }
+  if (title && title.length > 200) return { error: 'Keep the title under 200 characters.' }
+  if (day && !DATE_RE.test(day)) return { error: 'Pick a valid date.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const links = await noteLinks(supabase, projectId, clientId)
+  if (links.error) return { error: links.error }
+
+  const { error } = await supabase.from('notes').insert({
+    user_id: data.claims.sub,
+    title: title ?? null,
+    body,
+    body_html: bodyHtml || null,
+    day: day ?? null,
+    project_id: projectId ?? null,
+    client_id: clientId ?? null,
+  })
+  if (error) {
+    logError('create note failed', { error })
+    return { error: 'Could not save the note — please try again.' }
+  }
+
+  revalidatePath('/focus')
+  revalidatePath('/focus/notes')
+  return { ok: 'Note saved.' }
+}
+
+export async function updateNote(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  const { title, body, bodyHtml, day, projectId, clientId } = noteFields(formData)
+  if (!isUuid(id)) return { error: 'That note could not be found.' }
+  if (!body) return { error: 'Write something first.' }
+  if (body.length > 10000) return { error: 'Keep the note under 10,000 characters.' }
+  if (bodyHtml.length > 20000) return { error: 'Keep the note under 20,000 characters.' }
+  if (title && title.length > 200) return { error: 'Keep the title under 200 characters.' }
+  if (day && !DATE_RE.test(day)) return { error: 'Pick a valid date.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const links = await noteLinks(supabase, projectId, clientId)
+  if (links.error) return { error: links.error }
+
+  const { error } = await supabase
+    .from('notes')
+    .update({
+      title: title ?? null,
+      body,
+      body_html: bodyHtml || null,
+      day: day ?? null,
+      project_id: projectId ?? null,
+      client_id: clientId ?? null,
+    })
+    .eq('id', id)
+    .eq('user_id', data.claims.sub)
+  if (error) {
+    logError('update note failed', { error })
+    return { error: 'Could not save the note — please try again.' }
+  }
+
+  revalidatePath('/focus')
+  revalidatePath('/focus/notes')
+  return { ok: 'Note updated.' }
+}
+
+export type NoteSaveState = FormState & { noteId?: string; day?: string }
+
+// Single save path for the Notes editor: inserts when `id` is absent, updates
+// when present, and always returns the note id so the client can keep autosaving
+// the same note without a round-trip to figure out which row it became.
+export async function saveNote(_prev: NoteSaveState, formData: FormData): Promise<NoteSaveState> {
+  const id = optionalText(formData, 'id')
+  const { title, body, bodyHtml, day, projectId, clientId } = noteFields(formData)
+
+  if (id && !isUuid(id)) return { error: 'That note could not be found.' }
+  if (!body) return { error: 'Write something first.' }
+  if (body.length > 10000) return { error: 'Keep the note under 10,000 characters.' }
+  if (bodyHtml.length > 20000) return { error: 'Keep the note under 20,000 characters.' }
+  if (title && title.length > 200) return { error: 'Keep the title under 200 characters.' }
+  if (day && !DATE_RE.test(day)) return { error: 'Pick a valid date.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const links = await noteLinks(supabase, projectId, clientId)
+  if (links.error) return { error: links.error }
+
+  const fields = {
+    title: title ?? null,
+    body,
+    body_html: bodyHtml || null,
+    project_id: projectId ?? null,
+    client_id: clientId ?? null,
+  }
+
+  if (id) {
+    // `day` is the note's creation date — stamped once at insert and never
+    // moved by later saves (the editor has no date picker).
+    const { error } = await supabase
+      .from('notes')
+      .update(fields)
+      .eq('id', id)
+      .eq('user_id', data.claims.sub)
+    if (error) {
+      logError('save note failed', { error })
+      return { error: 'Could not save the note — please try again.' }
+    }
+    // No revalidatePath: this runs on every autosave, and refetching the whole
+    // Focus route would make each save flash the page. The gallery merges the
+    // result into its own list instead.
+    return { ok: 'Note saved.', noteId: id }
+  }
+
+  const storedDay = day ?? manilaDate(new Date())
+  const { data: inserted, error } = await supabase
+    .from('notes')
+    .insert({ user_id: data.claims.sub, ...fields, day: storedDay })
+    .select('id')
+    .single()
+  if (error) {
+    logError('save note failed', { error })
+    return { error: 'Could not save the note — please try again.' }
+  }
+  return { ok: 'Note saved.', noteId: inserted.id, day: storedDay }
+}
+
+export async function deleteNote(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That note could not be found.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase.from('notes').delete().eq('id', id).eq('user_id', data.claims.sub)
+  if (error) {
+    logError('delete note failed', { error })
+    return { error: 'Could not delete the note — please try again.' }
+  }
+
+  revalidatePath('/focus')
+  revalidatePath('/focus/notes')
+  return { ok: 'Note deleted.' }
 }
 
 // --- Calls -------------------------------------------------------------------
