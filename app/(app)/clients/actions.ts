@@ -167,3 +167,121 @@ export async function deleteClient(_prev: FormState, formData: FormData): Promis
   revalidatePath('/clients')
   redirect('/clients')
 }
+
+// datetime-local submits "YYYY-MM-DDTHH:MM" with no zone. The app runs on
+// Manila time everywhere else, so the picked wall time is read as UTC+8.
+function parseEndsAt(raw: string): { value: string | null } | { error: string } {
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(raw)
+  if (!match) return { error: 'Pick a valid end date and time.' }
+  const [, y, mo, d, h, mi] = match.map(Number)
+  const ms = Date.UTC(y, mo - 1, d, h, mi) - 8 * 3600 * 1000
+  const date = new Date(ms)
+  if (Number.isNaN(date.getTime())) return { error: 'Pick a valid end date and time.' }
+  return { value: date.toISOString() }
+}
+
+// Broadcasts a title + body to the client portal. "All" resolves to every
+// active client server-side; "selected" re-reads the ids through RLS so only
+// this user's own active clients can be stored.
+export async function publishAnnouncement(_prev: FormState, formData: FormData): Promise<FormState> {
+  const title = text(formData, 'title')
+  const body = text(formData, 'body')
+  const audience = text(formData, 'audience')
+  const endsRaw = optionalText(formData, 'ends_at')
+
+  if (!title) return { error: 'Give the announcement a title.' }
+  if (title.length > 200) return { error: 'Keep the title under 200 characters.' }
+  if (!body) return { error: 'Write the announcement message.' }
+  if (body.length > 5000) return { error: 'Keep the message under 5,000 characters.' }
+
+  const supabase = await createSupabaseClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  let clientIds: string[]
+  if (audience === 'all') {
+    const { data } = await supabase.from('clients').select('id').is('archived_at', null)
+    clientIds = (data ?? []).map((row) => row.id)
+  } else {
+    const requested = Array.from(new Set(formData.getAll('client_ids').map(String).filter(isUuid)))
+    if (requested.length === 0) return { error: 'Choose at least one client.' }
+    const { data } = await supabase
+      .from('clients')
+      .select('id')
+      .in('id', requested)
+      .is('archived_at', null)
+    clientIds = (data ?? []).map((row) => row.id)
+    if (clientIds.length === 0) return { error: 'Those clients could not be found.' }
+  }
+
+  if (clientIds.length === 0) {
+    return { error: 'You have no active clients to announce to.' }
+  }
+
+  let endsAt: string | null = null
+  if (endsRaw) {
+    const parsed = parseEndsAt(endsRaw)
+    if ('error' in parsed) return { error: parsed.error }
+    endsAt = parsed.value
+  }
+
+  const { error } = await supabase
+    .from('announcements')
+    .insert({ user_id: userId, title, body, client_ids: clientIds, ends_at: endsAt })
+
+  if (error) {
+    logError('publish announcement failed', { error })
+    return { error: 'Could not send the announcement — please try again.' }
+  }
+
+  revalidatePath('/clients/announcements')
+  return { ok: `Announcement sent to ${clientIds.length} client${clientIds.length === 1 ? '' : 's'}.` }
+}
+
+// Manual archive/restore. `archived` arrives as a hidden field so one action
+// serves both ConfirmAction buttons.
+export async function setAnnouncementArchived(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  const archived = text(formData, 'archived') === '1'
+  if (!isUuid(id)) return { error: 'That announcement could not be found.' }
+
+  const supabase = await createSupabaseClient()
+  const { data, error } = await supabase
+    .from('announcements')
+    .update({ archived_at: archived ? new Date().toISOString() : null })
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+
+  if (error) {
+    logError('archive announcement failed', { error })
+    return { error: 'Could not update the announcement — please try again.' }
+  }
+  if (!data) return { error: 'That announcement could not be found.' }
+
+  revalidatePath('/clients/announcements')
+  return { ok: archived ? 'Announcement archived.' : 'Announcement restored.' }
+}
+
+export async function deleteAnnouncement(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That announcement could not be found.' }
+
+  const supabase = await createSupabaseClient()
+  const { data, error } = await supabase
+    .from('announcements')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+
+  if (error) {
+    logError('delete announcement failed', { error })
+    return { error: 'Could not delete the announcement — please try again.' }
+  }
+  if (!data) return { error: 'That announcement could not be found.' }
+
+  revalidatePath('/clients/announcements')
+  return { ok: 'Announcement deleted.' }
+}
