@@ -151,11 +151,11 @@ export function Calendar({
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-sprout" aria-hidden="true" />
-            All to-dos done
+            All work done
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-sprout/45" aria-hidden="true" />
-            To-dos scheduled
+            Work scheduled
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-mango" aria-hidden="true" />
