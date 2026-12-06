@@ -52,6 +52,7 @@ export function TimeEntryForm({
                 <optgroup key={p.id} label={`${p.clientName ? `${p.clientName} · ` : ''}${p.name}`}>
                   {p.tasks.map((t) => (
                     <option key={t.id} value={t.id}>
+                      {t.phaseName ? `${t.phaseName} · ` : ''}
                       {t.title}
                     </option>
                   ))}
