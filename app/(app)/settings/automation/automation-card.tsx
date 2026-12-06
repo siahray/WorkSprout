@@ -80,7 +80,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
     <form action={formAction} aria-busy={pending} className="space-y-6">
       <section className={`${card} space-y-5 p-6`}>
         <div>
-          <h2 className="text-base font-bold tracking-tight text-ink">Invoice drafts</h2>
+          <h2 className="text-base font-bold tracking-tight text-ink">Invoice Drafts</h2>
           <p className="mt-0.5 text-sm text-ink-3">
             Everything lands as a draft for your review — nothing is sent automatically.
           </p>
@@ -123,7 +123,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
         <div className="divide-y divide-line border-t border-line pt-4">
           <ToggleRow
             name="projectFinalInvoice"
-            title="Project completion drafts"
+            title="Project Completion Drafts"
             hint="Draft a final invoice once when all tasks in a project are done and unbilled time remains."
             checked={projectFinalInvoice}
             onChange={setProjectFinalInvoice}
@@ -131,7 +131,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
           />
           <ToggleRow
             name="recurringInvoices"
-            title="Recurring invoice drafts"
+            title="Recurring Invoice Drafts"
             hint="Draft invoices from your recurring templates when their schedule comes due."
             checked={recurringInvoices}
             onChange={setRecurringInvoices}
@@ -142,7 +142,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
 
       <section className={`${card} space-y-5 p-6`}>
         <div>
-          <h2 className="text-base font-bold tracking-tight text-ink">Reminders &amp; summaries</h2>
+          <h2 className="text-base font-bold tracking-tight text-ink">Reminders &amp; Summaries</h2>
           <p className="mt-0.5 text-sm text-ink-3">
             Notifications and follow-ups for overdue invoices, calls, and your daily agenda.
           </p>
@@ -151,7 +151,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
         <div className="divide-y divide-line">
           <ToggleRow
             name="overdueReminders"
-            title="Overdue invoice reminders"
+            title="Overdue Invoice Reminders"
             hint="Email your client on each configured day past due, and notify you."
             checked={overdueReminders}
             onChange={setOverdueReminders}
@@ -178,7 +178,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
 
           <ToggleRow
             name="callReminders"
-            title="Call reminders"
+            title="Call Reminders"
             hint="Notify you before a scheduled call."
             checked={callReminders}
             onChange={setCallReminders}
@@ -193,7 +193,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
                   disabled={pending}
                   className="h-4 w-4 accent-sprout"
                 />
-                24 hours before
+                24 Hours Before
               </label>
               <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
                 <input
@@ -203,14 +203,14 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
                   disabled={pending}
                   className="h-4 w-4 accent-sprout"
                 />
-                1 hour before
+                1 Hour Before
               </label>
             </div>
           </ToggleRow>
 
           <ToggleRow
             name="dailyBrief"
-            title="Daily brief"
+            title="Daily Brief"
             hint="One morning notification summarising to-dos, calls, and overdue invoices."
             checked={dailyBrief}
             onChange={setDailyBrief}
@@ -235,7 +235,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
 
           <ToggleRow
             name="callFollowup"
-            title="Call follow-up to-dos"
+            title="Call Follow-up To-dos"
             hint="Add a follow-up to-do when you mark a call as completed."
             checked={callFollowup}
             onChange={setCallFollowup}
@@ -246,7 +246,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
 
       <section className={`${card} space-y-5 p-6`}>
         <div>
-          <h2 className="text-base font-bold tracking-tight text-ink">Time tracking</h2>
+          <h2 className="text-base font-bold tracking-tight text-ink">Time Tracking</h2>
           <p className="mt-0.5 text-sm text-ink-3">
             Guardrails for active timers.
           </p>
@@ -254,7 +254,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
 
         <ToggleRow
           name="timerAutostop"
-          title="Timer auto-stop"
+          title="Timer Auto-Stop"
           hint="Stop a forgotten timer at the cap and flag the entry for review."
           checked={timerAutostop}
           onChange={setTimerAutostop}
@@ -289,7 +289,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
         </p>
       )}
 
-      <SubmitButton pendingText="Saving…">Save automation settings</SubmitButton>
+      <SubmitButton pendingText="Saving…">Save Automation Settings</SubmitButton>
     </form>
   )
 }
