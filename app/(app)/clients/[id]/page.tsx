@@ -5,7 +5,8 @@ import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ConfirmAction } from '@/components/ui/confirm-action'
-import { formatDate, peso } from '@/lib/format'
+import { formatDate, money } from '@/lib/format'
+import { normalizeCurrency } from '@/lib/currency'
 import { btnPrimary, btnSecondary, btnDanger, card, focus, tableHead, th, rowHover } from '@/lib/ui'
 import { deleteClient, archiveClient, restoreClient } from '../actions'
 import { ClientPortalCard } from './portal-card'
@@ -32,7 +33,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
   const { data: client } = await supabase.from('clients').select('*').eq('id', id).maybeSingle()
   if (!client) notFound()
 
-  const [projectsRes, invoicesRes] = await Promise.all([
+  const [projectsRes, invoicesRes, quotationsRes] = await Promise.all([
     supabase
       .from('projects')
       .select('id, name, status, hourly_rate, fixed_rate')
@@ -40,13 +41,26 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
       .order('created_at', { ascending: false }),
     supabase
       .from('invoice_balances')
-      .select('id, number, status, total, balance, issue_date')
+      .select('id, number, status, total, balance, currency, issue_date')
       .eq('client_id', id)
       .order('created_at', { ascending: false }),
+    supabase
+      .from('quotations')
+      .select('id, number, status, total, currency, issue_date, valid_until')
+      .eq('client_id', id)
+      .order('created_at', { ascending: false })
+      .limit(10),
   ])
 
   const projects = projectsRes.data ?? []
   const invoices = invoicesRes.data ?? []
+  const quotations = quotationsRes.data ?? []
+  const projectIds = projects.map((p) => p.id)
+  const { data: openRevisions } = projectIds.length
+    ? await supabase.from('project_revisions').select('project_id').in('project_id', projectIds).eq('status', 'open')
+    : { data: [] as { project_id: string }[] }
+  const openRevisionProjects = new Set((openRevisions ?? []).map((r) => r.project_id))
+  const clientCurrency = normalizeCurrency(client.currency)
 
   return (
     <>
@@ -57,7 +71,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
         </Link>
         {!client.archived_at && (
           <Link href={`/projects/new?client_id=${id}`} className={`${btnPrimary} ${focus}`}>
-            New project
+            New Project
           </Link>
         )}
       </PageHeader>
@@ -73,7 +87,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                   <>
                     {' '}
                     <Link href={`/projects/new?client_id=${id}`} className={`font-semibold text-sprout-deep hover:underline ${focus}`}>
-                      Create one
+                      Create One
                     </Link>
                     .
                   </>
@@ -91,13 +105,55 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                     <span className="flex items-center gap-3">
                       <span className="text-xs text-ink-3 tabular-nums">
                         {[
-                          p.hourly_rate != null ? `${peso(p.hourly_rate)}/hr` : null,
-                          p.fixed_rate != null ? `${peso(p.fixed_rate)} fixed` : null,
+                          p.hourly_rate != null ? `${money(p.hourly_rate, clientCurrency)}/hr` : null,
+                          p.fixed_rate != null ? `${money(p.fixed_rate, clientCurrency)} fixed` : null,
                         ]
                           .filter(Boolean)
                           .join(' · ') || 'No rate'}
                       </span>
+                      {openRevisionProjects.has(p.id) && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-mango-wash px-2.5 py-1 text-[11px] font-semibold text-mango-deep">
+                          <span className="h-1.5 w-1.5 rounded-full bg-mango" aria-hidden="true" />
+                          Revision Active
+                        </span>
+                      )}
                       <StatusBadge status={p.status ?? 'active'} />
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-bold tracking-tight">Quotations</h2>
+              {!client.archived_at && (
+                <Link href={`/quotations/new?client_id=${id}`} className={`text-sm font-semibold text-sprout-deep hover:underline ${focus}`}>
+                  New quotation
+                </Link>
+              )}
+            </div>
+            {quotations.length === 0 ? (
+              <div className={`${card} p-6 text-sm text-ink-2`}>No quotations for this client yet.</div>
+            ) : (
+              <div className={`${card} divide-y divide-line`}>
+                {quotations.map((q) => (
+                  <Link
+                    key={q.id}
+                    href={`/quotations/${q.id}`}
+                    className={`flex items-center justify-between gap-4 px-5 py-3 hover:bg-canvas/60 ${focus}`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{q.number}</span>
+                      <span className="block text-xs text-ink-3">
+                        {formatDate(q.issue_date)}
+                        {q.valid_until ? ` · valid until ${formatDate(q.valid_until)}` : ''}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-3">
+                      <span className="text-sm font-medium tabular-nums">{money(q.total, normalizeCurrency(q.currency))}</span>
+                      <StatusBadge status={q.status} />
                     </span>
                   </Link>
                 ))}
@@ -133,7 +189,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                           <td className="px-5 py-3.5">
                             <StatusBadge status={inv.status} />
                           </td>
-                          <td className="px-5 py-3.5 text-right tabular-nums">{peso(inv.balance)}</td>
+                          <td className="px-5 py-3.5 text-right tabular-nums">{money(inv.balance, inv.currency)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -149,6 +205,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             <h2 className="text-sm font-semibold text-ink-2">Details</h2>
             <dl className="mt-2 divide-y divide-line">
               <InfoRow label="Email" value={client.email} />
+              <InfoRow label="Currency" value={client.currency} />
               <InfoRow label="Tax ID" value={client.tax_id} />
               <InfoRow label="Address" value={client.address} />
               <InfoRow label="Notes" value={client.notes} />
@@ -179,7 +236,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                   className={btnSecondary}
                   errorClassName="mt-2 text-xs font-medium text-danger"
                 >
-                  Restore client
+                  Restore Client
                 </ConfirmAction>
               ) : (
                 <ConfirmAction
@@ -189,7 +246,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                   className={btnSecondary}
                   errorClassName="mt-2 text-xs font-medium text-danger"
                 >
-                  Archive client
+                  Archive Client
                 </ConfirmAction>
               )}
             </div>
@@ -208,7 +265,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                 className={btnDanger}
                 errorClassName="mt-2 text-xs font-medium text-danger"
               >
-                Delete client
+                Delete Client
               </ConfirmAction>
             </div>
           </section>

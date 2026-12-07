@@ -30,11 +30,13 @@ export default async function RecurringPage() {
       .select('id, label, client_id, project_id, cadence, lines, next_run_on, status')
       .eq('user_id', userId)
       .order('next_run_on', { ascending: true }),
-    supabase.from('clients').select('id, name').is('archived_at', null).order('name'),
+    supabase.from('clients').select('id, name, currency').is('archived_at', null).order('name'),
     supabase.from('projects').select('id, name, client_id'),
   ])
 
-  const clientNameById = new Map((clients ?? []).map((c) => [c.id as string, c.name as string]))
+  const clientById = new Map(
+    (clients ?? []).map((c) => [c.id as string, { name: c.name as string, currency: c.currency as string | null }]),
+  )
 
   return (
     <RecurringManager
@@ -47,7 +49,8 @@ export default async function RecurringPage() {
         nextRunOn: t.next_run_on,
         lines: t.lines,
         status: t.status,
-        clientName: clientNameById.get(t.client_id) ?? '—',
+        clientName: clientById.get(t.client_id)?.name ?? '—',
+        clientCurrency: clientById.get(t.client_id)?.currency ?? 'PHP',
       }))}
       clients={(clients ?? []).map((c) => ({ id: c.id as string, name: c.name as string }))}
       projects={(projects ?? []).map((p) => ({

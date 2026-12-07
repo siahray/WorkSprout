@@ -17,7 +17,8 @@ import { categoryBadge } from '@/lib/expenses'
 import { clampedPage, pageCount, pageRange, parsePage, listHref } from '@/lib/pagination'
 import { monthKey, monthLabel } from '@/lib/period'
 import { sanitizeSearch } from '@/lib/search'
-import { formatDate, nowDateInput, peso } from '@/lib/format'
+import { formatDate, money, nowDateInput } from '@/lib/format'
+import { homeCurrency, moneyLabel } from '@/lib/fx'
 import { btnGhost, btnPrimary, btnSecondary, card, focus, rowHover, tableHead, th } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 
@@ -30,10 +31,11 @@ type ExpenseRow = {
   description: string
   category: string
   amount: number | string
+  currency: string | null
   spent_on: string
   note: string | null
   project_id: string | null
-  project: { name: string } | null
+  project: { id: string; name: string } | null
 }
 
 export default async function ExpensesPage({
@@ -52,7 +54,7 @@ export default async function ExpensesPage({
 
   const expenseQuery = supabase
     .from('expenses')
-    .select('id, description, category, amount, spent_on, note, project_id, project:projects(name)', {
+    .select('id, description, category, amount, currency, spent_on, note, project_id, project:projects(id, name)', {
       count: 'exact',
     })
   const matching = q
@@ -67,7 +69,7 @@ export default async function ExpensesPage({
     supabase.from('projects').select('id, name').order('name', { ascending: true }),
     // Headline numbers are summed in the database: the page only sees one
     // slice of rows now, and "Total recorded" still has to be all-time.
-    supabase.rpc('expense_totals', { p_month_start: `${monthKey(nowDateInput())}-01` }),
+    supabase.rpc('expense_totals_by_currency', { p_month_start: `${monthKey(nowDateInput())}-01` }),
   ])
 
   const expenses = (expensesRes.data ?? []) as unknown as ExpenseRow[]
@@ -77,11 +79,18 @@ export default async function ExpensesPage({
   if (total > 0 && page > pages) {
     redirect(listHref('/expenses', { q }, clampedPage(page, pages)))
   }
-  const stats = (totalsRes.data ?? { total: 0, entries: 0, month_total: 0 }) as {
-    total: number | string
+  const stats = (totalsRes.data ?? { total: {}, entries: 0, month_total: {} }) as {
+    total: Record<string, number | string>
     entries: number
-    month_total: number | string
+    month_total: Record<string, number | string>
   }
+  const home = await homeCurrency(supabase, claimsData.claims.sub)
+  const toParts = (bucket: Record<string, number | string>) =>
+    Object.entries(bucket).map(([currency, amount]) => ({ amount: Number(amount) || 0, currency }))
+  const [monthTotalLabel, totalLabel] = await Promise.all([
+    moneyLabel(supabase, toParts(stats.month_total), home),
+    moneyLabel(supabase, toParts(stats.total), home),
+  ])
   const projects = (projectsRes.data ?? []) as { id: string; name: string }[]
   // The box is pointless on an empty account — unless the search is what
   // emptied it, in which case the box is the way out.
@@ -111,6 +120,17 @@ export default async function ExpensesPage({
     list.push(expense)
     months.set(key, list)
   }
+  const monthSections = await Promise.all(
+    Array.from(months.entries()).map(async ([key, rows]) => ({
+      key,
+      rows,
+      label: await moneyLabel(
+        supabase,
+        rows.map((e) => ({ amount: Number(e.amount), currency: e.currency })),
+        home,
+      ),
+    })),
+  )
 
   return (
     <>
@@ -127,14 +147,14 @@ export default async function ExpensesPage({
             Export CSV
           </Link>
         )}
-        <AddExpenseDialog projects={projects} />
+        <AddExpenseDialog projects={projects} defaultCurrency={home} />
       </PageHeader>
 
       <div className={`${card} grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0`}>
         <div className="p-5">
           <p className="text-meta font-medium text-ink-3">This Month</p>
           <p className={`${display.className} mt-2 text-2xl font-extrabold leading-none tabular-nums`}>
-            {peso(Number(stats.month_total))}
+            {monthTotalLabel}
           </p>
         </div>
         <div className="p-5">
@@ -146,7 +166,7 @@ export default async function ExpensesPage({
         <div className="p-5">
           <p className="text-meta font-medium text-ink-3">Total Recorded</p>
           <p className={`${display.className} mt-2 text-2xl font-extrabold leading-none tabular-nums`}>
-            {peso(Number(stats.total))}
+            {totalLabel}
           </p>
         </div>
       </div>
@@ -173,6 +193,7 @@ export default async function ExpensesPage({
             </div>
             <AddExpenseDialog
               projects={projects}
+              defaultCurrency={home}
               label="Add your first expense"
               className={`${btnPrimary} ${focus}`}
             />
@@ -192,8 +213,7 @@ export default async function ExpensesPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {Array.from(months.entries()).map(([key, rows]) => {
-                    const subtotal = rows.reduce((sum, e) => sum + Number(e.amount), 0)
+                  {monthSections.map(({ key, rows, label }) => {
                     return (
                       <Fragment key={key}>
                         <tr className="bg-canvas">
@@ -202,7 +222,7 @@ export default async function ExpensesPage({
                               {monthLabel(key)}
                             </span>
                             <span className="ml-3 text-xs font-normal tabular-nums text-ink-3">
-                              {rows.length} {rows.length === 1 ? 'expense' : 'expenses'} · {peso(subtotal)}
+                              {rows.length} {rows.length === 1 ? 'expense' : 'expenses'} · {label}
                             </span>
                           </th>
                         </tr>
@@ -220,8 +240,16 @@ export default async function ExpensesPage({
                             <td className="px-5 py-3.5">
                               <span className={categoryBadge(expense.category)}>{expense.category}</span>
                             </td>
-                            <td className="px-5 py-3.5 text-ink-2">{expense.project?.name ?? 'Overhead'}</td>
-                            <td className="px-5 py-3.5 text-right tabular-nums">{peso(expense.amount)}</td>
+                            <td className="px-5 py-3.5 text-ink-2">
+                              {expense.project ? (
+                                <Link href={`/projects/${expense.project.id}`} className="underline-offset-2 hover:text-sprout-deep hover:underline">
+                                  {expense.project.name}
+                                </Link>
+                              ) : (
+                                'Overhead'
+                              )}
+                            </td>
+                            <td className="px-5 py-3.5 text-right tabular-nums">{money(expense.amount, expense.currency ?? 'PHP')}</td>
                             <td className="px-5 py-3.5 text-right">
                               <span className="flex items-center justify-end gap-1">
                                 <ReceiptsDialog
@@ -232,6 +260,7 @@ export default async function ExpensesPage({
                                 <EditExpenseDialog
                                   expense={{
                                     id: expense.id,
+                                    currency: expense.currency,
                                     description: expense.description,
                                     category: expense.category,
                                     amount: expense.amount,
@@ -240,6 +269,7 @@ export default async function ExpensesPage({
                                     project_id: expense.project_id,
                                   }}
                                   projects={projects}
+                                  defaultCurrency={home}
                                 />
                                 <ConfirmAction
                                   action={deleteExpense}

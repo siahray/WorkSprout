@@ -14,7 +14,7 @@ export function PageHeader({
   children,
 }: {
   title: string
-  description?: string
+  description?: ReactNode
   eyebrow?: string
   children?: ReactNode
 }) {

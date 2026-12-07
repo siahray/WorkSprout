@@ -6,7 +6,7 @@ import { ProjectForm } from '../../project-form'
 import { updateProject } from '../../actions'
 
 export const metadata: Metadata = {
-  title: 'Edit project · WorkSprout',
+  title: 'Edit Project · WorkSprout',
 }
 
 export default async function EditProjectPage({ params }: { params: Promise<{ id: string }> }) {
@@ -17,7 +17,7 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
 
   const { data: project } = await supabase
     .from('projects')
-    .select('id, client_id, name, description, status, hourly_rate, fixed_rate')
+    .select('id, client_id, name, description, status, hourly_rate, fixed_rate, service_rate_id, revisions_included')
     .eq('id', id)
     .maybeSingle()
 
@@ -25,20 +25,27 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
 
   // Archived clients are hidden from pickers, but this project's own client
   // must stay selectable so the form never silently repoints it.
-  const { data: clients } = await supabase
-    .from('clients')
-    .select('id, name')
-    .or(`archived_at.is.null,id.eq.${project.client_id}`)
-    .order('name', { ascending: true })
+  const [{ data: clients }, { data: rates }] = await Promise.all([
+    supabase
+      .from('clients')
+      .select('id, name')
+      .or(`archived_at.is.null,id.eq.${project.client_id}`)
+      .order('name', { ascending: true }),
+    supabase
+      .from('service_rates')
+      .select('id, name, unit, unit_rate, currency')
+      .order('created_at', { ascending: true }),
+  ])
 
   return (
     <>
-      <PageHeader title="Edit project" description="Update details, status, and billing." />
+      <PageHeader title="Edit Project" description="Update details, status, and billing." />
       <ProjectForm
         action={updateProject}
         clients={clients ?? []}
+        rates={rates ?? []}
         defaults={project}
-        submitLabel="Save changes"
+        submitLabel="Save Changes"
         cancelHref={`/projects/${id}`}
       />
     </>

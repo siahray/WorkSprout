@@ -7,6 +7,7 @@ import { SubmitButton } from '@/components/ui/submit-button'
 import { createExpense, updateExpense } from './actions'
 import { EXPENSE_CATEGORIES } from '@/lib/expenses'
 import { nowDateInput } from '@/lib/format'
+import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
 import { alertError, alertOk, btnMango, btnSecondary, input } from '@/lib/ui'
 import type { FormState } from '@/lib/validation'
 
@@ -17,6 +18,7 @@ export type ExpenseDefaults = {
   description: string
   category: string
   amount: number | string
+  currency?: string | null
   spent_on: string
   note: string | null
   project_id: string | null
@@ -27,11 +29,13 @@ export type ExpenseDefaults = {
 export function ExpenseForm({
   projects,
   expense,
+  defaultCurrency = 'PHP',
   onSuccess,
   onCancel,
 }: {
   projects: { id: string; name: string }[]
   expense?: ExpenseDefaults
+  defaultCurrency?: string
   onSuccess?: () => void
   onCancel?: () => void
 }) {
@@ -49,7 +53,7 @@ export function ExpenseForm({
     <form action={formAction} aria-busy={pending} className="space-y-4">
       {expense && <input type="hidden" name="id" value={expense.id} />}
 
-      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_150px]">
+      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_130px_110px]">
         <Field label="What was it?" htmlFor={fieldId('description')}>
           <input
             id={fieldId('description')}
@@ -61,7 +65,7 @@ export function ExpenseForm({
             className={input}
           />
         </Field>
-        <Field label="Amount (₱)" htmlFor={fieldId('amount')}>
+        <Field label="Amount" htmlFor={fieldId('amount')}>
           <input
             id={fieldId('amount')}
             name="amount"
@@ -71,6 +75,20 @@ export function ExpenseForm({
             defaultValue={expense ? Number(expense.amount).toFixed(2) : ''}
             className={input}
           />
+        </Field>
+        <Field label="Currency" htmlFor={fieldId('currency')}>
+          <select
+            id={fieldId('currency')}
+            name="currency"
+            defaultValue={normalizeCurrency(expense?.currency ?? defaultCurrency)}
+            className={input}
+          >
+            {CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
         </Field>
       </div>
 

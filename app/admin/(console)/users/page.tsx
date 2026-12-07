@@ -139,7 +139,7 @@ export default async function AdminUsersPage({
                                   action={setUserRole}
                                   id={u.id}
                                   extra={{ is_admin: '0' }}
-                                  message={`Remove admin access from ${u.email ?? 'this user'}?`}
+                                  message={`Remove admin access from ${u.email ?? 'this user'}? They lose access to the admin console immediately.`}
                                   className={`${btnSecondary} px-2.5 py-1.5 text-xs`}
                                 >
                                   Revoke admin
@@ -150,7 +150,7 @@ export default async function AdminUsersPage({
                                   id={u.id}
                                   tone="confirm"
                                   extra={{ is_admin: '1' }}
-                                  message={`Grant admin access to ${u.email ?? 'this user'}?`}
+                                  message={`Grant admin access to ${u.email ?? 'this user'}? They'll be able to manage users and settings in the admin console.`}
                                   className={`${btnSecondary} px-2.5 py-1.5 text-xs`}
                                 >
                                   Make admin
@@ -162,7 +162,7 @@ export default async function AdminUsersPage({
                                   id={u.id}
                                   tone="confirm"
                                   extra={{ banned: '0' }}
-                                  message={`Restore access for ${u.email ?? 'this user'}?`}
+                                  message={`Restore access for ${u.email ?? 'this user'}? Their account is reactivated and they can sign in again.`}
                                   className={`${btnSecondary} px-2.5 py-1.5 text-xs`}
                                 >
                                   Restore

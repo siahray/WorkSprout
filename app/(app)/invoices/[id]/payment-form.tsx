@@ -59,7 +59,7 @@ export function PaymentForm({
       <input type="hidden" name="submission_key" value={submissionKey} />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Amount received (₱)" htmlFor={fieldId('amount')}>
+        <Field label="Amount received" htmlFor={fieldId('amount')}>
           <input
             id={fieldId('amount')}
             name="amount"

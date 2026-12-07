@@ -6,6 +6,7 @@ import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import type { FormState } from '@/lib/validation'
 import { alertError, alertOk, btnSecondary, card, focus, input } from '@/lib/ui'
+import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
 
 export type ClientDefaults = {
   id?: string
@@ -15,16 +16,19 @@ export type ClientDefaults = {
   address?: string | null
   tax_id?: string | null
   notes?: string | null
+  currency?: string | null
 }
 
 export function ClientForm({
   action,
   defaults = {},
-  submitLabel = 'Save client',
+  defaultCurrency = 'PHP',
+  submitLabel = 'Save Client',
   cancelHref = '/clients',
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>
   defaults?: ClientDefaults
+  defaultCurrency?: string
   submitLabel?: string
   cancelHref?: string
 }) {
@@ -46,7 +50,7 @@ export function ClientForm({
           />
         </Field>
         <Field label="Company" htmlFor="company" hint="Optional">
-          <input
+          <input 
             id="company"
             name="company"
             defaultValue={defaults.company ?? ''}
@@ -63,7 +67,7 @@ export function ClientForm({
             name="email"
             type="email"
             defaultValue={defaults.email ?? ''}
-            placeholder="billing@raytech.com"
+            placeholder="name@raytech.com"
             className={input}
           />
         </Field>
@@ -75,6 +79,20 @@ export function ClientForm({
             placeholder="000-000-000-000"
             className={input}
           />
+        </Field>
+        <Field label="Currency" htmlFor="currency" hint="Default for their invoices">
+          <select
+            id="currency"
+            name="currency"
+            defaultValue={normalizeCurrency(defaults.currency ?? defaultCurrency)}
+            className={input}
+          >
+            {CURRENCIES.map((code) => (
+              <option key={code} value={code}>
+                {code}
+              </option>
+            ))}
+          </select>
         </Field>
       </div>
 

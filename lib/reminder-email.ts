@@ -3,7 +3,7 @@
 // this is a nudge, not a second invoice.
 
 import type { InvoiceSnapshot } from '@/lib/invoice'
-import { formatDate, peso } from '@/lib/format'
+import { formatDate, money } from '@/lib/format'
 
 const INK = '#0E2F27'
 const SPROUT = '#2E9E6B'
@@ -55,7 +55,7 @@ export function renderOverdueEmail(input: {
             <tr>
               <td style="padding:28px 32px 8px;">
                 <p style="margin:0 0 6px;color:${INK};font-size:16px;">Hi ${esc(firstName)},</p>
-                <p style="margin:0;color:#5b6b66;font-size:14px;line-height:1.5;">Just a friendly reminder that invoice <strong style="color:${INK};">${esc(inv.number)}</strong> for <strong style="color:${INK};">${esc(peso(amountDue))}</strong> was due ${esc(formatDate(inv.dueDate))} and is now ${daysOverdue} day${daysOverdue === 1 ? '' : 's'} overdue.</p>
+                <p style="margin:0;color:#5b6b66;font-size:14px;line-height:1.5;">Just a friendly reminder that invoice <strong style="color:${INK};">${esc(inv.number)}</strong> for <strong style="color:${INK};">${esc(money(amountDue, inv.currency))}</strong> was due ${esc(formatDate(inv.dueDate))} and is now ${daysOverdue} day${daysOverdue === 1 ? '' : 's'} overdue.</p>
                 <p style="margin:12px 0 0;color:#5b6b66;font-size:14px;line-height:1.5;">If you've already sent payment, please ignore this note — it may have crossed in the mail.</p>
               </td>
             </tr>
@@ -76,7 +76,7 @@ export function renderOverdueEmail(input: {
   const text = [
     `Hi ${firstName},`,
     '',
-    `Just a reminder that invoice ${inv.number} for ${peso(amountDue)} was due ${formatDate(inv.dueDate)} and is now ${daysOverdue} day${daysOverdue === 1 ? '' : 's'} overdue.`,
+    `Just a reminder that invoice ${inv.number} for ${money(amountDue, inv.currency)} was due ${formatDate(inv.dueDate)} and is now ${daysOverdue} day${daysOverdue === 1 ? '' : 's'} overdue.`,
     'If you have already paid, please ignore this note.',
     link ? `View and pay it here: ${link}` : '',
     '',

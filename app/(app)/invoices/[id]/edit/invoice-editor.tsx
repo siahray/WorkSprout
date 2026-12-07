@@ -7,7 +7,8 @@ import { SubmitButton } from '@/components/ui/submit-button'
 import { updateInvoice } from '../../actions'
 import { taxLines, type Tax } from '@/lib/tax'
 import { alertError, btnSecondary, card, focus, input } from '@/lib/ui'
-import { formatPercent, peso } from '@/lib/format'
+import { formatPercent, money } from '@/lib/format'
+import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
 import { display } from '@/lib/fonts'
 import type { FormState } from '@/lib/validation'
 
@@ -35,12 +36,15 @@ export function InvoiceEditor({
     dueDate: string | null
     notes: string | null
     taxes: Tax[]
+    currency: string
   }
-  clients: { id: string; name: string }[]
+  clients: { id: string; name: string; currency: string }[]
   projects: { id: string; name: string }[]
   items: { description: string; quantity: number; unitRate: number }[]
 }) {
   const [state, formAction, pending] = useActionState(updateInvoice, {} as FormState)
+  const [currency, setCurrency] = useState(() => normalizeCurrency(invoice.currency))
+  const fmt = (value: number | string | null | undefined) => money(value, currency)
 
   const [lines, setLines] = useState<Line[]>(() =>
     items.map((item) => ({
@@ -118,7 +122,7 @@ export function InvoiceEditor({
           </Field>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-3">
           <Field label="Issue date" htmlFor="issue_date">
             <input
               id="issue_date"
@@ -131,6 +135,21 @@ export function InvoiceEditor({
           </Field>
           <Field label="Due date" htmlFor="due_date" hint="Optional">
             <input id="due_date" name="due_date" type="date" defaultValue={invoice.dueDate ?? ''} className={input} />
+          </Field>
+          <Field label="Currency" htmlFor="currency">
+            <select
+              id="currency"
+              name="currency"
+              value={currency}
+              onChange={(event) => setCurrency(normalizeCurrency(event.target.value))}
+              className={input}
+            >
+              {CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
       </section>
@@ -181,7 +200,7 @@ export function InvoiceEditor({
                     className={input}
                   />
                 </label>
-                <span className="w-24 pb-3 text-right text-sm font-semibold tabular-nums">{peso(amount)}</span>
+                <span className="w-24 pb-3 text-right text-sm font-semibold tabular-nums">{fmt(amount)}</span>
                 <button
                   type="button"
                   onClick={() => removeLine(line.id)}
@@ -214,19 +233,19 @@ export function InvoiceEditor({
         <dl className="ml-auto w-full max-w-xs space-y-1.5 text-sm">
           <div className="flex justify-between">
             <dt className="text-ink-2">Subtotal</dt>
-            <dd className="tabular-nums">{peso(subtotal)}</dd>
+            <dd className="tabular-nums">{fmt(subtotal)}</dd>
           </div>
           {taxBreakdown.map((tax) => (
             <div key={tax.label} className="flex justify-between">
               <dt className="text-ink-2">
                 {tax.label} ({formatPercent(tax.rate)})
               </dt>
-              <dd className="tabular-nums">{peso(tax.amount)}</dd>
+              <dd className="tabular-nums">{fmt(tax.amount)}</dd>
             </div>
           ))}
           <div className="flex justify-between border-t border-line pt-2 text-base font-bold">
             <dt>Total</dt>
-            <dd className={`${display.className} tabular-nums`}>{peso(total)}</dd>
+            <dd className={`${display.className} tabular-nums`}>{fmt(total)}</dd>
           </div>
         </dl>
 

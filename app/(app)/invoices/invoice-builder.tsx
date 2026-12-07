@@ -7,7 +7,10 @@ import { SubmitButton } from '@/components/ui/submit-button'
 import type { FormState } from '@/lib/validation'
 import { taxLines, type Tax } from '@/lib/tax'
 import { alertError, btnSecondary, card, focus, input } from '@/lib/ui'
-import { decimalHours, formatPercent, nowDateInput, peso } from '@/lib/format'
+import { decimalHours, formatPercent, money, nowDateInput } from '@/lib/format'
+import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
+import { normalizeRateUnit } from '@/lib/service-rates'
+import { convertServiceRate } from './rates/actions'
 import { useSubmissionKey } from '@/lib/use-submission-key'
 import { display } from '@/lib/fonts'
 
@@ -25,6 +28,14 @@ export type UnbilledGroup = {
 
 type ManualLine = { id: string; description: string; quantity: string; unit_rate: string }
 
+export type ServiceRate = {
+  id: string
+  name: string
+  unit: string
+  unit_rate: number | string
+  currency: string | null
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100
 }
@@ -34,14 +45,23 @@ export function InvoiceBuilder({
   clients,
   projects,
   unbilled,
+  rates = [],
   taxes,
   initialClientId,
   initialProjectId,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>
-  clients: { id: string; name: string }[]
-  projects: { id: string; name: string; client_id: string }[]
+  clients: { id: string; name: string; currency: string }[]
+  projects: {
+    id: string
+    name: string
+    client_id: string
+    service_rate_id?: string | null
+    revisions_included?: number | null
+    revisions_used?: number
+  }[]
   unbilled: UnbilledGroup[]
+  rates?: ServiceRate[]
   taxes: Tax[]
   initialClientId?: string
   initialProjectId?: string
@@ -50,12 +70,18 @@ export function InvoiceBuilder({
   // createInvoice redirects away on success, so the form unmounts and rotation
   // never fires here — but sharing the hook keeps one mechanism, not two.
   const submissionKey = useSubmissionKey(false)
-  const [clientId, setClientId] = useState(initialClientId ?? clients[0]?.id ?? '')
+  const initialClient = clients.find((c) => c.id === (initialClientId ?? clients[0]?.id))
+  const [clientId, setClientId] = useState(initialClient?.id ?? '')
   const [projectId, setProjectId] = useState(initialProjectId ?? '')
+  const [currency, setCurrency] = useState(() => normalizeCurrency(initialClient?.currency))
+  const fmt = (value: number | string | null | undefined) => money(value, currency)
   const [selected, setSelected] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(unbilled.map((g) => [g.key, g.clientId === (initialClientId ?? clients[0]?.id)]))
   )
   const [manual, setManual] = useState<ManualLine[]>([])
+  const [ratePick, setRatePick] = useState('')
+  const [rateBusy, setRateBusy] = useState(false)
+  const [rateError, setRateError] = useState<string | null>(null)
 
   const clientProjects = projects.filter((p) => p.client_id === clientId)
 
@@ -101,6 +127,8 @@ export function InvoiceBuilder({
   function changeClient(id: string) {
     setClientId(id)
     setProjectId('')
+    const client = clients.find((c) => c.id === id)
+    if (client) setCurrency(normalizeCurrency(client.currency))
     setSelected((prev) => {
       const next = { ...prev }
       for (const g of unbilled) next[g.key] = g.clientId === id
@@ -126,6 +154,59 @@ export function InvoiceBuilder({
   function removeManual(id: string) {
     setManual((lines) => lines.filter((line) => line.id !== id))
   }
+
+  function insertRate(rate: ServiceRate, quantity = 1) {
+    setRateError(null)
+
+    const pushLine = (unitRate: number) => {
+      const unit = normalizeRateUnit(rate.unit)
+      setManual((lines) => [
+        ...lines,
+        {
+          id: crypto.randomUUID(),
+          description:
+            quantity > 1
+              ? `${rate.name} — ${quantity} extra ${unit === 'unit' ? 'units' : `${unit}s`}`
+              : unit === 'unit'
+                ? rate.name
+                : `${rate.name} (per ${unit})`,
+          quantity: String(quantity),
+          unit_rate: String(unitRate),
+        },
+      ])
+      setRatePick('')
+    }
+
+    if (normalizeCurrency(rate.currency) === currency) {
+      pushLine(Number(rate.unit_rate))
+      return
+    }
+
+    // Cross-currency insert: convert through the server-side FX cache so the
+    // line lands in the invoice's currency, never the rate card's.
+    setRateBusy(true)
+    void convertServiceRate(rate.id, currency)
+      .then((result) => {
+        if (result.ok) pushLine(result.unit_rate)
+        else setRateError(result.error)
+      })
+      .finally(() => setRateBusy(false))
+  }
+
+  function addManualFromRate() {
+    const rate = rates.find((r) => r.id === ratePick)
+    if (rate) insertRate(rate)
+  }
+
+  const rateById = new Map(rates.map((rate) => [rate.id, rate]))
+  const selectedProject = projectId ? clientProjects.find((p) => p.id === projectId) : undefined
+  const linkedRate = selectedProject?.service_rate_id
+    ? rateById.get(selectedProject.service_rate_id)
+    : undefined
+  const extraRevisions =
+    selectedProject?.revisions_included != null
+      ? Math.max(0, (selectedProject.revisions_used ?? 0) - selectedProject.revisions_included)
+      : 0
 
   return (
     <form action={formAction} className="space-y-6">
@@ -171,14 +252,72 @@ export function InvoiceBuilder({
           </Field>
         </div>
 
-        <div className="grid gap-5 sm:grid-cols-2">
+        <div className="grid gap-5 sm:grid-cols-3">
           <Field label="Issue date" htmlFor="issue_date">
             <input id="issue_date" name="issue_date" type="date" required defaultValue={nowDateInput()} className={input} />
           </Field>
           <Field label="Due Date" htmlFor="due_date" hint="Optional">
             <input id="due_date" name="due_date" type="date" className={input} />
           </Field>
+          <Field label="Currency" htmlFor="currency" hint="Defaults to the client's">
+            <select
+              id="currency"
+              name="currency"
+              value={currency}
+              onChange={(event) => setCurrency(normalizeCurrency(event.target.value))}
+              className={input}
+            >
+              {CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </Field>
         </div>
+
+        {linkedRate && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-canvas/60 px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm text-ink-2">
+              <span className="font-medium text-ink">{linkedRate.name}</span> is linked to this project —{' '}
+              {money(linkedRate.unit_rate, linkedRate.currency ?? 'PHP')}
+              {normalizeRateUnit(linkedRate.unit) !== 'unit'
+                ? ` / ${normalizeRateUnit(linkedRate.unit)}`
+                : ''}
+            </p>
+            <button
+              type="button"
+              onClick={() => insertRate(linkedRate)}
+              disabled={rateBusy}
+              className={`${btnSecondary} px-3! py-1.5! text-xs`}
+            >
+              {rateBusy ? 'Adding…' : 'Add to invoice'}
+            </button>
+          </div>
+        )}
+
+        {extraRevisions > 0 && (
+          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-mango/30 bg-mango-wash/60 px-4 py-3">
+            <p className="min-w-0 flex-1 text-sm text-ink-2">
+              This project is <span className="font-semibold text-ink">{extraRevisions}</span> revision
+              {extraRevisions === 1 ? '' : 's'} over its included count.
+            </p>
+            {linkedRate && normalizeRateUnit(linkedRate.unit) === 'revision' ? (
+              <button
+                type="button"
+                onClick={() => insertRate(linkedRate, extraRevisions)}
+                disabled={rateBusy}
+                className={`${btnSecondary} px-3! py-1.5! text-xs`}
+              >
+                {rateBusy ? 'Adding…' : `Bill ${extraRevisions} extra${extraRevisions === 1 ? '' : 's'}`}
+              </button>
+            ) : (
+              <p className="text-xs text-ink-3">
+                Link a rate-card entry priced per revision to bill these.
+              </p>
+            )}
+          </div>
+        )}
       </section>
 
       <section className={`${card} p-6`}>
@@ -213,14 +352,14 @@ export function InvoiceBuilder({
                   {g.fixedRate != null ? `1 × fixed` : `${decimalHours(g.minutes).toFixed(2)} h`}
                   <span className="block text-xs text-ink-3">
                     {g.fixedRate != null
-                      ? peso(g.fixedRate)
+                      ? fmt(g.fixedRate)
                       : g.rate != null
-                        ? `${peso(g.rate)}/hr`
+                        ? `${fmt(g.rate)}/hr`
                         : 'No rate'}
                   </span>
                 </span>
                 <span className="w-24 text-right text-sm font-semibold tabular-nums">
-                  {peso(g.fixedRate != null ? g.fixedRate : decimalHours(g.minutes) * (g.rate ?? 0))}
+                  {fmt(g.fixedRate != null ? g.fixedRate : decimalHours(g.minutes) * (g.rate ?? 0))}
                 </span>
               </label>
             ))}
@@ -271,7 +410,7 @@ export function InvoiceBuilder({
                     className={input}
                   />
                 </label>
-                <span className="w-24 pb-3 text-right text-sm font-semibold tabular-nums">{peso(amount)}</span>
+                <span className="w-24 pb-3 text-right text-sm font-semibold tabular-nums">{fmt(amount)}</span>
                 <button
                   type="button"
                   onClick={() => removeManual(line.id)}
@@ -284,9 +423,48 @@ export function InvoiceBuilder({
           })}
         </div>
 
-        <button type="button" onClick={addManual} className={`${btnSecondary} mt-4`}>
-          Add Line
-        </button>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button type="button" onClick={addManual} className={btnSecondary}>
+            Add Line
+          </button>
+          {rates.length > 0 && (
+            <div className="flex items-center gap-2">
+              <select
+                value={ratePick}
+                onChange={(event) => {
+                  setRatePick(event.target.value)
+                  setRateError(null)
+                }}
+                className={`${input} w-auto`}
+                aria-label="Pick a rate from your rate card"
+              >
+                <option value="">From rate card…</option>
+                {rates.map((rate) => (
+                  <option key={rate.id} value={rate.id}>
+                    {rate.name} — {money(rate.unit_rate, rate.currency ?? 'PHP')}
+                    {normalizeRateUnit(rate.unit) !== 'unit' ? ` / ${normalizeRateUnit(rate.unit)}` : ''}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={addManualFromRate}
+                disabled={!ratePick || rateBusy}
+                className={btnSecondary}
+              >
+                {rateBusy ? 'Adding…' : 'Add'}
+              </button>
+              <Link href="/invoices/rates" className={`text-xs font-semibold text-sprout-deep hover:underline ${focus}`}>
+                Manage
+              </Link>
+            </div>
+          )}
+        </div>
+        {rateError && (
+          <p role="alert" className={`${alertError} mt-3`}>
+            {rateError}
+          </p>
+        )}
       </section>
 
       <section className={`${card} space-y-5 p-6`}>
@@ -297,19 +475,19 @@ export function InvoiceBuilder({
         <dl className="ml-auto w-full max-w-xs space-y-1.5 text-sm">
           <div className="flex justify-between">
             <dt className="text-ink-2">Subtotal</dt>
-            <dd className="tabular-nums">{peso(subtotal)}</dd>
+            <dd className="tabular-nums">{fmt(subtotal)}</dd>
           </div>
           {taxBreakdown.map((tax) => (
             <div key={tax.label} className="flex justify-between">
               <dt className="text-ink-2">
                 {tax.label} ({formatPercent(tax.rate)})
               </dt>
-              <dd className="tabular-nums">{peso(tax.amount)}</dd>
+              <dd className="tabular-nums">{fmt(tax.amount)}</dd>
             </div>
           ))}
           <div className="flex justify-between border-t border-line pt-2 text-base font-bold">
             <dt>Total</dt>
-            <dd className={`${display.className} tabular-nums`}>{peso(total)}</dd>
+            <dd className={`${display.className} tabular-nums`}>{fmt(total)}</dd>
           </div>
         </dl>
 

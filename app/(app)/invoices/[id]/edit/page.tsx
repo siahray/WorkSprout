@@ -19,7 +19,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
 
   const { data: invoice } = await supabase
     .from('invoices')
-    .select('id, number, status, client_id, project_id, issue_date, due_date, notes, taxes')
+    .select('id, number, status, client_id, project_id, issue_date, due_date, notes, taxes, currency')
     .eq('id', id)
     .maybeSingle()
 
@@ -33,7 +33,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
     // must stay selectable so a draft can be corrected without repointing it.
     supabase
       .from('clients')
-      .select('id, name')
+      .select('id, name, currency')
       .or(`archived_at.is.null,id.eq.${invoice.client_id}`)
       .order('name', { ascending: true }),
     supabase.from('projects').select('id, name').order('name', { ascending: true }),
@@ -63,6 +63,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
           dueDate: invoice.due_date,
           notes: invoice.notes,
           taxes: coerceTaxes(invoice.taxes),
+          currency: invoice.currency ?? 'PHP',
         }}
         clients={clientsRes.data ?? []}
         projects={projectsRes.data ?? []}

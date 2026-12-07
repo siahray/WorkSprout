@@ -3,7 +3,8 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { formatDate, formatPercent, hoursFromMinutes, nowDateInput, peso } from '@/lib/format'
+import { formatDate, formatPercent, hoursFromMinutes, money, nowDateInput } from '@/lib/format'
+import { bucketByCurrency, bucketInHome, homeCurrency, moneyLabel, type MoneyPart } from '@/lib/fx'
 import { PageHeader } from '@/components/ui/page-header'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -15,16 +16,19 @@ export const metadata: Metadata = {
 }
 
 type TodoRow = { id: string; title: string; completed_at: string | null }
-type ProjectRow = { id: string; name: string; status: string | null; client: { name: string } | null }
+type ProjectRow = { id: string; name: string; status: string | null; client: { id: string; name: string } | null }
 type ClientRow = { id: string; name: string; company: string | null }
-type ExpenseRow = { amount: number | string; project_id: string | null; spent_on: string }
+type ExpenseRow = { amount: number | string; currency: string | null; project_id: string | null; spent_on: string }
 type MarginProject = {
   id: string
   name: string
-  invoiced: number
-  projectExpenses: number
-  net: number
-  pct: number
+  invoicedLabel: string
+  expensesLabel: string
+  netLabel: string
+  pct: number | null
+  hasBilling: boolean
+  netNegative: boolean
+  sortKey: number
 }
 
 /**
@@ -112,9 +116,9 @@ export default async function DashboardPage() {
   ] = await Promise.all([
     supabase
       .from('invoice_balances')
-      .select('id, number, status, total, balance, issue_date, client_name, project_id')
+      .select('id, number, status, total, balance, issue_date, client_name, project_id, currency')
       .order('created_at', { ascending: false }),
-    supabase.from('payments').select('amount').gte('paid_at', monthStartIso),
+    supabase.from('payments').select('amount, invoice:invoices(currency)').gte('paid_at', monthStartIso),
     // Active clients only — the count matches the clients list and the panel below.
     supabase.from('clients').select('id', { count: 'exact', head: true }).is('archived_at', null),
     supabase.from('projects').select('id', { count: 'exact', head: true }).eq('status', 'active'),
@@ -134,26 +138,43 @@ export default async function DashboardPage() {
       .limit(5),
     supabase
       .from('projects')
-      .select('id, name, status, client:clients(name)')
+      .select('id, name, status, client:clients(id, name)')
       .order('created_at', { ascending: false })
       .limit(3),
     supabase.from('clients').select('id, name, company').is('archived_at', null).order('name', { ascending: true }),
-    supabase.from('expenses').select('amount, project_id, spent_on'),
+    supabase.from('expenses').select('amount, currency, project_id, spent_on'),
     supabase.from('projects').select('id, name').order('name', { ascending: true }),
     supabase.from('payment_claims').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
   ])
 
-  const invoices = invoicesRes.data ?? []
-  const outstanding = invoices
-    .filter((i: { status: string }) => i.status === 'sent' || i.status === 'partial')
-    .reduce((sum: number, i: { balance: string | number }) => sum + Number(i.balance), 0)
-  const billedThisMonth = invoices
-    .filter((i: { status: string; issue_date: string }) => i.status !== 'void' && i.issue_date >= monthStartIso)
-    .reduce((sum: number, i: { total: string | number }) => sum + Number(i.total), 0)
-  const collectedThisMonth = (paymentsRes.data ?? []).reduce(
-    (sum: number, p: { amount: string | number }) => sum + Number(p.amount),
-    0
-  )
+  const invoices = (invoicesRes.data ?? []) as unknown as {
+    id: string
+    number: string
+    client_name: string | null
+    status: string
+    balance: number | string
+    total: number | string
+    issue_date: string
+    project_id: string | null
+    currency: string | null
+  }[]
+
+  // Money aggregates are bucketed per currency, then either shown in that
+  // currency or converted to the workspace home currency — never summed raw.
+  const home = await homeCurrency(supabase, userId)
+
+  const outstandingParts = invoices
+    .filter((i) => i.status === 'sent' || i.status === 'partial')
+    .map((i) => ({ amount: Number(i.balance), currency: i.currency }))
+  const billedParts = invoices
+    .filter((i) => i.status !== 'void' && i.issue_date >= monthStartIso)
+    .map((i) => ({ amount: Number(i.total), currency: i.currency }))
+
+  const paymentParts = ((paymentsRes.data ?? []) as unknown as {
+    amount: number | string
+    invoice: { currency: string | null } | null
+  }[]).map((p) => ({ amount: Number(p.amount), currency: p.invoice?.currency ?? 'PHP' }))
+
   const unbilledMinutes = (unbilledRes.data ?? []).reduce(
     (sum: number, e: { duration_minutes: number | null }) => sum + (e.duration_minutes ?? 0),
     0
@@ -167,35 +188,94 @@ export default async function DashboardPage() {
   const pendingClaims = pendingClaimsRes.count ?? 0
 
   const expensesAll = (expensesRes.data ?? []) as ExpenseRow[]
-  const expensesThisMonth = expensesAll
+  const expensesThisMonthParts = expensesAll
     .filter((e) => e.spent_on >= monthStartIso)
-    .reduce((sum, e) => sum + Number(e.amount), 0)
-  const netThisMonth = collectedThisMonth - expensesThisMonth
-  const marginPercent =
-    collectedThisMonth > 0 ? formatPercent((netThisMonth / collectedThisMonth) * 100) : '—'
+    .map((e) => ({ amount: Number(e.amount), currency: e.currency }))
 
-  const invoicedByProject = new Map<string, number>()
+  const [outstandingLabel, billedThisMonthLabel, collectedThisMonthLabel, expensesThisMonthLabel, netThisMonthLabel] =
+    await Promise.all([
+      moneyLabel(supabase, outstandingParts, home),
+      moneyLabel(supabase, billedParts, home),
+      moneyLabel(supabase, paymentParts, home),
+      moneyLabel(supabase, expensesThisMonthParts, home),
+      // Net is computed per currency first — collected minus expenses within
+      // each currency — so the label stays honest even without FX rates.
+      (async () => {
+        const net = new Map<string, number>()
+        for (const [currency, amount] of bucketByCurrency(paymentParts)) {
+          net.set(currency, (net.get(currency) ?? 0) + amount)
+        }
+        for (const [currency, amount] of bucketByCurrency(expensesThisMonthParts)) {
+          net.set(currency, (net.get(currency) ?? 0) - amount)
+        }
+        return moneyLabel(supabase, [...net.entries()].map(([currency, amount]) => ({ amount, currency })), home)
+      })(),
+    ])
+
+  // Margin % needs a single comparable basis: both sides converted to home.
+  const collectedHome = await bucketInHome(supabase, bucketByCurrency(paymentParts), home)
+  const expensesHome = await bucketInHome(supabase, bucketByCurrency(expensesThisMonthParts), home)
+  const netHome = collectedHome !== null && expensesHome !== null ? collectedHome - expensesHome : null
+  const marginPercent =
+    collectedHome !== null && collectedHome > 0 && netHome !== null
+      ? formatPercent((netHome / collectedHome) * 100)
+      : '—'
+
+  const invoicedPartsByProject = new Map<string, MoneyPart[]>()
   for (const inv of invoices) {
-    const row = inv as { project_id: string | null; status: string }
-    if (row.status === 'draft' || row.status === 'void' || !row.project_id) continue
-    invoicedByProject.set(row.project_id, (invoicedByProject.get(row.project_id) ?? 0) + Number(inv.total))
+    if (inv.status === 'draft' || inv.status === 'void' || !inv.project_id) continue
+    const list = invoicedPartsByProject.get(inv.project_id) ?? []
+    list.push({ amount: Number(inv.total), currency: inv.currency })
+    invoicedPartsByProject.set(inv.project_id, list)
   }
-  const expensesByProject = new Map<string, number>()
+  const expensesPartsByProject = new Map<string, MoneyPart[]>()
   for (const expense of expensesAll) {
     if (!expense.project_id) continue
-    expensesByProject.set(expense.project_id, (expensesByProject.get(expense.project_id) ?? 0) + Number(expense.amount))
+    const list = expensesPartsByProject.get(expense.project_id) ?? []
+    list.push({ amount: Number(expense.amount), currency: expense.currency })
+    expensesPartsByProject.set(expense.project_id, list)
   }
-  const marginProjects = ((marginProjectsRes.data ?? []) as { id: string; name: string }[])
-    .map((project) => {
-      const invoiced = invoicedByProject.get(project.id) ?? 0
-      const projectExpenses = expensesByProject.get(project.id) ?? 0
-      if (invoiced <= 0 && projectExpenses <= 0) return null
-      const net = invoiced - projectExpenses
-      const pct = invoiced > 0 ? Math.min(100, Math.max(0, Math.round((net / invoiced) * 1000) / 10)) : 0
-      return { id: project.id, name: project.name, invoiced, projectExpenses, net, pct }
-    })
-    .filter((row): row is MarginProject => row !== null)
-    .sort((a, b) => b.invoiced - a.invoiced)
+
+  const marginProjects = (
+    await Promise.all(
+      ((marginProjectsRes.data ?? []) as { id: string; name: string }[]).map(async (project) => {
+        const invParts = invoicedPartsByProject.get(project.id) ?? []
+        const expParts = expensesPartsByProject.get(project.id) ?? []
+        if (invParts.length === 0 && expParts.length === 0) return null
+
+        const invoicedBucket = bucketByCurrency(invParts)
+        const expenseBucket = bucketByCurrency(expParts)
+        const netParts = [...new Set([...invoicedBucket.keys(), ...expenseBucket.keys()])].map(
+          (currency) => ({ currency, amount: (invoicedBucket.get(currency) ?? 0) - (expenseBucket.get(currency) ?? 0) }),
+        )
+        const [invoicedLabel, expensesLabel, netLabel, invoicedHome, netHomeProject] = await Promise.all([
+          moneyLabel(supabase, invParts, home),
+          moneyLabel(supabase, expParts, home),
+          moneyLabel(supabase, netParts, home),
+          bucketInHome(supabase, invoicedBucket, home),
+          bucketInHome(supabase, bucketByCurrency(netParts), home),
+        ])
+        const pct =
+          invoicedHome !== null && invoicedHome > 0 && netHomeProject !== null
+            ? Math.min(100, Math.max(0, Math.round((netHomeProject / invoicedHome) * 1000) / 10))
+            : null
+        return {
+          id: project.id,
+          name: project.name,
+          invoicedLabel,
+          expensesLabel,
+          netLabel,
+          pct,
+          hasBilling: invParts.length > 0,
+          netNegative:
+            netHomeProject !== null ? netHomeProject < 0 : netParts.length > 0 && netParts.every((p) => p.amount < 0),
+          sortKey: invoicedHome ?? -1,
+        }
+      }),
+    )
+  )
+    .filter((row): row is MarginProject & { sortKey: number } => row !== null)
+    .sort((a, b) => b.sortKey - a.sortKey)
 
   if (clientsCount === 0 && invoices.length === 0) {
     return (
@@ -255,9 +335,9 @@ export default async function DashboardPage() {
           four separate cards, and the numbers line up as a column would. */}
       <section className={`${card} overflow-hidden`}>
         <dl className="grid grid-cols-2 gap-px bg-line lg:grid-cols-4">
-          <LedgerCell label="Outstanding" value={peso(outstanding)} hint="Sent and partly paid" />
-          <LedgerCell label="Billed this Month" value={peso(billedThisMonth)} />
-          <LedgerCell label="Collected this Month" value={peso(collectedThisMonth)} />
+          <LedgerCell label="Outstanding" value={outstandingLabel} hint="Sent and partly paid" />
+          <LedgerCell label="Billed this Month" value={billedThisMonthLabel} />
+          <LedgerCell label="Collected this Month" value={collectedThisMonthLabel} />
           <LedgerCell
             label="Unbilled Hours"
             value={hoursFromMinutes(unbilledMinutes)}
@@ -282,18 +362,18 @@ export default async function DashboardPage() {
               </Link>
             </div>
             <dl className="divide-y divide-line">
-              <HealthRow label="Collected" value={peso(collectedThisMonth)} tone="sprout" />
-              <HealthRow label="Expenses" value={peso(expensesThisMonth)} />
+              <HealthRow label="Collected" value={collectedThisMonthLabel} tone="sprout" />
+              <HealthRow label="Expenses" value={expensesThisMonthLabel} />
               <HealthRow
                 label="Net"
-                value={peso(netThisMonth)}
-                tone={netThisMonth >= 0 ? 'ink' : 'danger'}
-                hint={netThisMonth < 0 ? 'Spending more than you collect' : 'Collected minus expenses'}
+                value={netThisMonthLabel}
+                tone={netHome !== null && netHome < 0 ? 'danger' : 'ink'}
+                hint={netHome !== null && netHome < 0 ? 'Spending more than you collect' : 'Collected minus expenses'}
               />
               <HealthRow
                 label="Margin"
                 value={marginPercent}
-                hint={collectedThisMonth > 0 ? 'Net against collected' : undefined}
+                hint={collectedHome !== null && collectedHome > 0 ? 'Net against collected' : undefined}
               />
             </dl>
           </div>
@@ -328,30 +408,32 @@ export default async function DashboardPage() {
                             {project.name}
                           </Link>
                         </td>
-                        <td className="px-5 py-3.5 text-right tabular-nums">{peso(project.invoiced)}</td>
-                        <td className="px-5 py-3.5 text-right tabular-nums">{peso(project.projectExpenses)}</td>
+                        <td className="px-5 py-3.5 text-right tabular-nums">{project.invoicedLabel}</td>
+                        <td className="px-5 py-3.5 text-right tabular-nums">{project.expensesLabel}</td>
                         <td
                           className={`px-5 py-3.5 text-right font-medium tabular-nums ${
-                            project.net < 0 ? 'text-danger' : ''
+                            project.netNegative ? 'text-danger' : ''
                           }`}
                         >
-                          {peso(project.net)}
+                          {project.netLabel}
                         </td>
                         <td className="px-5 py-3.5">
-                          {project.invoiced > 0 ? (
+                          {!project.hasBilling ? (
+                            <span className="text-meta text-ink-4">No billings</span>
+                          ) : project.pct === null ? (
+                            <span className="text-meta text-ink-4">Mixed currencies</span>
+                          ) : (
                             <div className="flex items-center gap-2">
                               <div className="h-1.5 w-24 overflow-hidden rounded-full bg-line">
                                 <div
                                   className={`animate-bar-in h-full rounded-full ${
-                                    project.net < 0 ? 'bg-mango' : 'bg-sprout'
+                                    project.netNegative ? 'bg-mango' : 'bg-sprout'
                                   }`}
                                   style={{ width: `${project.pct}%` }}
                                 />
                               </div>
                               <span className="text-meta tabular-nums text-ink-3">{project.pct}%</span>
                             </div>
-                          ) : (
-                            <span className="text-meta text-ink-4">No billings</span>
                           )}
                         </td>
                       </tr>
@@ -425,7 +507,12 @@ export default async function DashboardPage() {
                       {project.name}
                     </Link>
                     {project.client?.name && (
-                      <span className="shrink-0 text-meta text-ink-3">{project.client.name}</span>
+                      <Link
+                        href={`/clients/${project.client.id}`}
+                        className="shrink-0 text-meta text-ink-3 underline-offset-2 hover:text-sprout-deep hover:underline"
+                      >
+                        {project.client.name}
+                      </Link>
                     )}
                   </li>
                 ))}
@@ -493,6 +580,7 @@ export default async function DashboardPage() {
                       issue_date: string
                       status: string
                       total: string | number
+                      currency: string | null
                     }) => (
                       <tr key={inv.id} className={rowHover}>
                         <td className="px-5 py-3.5 font-semibold">
@@ -505,7 +593,7 @@ export default async function DashboardPage() {
                         <td className="px-5 py-3.5">
                           <StatusBadge status={inv.status} />
                         </td>
-                        <td className="px-5 py-3.5 text-right tabular-nums">{peso(inv.total)}</td>
+                        <td className="px-5 py-3.5 text-right tabular-nums">{money(Number(inv.total), inv.currency ?? 'PHP')}</td>
                       </tr>
                     )
                   )}

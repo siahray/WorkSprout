@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState, useState } from 'react'
+import Link from 'next/link'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
@@ -75,16 +76,7 @@ export function NoteCard({
               className={`${input} mt-1.5 resize-y`}
             />
           </div>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Field label="Day" htmlFor={`note_day_${note.id}`}>
-              <input
-                id={`note_day_${note.id}`}
-                name="day"
-                type="date"
-                defaultValue={note.day ?? ''}
-                className={input}
-              />
-            </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
             {projects.length > 0 && (
               <Field label="Project" htmlFor={`note_project_${note.id}`}>
                 <select
@@ -154,15 +146,21 @@ export function NoteCard({
             >
               {note.day ? formatDate(note.day) : 'General'}
             </span>
-            {note.projectName && (
-              <span className="rounded-full border border-line bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-2">
+            {note.projectName && note.project_id && (
+              <Link
+                href={`/projects/${note.project_id}`}
+                className="rounded-full border border-line bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-2 transition-colors hover:border-sprout/50 hover:text-sprout-deep"
+              >
                 {note.projectName}
-              </span>
+              </Link>
             )}
-            {note.clientName && (
-              <span className="rounded-full border border-line bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-2">
+            {note.clientName && note.client_id && (
+              <Link
+                href={`/clients/${note.client_id}`}
+                className="rounded-full border border-line bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-2 transition-colors hover:border-sprout/50 hover:text-sprout-deep"
+              >
                 {note.clientName}
-              </span>
+              </Link>
             )}
           </div>
         </div>
@@ -181,7 +179,7 @@ export function NoteCard({
             action={deleteAction}
             id={note.id}
             confirmLabel="Delete"
-            message="Delete this note?"
+            message="Delete this note? It's permanently removed from your notes — this can't be undone."
             className={`rounded-control p-1.5 text-ink-4 transition-colors hover:bg-danger-wash hover:text-danger ${focus}`}
           >
             <span className="sr-only">Delete</span>

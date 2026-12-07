@@ -7,7 +7,7 @@ import { BackButton } from '@/components/ui/back-button'
 import { Logo } from '@/components/logo'
 import { PayForm } from './pay-form'
 import { snapshotFromPublic } from '@/lib/invoice'
-import { peso } from '@/lib/format'
+import { money } from '@/lib/format'
 import { isPaymentMethodCategory, type PaymentMethod } from '@/lib/payment-methods'
 import { decryptField } from '@/lib/field-crypto'
 import { isUuid } from '@/lib/validation'
@@ -83,8 +83,8 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
           </p>
           <p className="mt-1">
             {claim.status === 'confirmed'
-              ? `${peso(claim.amount)} was received and recorded on this invoice.`
-              : `We received your ${peso(claim.amount)} payment details and will confirm them shortly.`}
+              ? `${money(claim.amount, invoice.currency)} was received and recorded on this invoice.`
+              : `We received your ${money(claim.amount, invoice.currency)} payment details and will confirm them shortly.`}
           </p>
         </div>
       )}

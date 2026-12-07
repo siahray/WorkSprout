@@ -1,15 +1,40 @@
-const pesoFormatter = new Intl.NumberFormat('en-PH', {
-  style: 'currency',
-  currency: 'PHP',
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
+const moneyFormatters = new Map<string, Intl.NumberFormat>()
 
-// Currency is fixed to PHP for the beta.
-export function peso(value: number | string | null | undefined): string {
+function moneyFormatter(currency: string): Intl.NumberFormat {
+  let fmt = moneyFormatters.get(currency)
+  if (!fmt) {
+    try {
+      fmt = new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    } catch {
+      fmt = new Intl.NumberFormat('en-PH', {
+        style: 'currency',
+        currency: 'PHP',
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })
+    }
+    moneyFormatters.set(currency, fmt)
+  }
+  return fmt
+}
+
+// Currency-aware money formatting. Unknown/invalid codes fall back to PHP so a
+// bad row can never crash a page.
+export function money(value: number | string | null | undefined, currency = 'PHP'): string {
   const n = typeof value === 'string' ? Number(value) : value
-  if (n === null || n === undefined || Number.isNaN(n)) return pesoFormatter.format(0)
-  return pesoFormatter.format(n)
+  const code = typeof currency === 'string' && currency ? currency.toUpperCase() : 'PHP'
+  if (n === null || n === undefined || Number.isNaN(n)) return moneyFormatter(code).format(0)
+  return moneyFormatter(code).format(n)
+}
+
+// PHP is the historical default — kept so existing call sites keep working.
+export function peso(value: number | string | null | undefined): string {
+  return money(value, 'PHP')
 }
 
 export function hoursFromMinutes(minutes: number | null | undefined): string {

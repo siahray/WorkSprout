@@ -15,6 +15,8 @@ import { createNotification } from '@/lib/notifications'
 import { manilaDate } from '@/lib/due'
 import { taskReminderInputs } from '@/lib/task-reminders'
 import { noteHtmlFromText, sanitizeNoteHtml } from '@/lib/note-html'
+import { summarizeStandups as generateStandupSummary } from '@/lib/ai/standup-summary'
+import { summarizeNoteText } from '@/lib/ai/note-summary'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^\d{2}:\d{2}$/
@@ -250,49 +252,14 @@ function noteFields(formData: FormData) {
   return { title, body, bodyHtml, day, projectId, clientId }
 }
 
-export async function createNote(_prev: FormState, formData: FormData): Promise<FormState> {
-  const { title, body, bodyHtml, day, projectId, clientId } = noteFields(formData)
-  if (!body) return { error: 'Write something first.' }
-  if (body.length > 10000) return { error: 'Keep the note under 10,000 characters.' }
-  if (bodyHtml.length > 20000) return { error: 'Keep the note under 20,000 characters.' }
-  if (title && title.length > 200) return { error: 'Keep the title under 200 characters.' }
-  if (day && !DATE_RE.test(day)) return { error: 'Pick a valid date.' }
-
-  const supabase = await createClient()
-  const { data } = await supabase.auth.getClaims()
-  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
-
-  const links = await noteLinks(supabase, projectId, clientId)
-  if (links.error) return { error: links.error }
-
-  const { error } = await supabase.from('notes').insert({
-    user_id: data.claims.sub,
-    title: title ?? null,
-    body,
-    body_html: bodyHtml || null,
-    day: day ?? null,
-    project_id: projectId ?? null,
-    client_id: clientId ?? null,
-  })
-  if (error) {
-    logError('create note failed', { error })
-    return { error: 'Could not save the note — please try again.' }
-  }
-
-  revalidatePath('/focus')
-  revalidatePath('/focus/notes')
-  return { ok: 'Note saved.' }
-}
-
 export async function updateNote(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = text(formData, 'id')
-  const { title, body, bodyHtml, day, projectId, clientId } = noteFields(formData)
+  const { title, body, bodyHtml, projectId, clientId } = noteFields(formData)
   if (!isUuid(id)) return { error: 'That note could not be found.' }
   if (!body) return { error: 'Write something first.' }
   if (body.length > 10000) return { error: 'Keep the note under 10,000 characters.' }
   if (bodyHtml.length > 20000) return { error: 'Keep the note under 20,000 characters.' }
   if (title && title.length > 200) return { error: 'Keep the title under 200 characters.' }
-  if (day && !DATE_RE.test(day)) return { error: 'Pick a valid date.' }
 
   const supabase = await createClient()
   const { data } = await supabase.auth.getClaims()
@@ -307,7 +274,6 @@ export async function updateNote(_prev: FormState, formData: FormData): Promise<
       title: title ?? null,
       body,
       body_html: bodyHtml || null,
-      day: day ?? null,
       project_id: projectId ?? null,
       client_id: clientId ?? null,
     })
@@ -402,6 +368,105 @@ export async function deleteNote(_prev: FormState, formData: FormData): Promise<
   revalidatePath('/focus')
   revalidatePath('/focus/notes')
   return { ok: 'Note deleted.' }
+}
+
+// --- Stand-ups ----------------------------------------------------------------
+
+export type StandupSaveState = FormState & { standupId?: string }
+
+export async function saveStandup(_prev: StandupSaveState, formData: FormData): Promise<StandupSaveState> {
+  const day = text(formData, 'day')
+  const yesterday = optionalText(formData, 'yesterday')
+  const todayPlan = optionalText(formData, 'today_plan')
+  const blockers = optionalText(formData, 'blockers')
+
+  if (!DATE_RE.test(day)) return { error: 'Pick a valid date.' }
+  for (const [label, value] of [
+    ['Yesterday', yesterday],
+    ["Today's plan", todayPlan],
+    ['Blockers', blockers],
+  ] as const) {
+    if (value && value.length > 4000) return { error: `Keep ${label} under 4,000 characters.` }
+  }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const { data: saved, error } = await supabase
+    .from('standups')
+    .upsert(
+      {
+        user_id: data.claims.sub,
+        day,
+        yesterday: yesterday ?? null,
+        today_plan: todayPlan ?? null,
+        blockers: blockers ?? null,
+      },
+      { onConflict: 'user_id,day' },
+    )
+    .select('id')
+    .single()
+  if (error) {
+    logError('save standup failed', { error })
+    return { error: 'Could not save the stand-up — please try again.' }
+  }
+
+  // Silent like note autosaves: the panel merges the result locally, so
+  // refetching the whole Focus route on every keystroke-save would only flash.
+  return { ok: 'Stand-up saved.', standupId: saved.id }
+}
+
+export async function deleteStandup(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That stand-up could not be found.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase.from('standups').delete().eq('id', id).eq('user_id', data.claims.sub)
+  if (error) {
+    logError('delete standup failed', { error })
+    return { error: 'Could not delete the stand-up — please try again.' }
+  }
+
+  revalidatePath('/focus')
+  return { ok: 'Stand-up deleted.' }
+}
+
+export type StandupSummaryState = FormState & { summary?: string }
+
+export async function summarizeStandups(
+  _prev: StandupSummaryState,
+  formData: FormData,
+): Promise<StandupSummaryState> {
+  const days = Number(text(formData, 'days'))
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const result = await generateStandupSummary(supabase, data.claims.sub, days)
+  if (!result.ok) return { error: result.error }
+  return { ok: 'Summary ready.', summary: result.summary }
+}
+
+export type NoteSummaryState = FormState & { summary?: string }
+
+export async function summarizeNote(
+  _prev: NoteSummaryState,
+  formData: FormData,
+): Promise<NoteSummaryState> {
+  const title = optionalText(formData, 'title') ?? ''
+  const body = text(formData, 'body')
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const result = await summarizeNoteText(supabase, data.claims.sub, title, body)
+  if (!result.ok) return { error: result.error }
+  return { ok: 'Summary ready.', summary: result.summary }
 }
 
 // --- Calls -------------------------------------------------------------------

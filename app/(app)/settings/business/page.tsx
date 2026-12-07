@@ -16,7 +16,7 @@ export default async function BusinessSettingsPage() {
 
   const { data: profile } = await supabase
     .from('profiles')
-    .select('full_name, business_name, business_address, business_phone, taxes')
+    .select('full_name, business_name, business_address, business_phone, currency, taxes')
     .eq('id', userId)
     .maybeSingle()
 

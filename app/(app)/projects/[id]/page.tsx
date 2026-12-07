@@ -18,7 +18,8 @@ import { StartTimer, RunningTimerCard, type ActiveTimer, type ProjectOption } fr
 import { AttachmentSection } from '@/components/attachments/attachment-section'
 import { Collapsible } from '@/components/ui/collapsible'
 import { PhaseCard } from '../phase-card'
-import { decimalHours, formatDate, hoursFromMinutes, manilaToday, peso } from '@/lib/format'
+import { RevisionPanel, type RevisionCommentRow, type RevisionRow } from './revision-panel'
+import { decimalHours, formatDate, hoursFromMinutes, manilaToday, money } from '@/lib/format'
 import { btnPrimary, btnSecondary, btnDanger, card, focus, tableHead, th, rowHover } from '@/lib/ui'
 import type { Attachment } from '@/lib/attachments'
 import {
@@ -26,9 +27,11 @@ import {
   deleteProject,
   deleteSubtask,
   deleteTask,
+  duplicateProject,
   movePhase,
   moveSubtask,
   moveTask,
+  saveProjectAsTemplate,
   updatePhase,
   updateSubtask,
   updateTask,
@@ -107,7 +110,7 @@ function TaskItem({
           <ConfirmAction
             action={deleteTask}
             id={task.id}
-            message="Delete this task and all of its tracked time?"
+            message="Delete this task and all of its tracked time? The hours logged against it are deleted too — this can't be undone."
             className={`${btnDanger} px-2.5 py-1.5 text-xs`}
           >
             Delete
@@ -127,11 +130,10 @@ function TaskItem({
                     id={subtask.id}
                     value={subtask.title}
                     label={`subtask ${subtask.title}`}
-                    className={`text-sm ${
-                      subtask.status === 'done'
-                        ? 'text-ink-3 line-through'
-                        : 'text-ink-2'
-                    }`}
+                    className={`text-sm ${subtask.status === 'done'
+                      ? 'text-ink-3 line-through'
+                      : 'text-ink-2'
+                      }`}
                   />
                 </div>
               </div>
@@ -153,7 +155,7 @@ function TaskItem({
                 <ConfirmAction
                   action={deleteSubtask}
                   id={subtask.id}
-                  message="Delete this subtask?"
+                  message="Delete this subtask? It's removed from the checklist — this can't be undone."
                   extra={{ project_id: projectId }}
                   className={`${btnDanger} px-2 py-1 text-xs`}
                 >
@@ -193,25 +195,26 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   const { data: rawProject } = await supabase
     .from('projects')
-    .select('id, name, description, status, hourly_rate, fixed_rate, client:clients(id, name)')
+    .select('id, name, description, status, hourly_rate, fixed_rate, revisions_included, client:clients(id, name, currency)')
     .eq('id', id)
     .maybeSingle()
 
   const project = rawProject as unknown as
     | {
-        id: string
-        name: string
-        description: string | null
-        status: string | null
-        hourly_rate: number | string | null
-        fixed_rate: number | string | null
-        client: { id: string; name: string } | null
-      }
+      id: string
+      name: string
+      description: string | null
+      status: string | null
+      hourly_rate: number | string | null
+      fixed_rate: number | string | null
+      revisions_included: number | null
+      client: { id: string; name: string; currency: string | null } | null
+    }
     | null
 
   if (!project) notFound()
 
-  const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes] = await Promise.all([
+  const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes, revisionsRes] = await Promise.all([
     supabase
       .from('phases')
       .select('id, title, position, due_date')
@@ -232,7 +235,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       .order('created_at', { ascending: true }),
     supabase
       .from('invoice_balances')
-      .select('id, number, status, total, balance, issue_date')
+      .select('id, number, status, total, balance, currency, issue_date')
       .eq('project_id', id)
       .order('created_at', { ascending: false }),
     supabase
@@ -247,6 +250,11 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       )
       .is('end_time', null)
       .maybeSingle(),
+    supabase
+      .from('project_revisions')
+      .select('id, note, status, created_at, closed_at')
+      .eq('project_id', id)
+      .order('created_at', { ascending: false }),
   ])
 
   const phases = (phasesRes.data ?? []) as PhaseRow[]
@@ -254,6 +262,16 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const subtasks = (subtasksRes.data ?? []) as SubtaskRow[]
   const invoices = invoicesRes.data ?? []
   const attachments = (attachmentsRes.data ?? []) as Attachment[]
+  const revisions = (revisionsRes.data ?? []) as RevisionRow[]
+  const revisionIds = revisions.map((r) => r.id)
+  const commentsRes = revisionIds.length
+    ? await supabase
+      .from('project_revision_comments')
+      .select('id, revision_id, author_type, author_name, body, created_at')
+      .in('revision_id', revisionIds)
+      .order('created_at', { ascending: true })
+    : { data: [] as RevisionCommentRow[] }
+  const comments = (commentsRes.data ?? []) as RevisionCommentRow[]
   const taskIds = tasks.map((t) => t.id)
   const subtasksByTask = new Map<string, SubtaskRow[]>()
   for (const subtask of subtasks) {
@@ -287,37 +305,36 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   const activeRow = activeRes.data as unknown as
     | {
-        id: string
-        start_time: string
-        paused_at: string | null
-        paused_seconds: number | null
-        task: {
-          title: string
-          project: { name: string; client: { name: string } | null } | null
-        } | null
-      }
+      id: string
+      start_time: string
+      paused_at: string | null
+      paused_seconds: number | null
+      task: {
+        title: string
+        project: { name: string; client: { name: string } | null } | null
+      } | null
+    }
     | null
 
   const active: ActiveTimer | null = activeRow
     ? {
-        id: activeRow.id,
-        startTime: activeRow.start_time,
-        pausedAt: activeRow.paused_at,
-        pausedSeconds: activeRow.paused_seconds ?? 0,
-        label: activeRow.task
-          ? `${activeRow.task.project?.client?.name ? `${activeRow.task.project.client.name} · ` : ''}${
-              activeRow.task.project?.name ? `${activeRow.task.project.name} · ` : ''
-            }${activeRow.task.title}`
-          : 'Timer running',
-      }
+      id: activeRow.id,
+      startTime: activeRow.start_time,
+      pausedAt: activeRow.paused_at,
+      pausedSeconds: activeRow.paused_seconds ?? 0,
+      label: activeRow.task
+        ? `${activeRow.task.project?.client?.name ? `${activeRow.task.project.client.name} · ` : ''}${activeRow.task.project?.name ? `${activeRow.task.project.name} · ` : ''
+        }${activeRow.task.title}`
+        : 'Timer running',
+    }
     : null
 
   const entries: TimeRow[] = taskIds.length
     ? (((await supabase
-        .from('time_entries')
-        .select('id, task_id, start_time, end_time, paused_at, duration_minutes, billable, invoice_id')
-        .in('task_id', taskIds)
-        .order('start_time', { ascending: false })).data ?? []) as TimeRow[])
+      .from('time_entries')
+      .select('id, task_id, start_time, end_time, paused_at, duration_minutes, billable, invoice_id')
+      .in('task_id', taskIds)
+      .order('start_time', { ascending: false })).data ?? []) as TimeRow[])
     : []
 
   const totalMinutes = entries.reduce((sum, e) => sum + (e.duration_minutes ?? 0), 0)
@@ -334,10 +351,11 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         ? decimalHours(unbilledMinutes) * hourlyRate
         : null
   const tasksDone = tasks.filter((t) => t.status === 'done').length
+  const clientCurrency = project.client?.currency ?? 'PHP'
 
   const unbilledHint = [
-    hourlyRate != null ? `At ${peso(hourlyRate)}/hr` : null,
-    fixedRate != null ? `Fixed ${peso(fixedRate)}` : null,
+    hourlyRate != null ? `At ${money(hourlyRate, clientCurrency)}/hr` : null,
+    fixedRate != null ? `Fixed ${money(fixedRate, clientCurrency)}` : null,
   ]
     .filter(Boolean)
     .join(' · ')
@@ -346,15 +364,46 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   return (
     <>
-      <PageHeader title={project.name} description={project.client?.name ?? undefined}>
+      <PageHeader
+        title={project.name}
+        description={
+          project.client ? (
+            <Link href={`/clients/${project.client.id}`} className="font-medium text-sprout-deep underline-offset-2 hover:underline">
+              {project.client.name}
+            </Link>
+          ) : undefined
+        }
+      >
         <Link href={`/projects/${id}/edit`} className={`${btnSecondary} ${focus}`}>
           Edit
         </Link>
         <Link href={`/time?project=${id}`} className={`${btnSecondary} ${focus}`}>
-          Track time
+          Track Time
         </Link>
+        <ConfirmAction
+          action={duplicateProject}
+          id={id}
+          tone="confirm"
+          title="Duplicate project?"
+          confirmLabel="Duplicate"
+          message={`Create "${project.name} (copy)" with the same client, rates, phases, tasks, and subtasks? Progress resets — every task starts as to-do with no due date.`}
+          className={`${btnSecondary} ${focus}`}
+        >
+          Duplicate
+        </ConfirmAction>
+        <ConfirmAction
+          action={saveProjectAsTemplate}
+          id={id}
+          tone="confirm"
+          title="Save as template?"
+          confirmLabel="Save template"
+          message={`Save "${project.name}" as a reusable template? It keeps the name, description, and rates — you can start new projects from it on the Projects page.`}
+          className={`${btnSecondary} ${focus}`}
+        >
+          Save as Template
+        </ConfirmAction>
         <Link href={`/invoices/new?project_id=${id}`} className={`${btnPrimary} ${focus}`}>
-          New invoice
+          New Invoice
         </Link>
       </PageHeader>
 
@@ -365,7 +414,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         <Stat label="Unbilled" value={hoursFromMinutes(unbilledMinutes)} hint="Billable hours not yet invoiced" />
         <Stat
           label="Unbilled Value"
-          value={unbilledValue != null ? peso(unbilledValue) : '—'}
+          value={unbilledValue != null ? money(unbilledValue, clientCurrency) : '—'}
           hint={
             unbilledHint ||
             (hourlyRate == null && fixedRate == null ? 'No rate set on this project.' : undefined)
@@ -387,6 +436,13 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             />
           </div>
         </section>
+
+        <RevisionPanel
+          projectId={id}
+          included={project.revisions_included}
+          revisions={revisions}
+          comments={comments}
+        />
       </div>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-2">
@@ -395,69 +451,69 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             <div className="space-y-4">
               <AddPhaseForm projectId={id} />
 
-            {phases.map((phase, phaseIndex) => {
-              const phaseTasks = tasksByPhase.get(phase.id) ?? []
-              return (
-                <PhaseCard
-                  key={phase.id}
-                  count={phaseTasks.length}
-                  title={
-                    <InlineRename
-                      action={updatePhase}
-                      id={phase.id}
-                      value={phase.title}
-                      label={`phase ${phase.title}`}
-                      className="text-sm font-semibold"
-                    />
-                  }
-                  actions={
-                    <>
-                      <MoveItem
-                        action={movePhase}
+              {phases.map((phase, phaseIndex) => {
+                const phaseTasks = tasksByPhase.get(phase.id) ?? []
+                return (
+                  <PhaseCard
+                    key={phase.id}
+                    count={phaseTasks.length}
+                    title={
+                      <InlineRename
+                        action={updatePhase}
                         id={phase.id}
-                        direction="up"
-                        disabled={phaseIndex === 0}
-                        label={phase.title}
+                        value={phase.title}
+                        label={`phase ${phase.title}`}
+                        className="text-sm font-semibold"
                       />
-                      <MoveItem
-                        action={movePhase}
-                        id={phase.id}
-                        direction="down"
-                        disabled={phaseIndex === phases.length - 1}
-                        label={phase.title}
-                      />
-                      <ConfirmAction
-                        action={deletePhase}
-                        id={phase.id}
-                        message="Delete this phase? Its tasks will be kept and moved to Unassigned."
-                        extra={{ project_id: id }}
-                        className={`${btnDanger} px-2.5 py-1.5 text-xs`}
-                      >
-                        Delete phase
-                      </ConfirmAction>
-                    </>
-                  }
-                >
-                  {phaseTasks.length > 0 && (
-                    <ul className="mt-3 divide-y divide-line">
-                      {phaseTasks.map((t, taskIndex) => (
-                        <TaskItem
-                          key={t.id}
-                          task={t}
-                          subtasks={subtasksByTask.get(t.id) ?? []}
-                          projectId={id}
-                          isFirst={taskIndex === 0}
-                          isLast={taskIndex === phaseTasks.length - 1}
+                    }
+                    actions={
+                      <>
+                        <MoveItem
+                          action={movePhase}
+                          id={phase.id}
+                          direction="up"
+                          disabled={phaseIndex === 0}
+                          label={phase.title}
                         />
-                      ))}
-                    </ul>
-                  )}
-                  <div className="mt-3">
-                    <AddTaskForm projectId={id} phaseId={phase.id} />
-                  </div>
-                </PhaseCard>
-              )
-            })}
+                        <MoveItem
+                          action={movePhase}
+                          id={phase.id}
+                          direction="down"
+                          disabled={phaseIndex === phases.length - 1}
+                          label={phase.title}
+                        />
+                        <ConfirmAction
+                          action={deletePhase}
+                          id={phase.id}
+                          message="Delete this phase? Its tasks will be kept and moved to Unassigned."
+                          extra={{ project_id: id }}
+                          className={`${btnDanger} px-2.5 py-1.5 text-xs`}
+                        >
+                          Delete Phase
+                        </ConfirmAction>
+                      </>
+                    }
+                  >
+                    {phaseTasks.length > 0 && (
+                      <ul className="mt-3 divide-y divide-line">
+                        {phaseTasks.map((t, taskIndex) => (
+                          <TaskItem
+                            key={t.id}
+                            task={t}
+                            subtasks={subtasksByTask.get(t.id) ?? []}
+                            projectId={id}
+                            isFirst={taskIndex === 0}
+                            isLast={taskIndex === phaseTasks.length - 1}
+                          />
+                        ))}
+                      </ul>
+                    )}
+                    <div className="mt-3">
+                      <AddTaskForm projectId={id} phaseId={phase.id} />
+                    </div>
+                  </PhaseCard>
+                )
+              })}
             </div>
           </Collapsible>
         </section>
@@ -465,25 +521,25 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         <section>
           <Collapsible title="Invoices" count={invoices.length}>
             {invoices.length === 0 ? (
-            <div className={`${card} p-6 text-sm text-ink-2`}>No invoices for this project yet.</div>
-          ) : (
-            <div className={`${card} divide-y divide-line`}>
-              {invoices.map((inv) => (
-                <Link
-                  key={inv.id}
-                  href={`/invoices/${inv.id}`}
-                  className={`flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-canvas/60 ${focus}`}
-                >
-                  <span className="font-semibold text-sprout-deep">{inv.number}</span>
-                  <span className="flex items-center gap-3">
-                    <span className="text-xs text-ink-3">{formatDate(inv.issue_date)}</span>
-                    <StatusBadge status={inv.status} />
-                    <span className="tabular-nums text-sm">{peso(inv.total)}</span>
-                  </span>
-                </Link>
-              ))}
-            </div>
-          )}
+              <div className={`${card} p-6 text-sm text-ink-2`}>No invoices for this project yet.</div>
+            ) : (
+              <div className={`${card} divide-y divide-line`}>
+                {invoices.map((inv) => (
+                  <Link
+                    key={inv.id}
+                    href={`/invoices/${inv.id}`}
+                    className={`flex items-center justify-between gap-4 px-5 py-3.5 hover:bg-canvas/60 ${focus}`}
+                  >
+                    <span className="font-semibold text-sprout-deep">{inv.number}</span>
+                    <span className="flex items-center gap-3">
+                      <span className="text-xs text-ink-3">{formatDate(inv.issue_date)}</span>
+                      <StatusBadge status={inv.status} />
+                      <span className="tabular-nums text-sm">{money(inv.total, inv.currency)}</span>
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
           </Collapsible>
         </section>
       </div>
@@ -555,7 +611,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         <ConfirmAction
           action={deleteProject}
           id={id}
-          message="Delete this project along with its tasks and tracked time?"
+          message="Delete this project along with its tasks and tracked time? Everything is permanently removed — this can't be undone."
           className={btnDanger}
         >
           Delete Project

@@ -439,13 +439,19 @@ export default async function TimePage({
                         <td className="px-5 py-3 whitespace-nowrap text-ink-2">{formatDate(entry.start_time)}</td>
                         <td className="px-5 py-3">
                           <span className="font-medium">{info?.title ?? '—'}</span>
-                          {info && <p className="text-xs text-ink-3">{info.projectName}</p>}
+                          {info && (
+                            <Link href={`/projects/${info.projectId}`} className="text-xs text-ink-3 underline-offset-2 hover:text-sprout-deep hover:underline">
+                              {info.projectName}
+                            </Link>
+                          )}
                         </td>
                         <td className="px-5 py-3 tabular-nums">{hoursFromMinutes(entry.duration_minutes)}</td>
                         <td className="px-5 py-3">
                           <div className="flex flex-wrap items-center gap-1.5">
                             {entry.invoice_id ? (
-                              <span className="text-sprout-deep">Invoiced</span>
+                              <Link href={`/invoices/${entry.invoice_id}`} className="text-sprout-deep underline-offset-2 hover:underline">
+                                Invoiced
+                              </Link>
                             ) : entry.billable ? (
                               <span className="text-mango-deep">Unbilled</span>
                             ) : (
@@ -467,7 +473,7 @@ export default async function TimePage({
                               <ConfirmAction
                                 action={deleteTimeEntry}
                                 id={entry.id}
-                                message="Delete this time entry?"
+                                message="Delete this time entry? It stops counting toward your tracked time and invoice totals — this can't be undone."
                                 className={`${btnGhost} px-2! py-1! text-xs text-danger hover:bg-danger-wash`}
                               >
                                 Delete

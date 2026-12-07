@@ -5,7 +5,7 @@ import { LogoMark } from '@/components/logo-mark'
 import { StatusBadge } from '@/components/ui/status-badge'
 import type { InvoiceSnapshot } from '@/lib/invoice'
 import { taxLines } from '@/lib/tax'
-import { formatDate, formatPercent, peso } from '@/lib/format'
+import { formatDate, formatPercent, money } from '@/lib/format'
 import { card } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 
@@ -36,6 +36,7 @@ export function InvoiceDocument({ invoice, className = '' }: { invoice: InvoiceS
           <div className="text-right">
             <p className={`${display.className} text-2xl font-extrabold tracking-tight text-ink-3`}>INVOICE</p>
             <p className="mt-1 font-mono text-sm font-semibold">{invoice.number}</p>
+            <p className="mt-0.5 text-meta font-medium text-ink-3">{invoice.currency}</p>
             <div className="mt-2 flex justify-end">
               <StatusBadge status={invoice.status} />
             </div>
@@ -86,8 +87,8 @@ export function InvoiceDocument({ invoice, className = '' }: { invoice: InvoiceS
                 <tr key={index}>
                   <td className="py-3.5 pr-4 font-medium">{item.description}</td>
                   <td className="py-3.5 text-right tabular-nums text-ink-2">{qty(item.quantity)}</td>
-                  <td className="py-3.5 text-right tabular-nums text-ink-2">{peso(item.unitRate)}</td>
-                  <td className="py-3.5 text-right tabular-nums font-medium">{peso(item.amount)}</td>
+                  <td className="py-3.5 text-right tabular-nums text-ink-2">{money(item.unitRate, invoice.currency)}</td>
+                  <td className="py-3.5 text-right tabular-nums font-medium">{money(item.amount, invoice.currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -97,29 +98,29 @@ export function InvoiceDocument({ invoice, className = '' }: { invoice: InvoiceS
         <div className="mt-6 ml-auto w-full max-w-xs space-y-1.5 rounded-panel bg-canvas p-5 text-sm">
           <div className="flex justify-between">
             <span className="text-ink-2">Subtotal</span>
-            <span className="tabular-nums">{peso(invoice.subtotal)}</span>
+            <span className="tabular-nums">{money(invoice.subtotal, invoice.currency)}</span>
           </div>
           {breakdown.map((tax) => (
             <div key={tax.label} className="flex justify-between">
               <span className="text-ink-2">
                 {tax.label} ({formatPercent(tax.rate)})
               </span>
-              <span className="tabular-nums">{peso(tax.amount)}</span>
+              <span className="tabular-nums">{money(tax.amount, invoice.currency)}</span>
             </div>
           ))}
           <div className="flex items-baseline justify-between border-t border-line pt-2.5 font-bold">
             <span>Total</span>
-            <span className={`${display.className} text-lead tabular-nums`}>{peso(invoice.total)}</span>
+            <span className={`${display.className} text-lead tabular-nums`}>{money(invoice.total, invoice.currency)}</span>
           </div>
           {invoice.amountPaid > 0 && (
             <>
               <div className="flex justify-between text-sprout-deep">
                 <span>Amount paid</span>
-                <span className="tabular-nums">−{peso(invoice.amountPaid)}</span>
+                <span className="tabular-nums">−{money(invoice.amountPaid, invoice.currency)}</span>
               </div>
               <div className="flex items-baseline justify-between border-t border-line pt-2.5 font-bold">
                 <span>Balance due</span>
-                <span className={`${display.className} text-figure tabular-nums`}>{peso(invoice.balance)}</span>
+                <span className={`${display.className} text-figure tabular-nums`}>{money(invoice.balance, invoice.currency)}</span>
               </div>
             </>
           )}

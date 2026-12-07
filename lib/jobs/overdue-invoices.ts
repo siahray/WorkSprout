@@ -11,7 +11,7 @@ import { fetchInvoiceSnapshot } from '@/lib/invoice'
 import { renderOverdueEmail } from '@/lib/reminder-email'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { isEmail } from '@/lib/validation'
-import { manilaToday, peso } from '@/lib/format'
+import { manilaToday, money } from '@/lib/format'
 import { siteUrl } from '@/lib/site'
 import { loadAutomationPrefs } from '@/lib/automation-prefs'
 
@@ -50,6 +50,7 @@ type BalanceRow = {
   client_name: string | null
   due_date: string | null
   balance: number | string
+  currency: string | null
 }
 
 type InvoiceMeta = {
@@ -71,7 +72,7 @@ export const overdueInvoicesJob: Job = {
 
     const { data, error } = await admin
       .from('invoice_balances')
-      .select('id, user_id, client_id, number, client_name, due_date, balance')
+      .select('id, user_id, client_id, number, client_name, due_date, balance, currency')
       .eq('base_status', 'sent')
       .not('due_date', 'is', null)
       .lte('due_date', earliest)
@@ -127,6 +128,7 @@ export const overdueInvoicesJob: Job = {
           days,
           step,
           balance: Number(row.balance),
+          currency: row.currency ?? 'PHP',
           publicToken: meta?.public_token ?? null,
           sentTo: meta?.sent_to ?? null,
           clientEmail: meta?.client_id ? (clientEmailById.get(meta.client_id) ?? null) : null,
@@ -145,6 +147,7 @@ export const overdueInvoicesJob: Job = {
       days: number
       step: number
       balance: number
+      currency: string | null
       publicToken: string | null
       sentTo: string | null
       clientEmail: string | null
@@ -157,7 +160,7 @@ export const overdueInvoicesJob: Job = {
       userId: item.userId,
       kind: 'invoice.overdue',
       title: `Invoice ${p.number} is ${p.days} days overdue`,
-      body: `${peso(p.balance)} still due${p.clientName ? ` from ${p.clientName}` : ''} — follow up or send a reminder.`,
+      body: `${money(p.balance, p.currency ?? undefined)} still due${p.clientName ? ` from ${p.clientName}` : ''} — follow up or send a reminder.`,
       href: `/invoices/${p.invoiceId}`,
       dedupeKey: `invoice.overdue:${p.invoiceId}:d${p.step}`,
     })

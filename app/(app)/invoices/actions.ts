@@ -11,6 +11,7 @@ import { coerceTaxes, extractLateFee, round2, taxTotal } from '@/lib/tax'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { claimError } from '@/lib/payment-methods'
 import { insertInvoiceDraft } from '@/lib/invoice-draft'
+import { isCurrency } from '@/lib/currency'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
 import { renderInvoiceEmail } from '@/lib/invoice-email'
 import { buildInvoicePdf } from '@/lib/invoice-pdf'
@@ -41,7 +42,9 @@ export async function createInvoice(_prev: FormState, formData: FormData): Promi
   const issueDate = text(formData, 'issue_date')
   const dueDate = optionalText(formData, 'due_date')
   const notes = optionalText(formData, 'notes')
+  const currency = optionalText(formData, 'currency')
 
+  if (currency && !isCurrency(currency)) return { error: 'Choose a valid currency for this invoice.' }
   if (!isUuid(clientId)) return { error: 'Choose a client for this invoice.' }
   if (!DATE_RE.test(issueDate)) return { error: 'Enter a valid issue date.' }
   if (dueDate && !DATE_RE.test(dueDate)) return { error: 'Enter a valid due date, or leave it blank.' }
@@ -207,6 +210,7 @@ export async function createInvoice(_prev: FormState, formData: FormData): Promi
     taxes,
     items,
     linkedEntryIds,
+    currency,
   })
 
   if (!draft.ok) {
@@ -235,7 +239,9 @@ export async function updateInvoice(_prev: FormState, formData: FormData): Promi
   const issueDate = text(formData, 'issue_date')
   const dueDate = text(formData, 'due_date')
   const notes = optionalText(formData, 'notes')
+  const currency = optionalText(formData, 'currency')
 
+  if (currency && !isCurrency(currency)) return { error: 'Choose a valid currency for this invoice.' }
   if (!isUuid(id)) return { error: 'That invoice could not be found.' }
   if (!isUuid(clientId)) return { error: 'Choose a client.' }
   if (!DATE_RE.test(issueDate)) return { error: 'Enter a valid issue date.' }
@@ -276,7 +282,7 @@ export async function updateInvoice(_prev: FormState, formData: FormData): Promi
   // editing would silently rewrite what they were given. Void and reissue.
   const { data: current } = await supabase
     .from('invoices')
-    .select('status, client_id, project_id, issue_date, due_date, notes, subtotal, tax_amount, total, taxes')
+    .select('status, client_id, project_id, issue_date, due_date, notes, subtotal, tax_amount, total, taxes, currency')
     .eq('id', id)
     .maybeSingle()
   if (!current) return { error: 'That invoice could not be found.' }
@@ -325,6 +331,7 @@ export async function updateInvoice(_prev: FormState, formData: FormData): Promi
         subtotal: current!.subtotal,
         tax_amount: current!.tax_amount,
         total: current!.total,
+        currency: current!.currency,
       })
       .eq('id', id)
     if (oldItems.length) {
@@ -351,6 +358,7 @@ export async function updateInvoice(_prev: FormState, formData: FormData): Promi
       subtotal,
       tax_amount: taxAmount,
       total,
+      currency: currency ? currency.toUpperCase() : current.currency,
     })
     .eq('id', id)
 

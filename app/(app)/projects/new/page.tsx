@@ -8,15 +8,15 @@ import { createProject } from '../actions'
 import { isUuid } from '@/lib/validation'
 
 export const metadata: Metadata = {
-  title: 'New project · WorkSprout',
+  title: 'New Project · WorkSprout',
 }
 
 export default async function NewProjectPage({
   searchParams,
 }: {
-  searchParams: Promise<{ client_id?: string }>
+  searchParams: Promise<{ client_id?: string; template_id?: string }>
 }) {
-  const { client_id } = await searchParams
+  const { client_id, template_id } = await searchParams
   const supabase = await createClient()
   const { data } = await supabase.auth.getClaims()
   if (!data?.claims) redirect('/login')
@@ -25,15 +25,30 @@ export default async function NewProjectPage({
   // archived, so the form shows who it is — createProject refuses archived
   // clients with a clear message rather than silently falling back to another.
   const preselect = typeof client_id === 'string' && isUuid(client_id) ? client_id : null
+  const templateId = typeof template_id === 'string' && isUuid(template_id) ? template_id : null
+
   const clientQuery = supabase.from('clients').select('id, name').order('name', { ascending: true })
-  const { data: clients } = preselect
-    ? await clientQuery.or(`archived_at.is.null,id.eq.${preselect}`)
-    : await clientQuery.is('archived_at', null)
+  const [{ data: clients }, { data: template }, { data: rates }] = await Promise.all([
+    preselect
+      ? clientQuery.or(`archived_at.is.null,id.eq.${preselect}`)
+      : clientQuery.is('archived_at', null),
+    templateId
+      ? supabase
+          .from('project_templates')
+          .select('name, description, hourly_rate, fixed_rate')
+          .eq('id', templateId)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    supabase
+      .from('service_rates')
+      .select('id, name, unit, unit_rate, currency')
+      .order('created_at', { ascending: true }),
+  ])
 
   if (!clients || clients.length === 0) {
     return (
       <>
-        <PageHeader title="New project" description="Projects group tasks, time, and invoices under a client." />
+        <PageHeader title="New Project" description="Projects group tasks, time, and invoices under a client." />
         <EmptyState
           title="Add a client first"
           description="Every project belongs to a client. Create one, then come back to add the project."
@@ -46,12 +61,26 @@ export default async function NewProjectPage({
 
   return (
     <>
-      <PageHeader title="New project" description="Projects group tasks, time, and invoices under a client." />
+      <PageHeader
+        title={template ? `New Project from “${template.name}”` : 'New Project'}
+        description={
+          template
+            ? 'The template filled in the name, description, and rates — pick the client and adjust anything.'
+            : 'Projects group tasks, time, and invoices under a client.'
+        }
+      />
       <ProjectForm
         action={createProject}
         clients={clients}
-        defaults={{ client_id: preselect ?? undefined }}
-        submitLabel="Create project"
+        rates={rates ?? []}
+        defaults={{
+          client_id: preselect ?? undefined,
+          name: template?.name ?? undefined,
+          description: template?.description ?? undefined,
+          hourly_rate: template?.hourly_rate ?? undefined,
+          fixed_rate: template?.fixed_rate ?? undefined,
+        }}
+        submitLabel="Create Project"
         cancelHref="/projects"
       />
     </>

@@ -11,6 +11,14 @@ export type ChatJsonResult =
   | { ok: true; data: unknown; inputTokens: number; outputTokens: number }
   | { ok: false; error: string }
 
+export type ChatTextResult =
+  | { ok: true; text: string; inputTokens: number; outputTokens: number }
+  | { ok: false; error: string }
+
+type ChatCompletion =
+  | { ok: true; content: string; inputTokens: number; outputTokens: number }
+  | { ok: false; error: string }
+
 const DEFAULT_BASE_URL = 'https://ai-gateway.vercel.sh/v1'
 const DEFAULT_MODEL = 'openai/gpt-4o-mini'
 const REQUEST_TIMEOUT_MS = 45_000
@@ -34,12 +42,15 @@ export function aiConfigured(): boolean {
   return aiConfig() !== null
 }
 
-// Asks the model for a single JSON object. `jsonHint` is appended to the
-// system prompt so providers without strict JSON mode still comply.
-export async function chatJson(
+type ChatOptions = { maxTokens?: number; temperature?: number; reasoningEffort?: 'low' | 'medium' | 'high' }
+
+// Shared request path. `json` asks for strict JSON mode where the provider
+// supports it; plain-text callers (summaries) omit it. reasoningEffort maps
+// to Groq's gpt-oss knob — 'low' keeps reasoning-token spend near zero.
+async function chatCompletion(
   messages: ChatMessage[],
-  options: { maxTokens?: number; temperature?: number } = {},
-): Promise<ChatJsonResult> {
+  options: ChatOptions & { json?: boolean } = {},
+): Promise<ChatCompletion> {
   const config = aiConfig()
   if (!config) return { ok: false, error: 'AI is not configured.' }
 
@@ -55,7 +66,8 @@ export async function chatJson(
         messages,
         temperature: options.temperature ?? 0.2,
         max_tokens: options.maxTokens ?? 2000,
-        response_format: { type: 'json_object' },
+        ...(options.reasoningEffort ? { reasoning_effort: options.reasoningEffort } : {}),
+        ...(options.json === false ? {} : { response_format: { type: 'json_object' } }),
       }),
       cache: 'no-store',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -77,7 +89,7 @@ export async function chatJson(
     const usage = payload.usage
     return {
       ok: true,
-      data: parseJsonContent(content),
+      content,
       inputTokens: usage?.prompt_tokens ?? usage?.input_tokens ?? 0,
       outputTokens: usage?.completion_tokens ?? usage?.output_tokens ?? 0,
     }
@@ -85,6 +97,34 @@ export async function chatJson(
     logError('ai chat completion error', { error })
     return { ok: false, error: 'Could not reach the model — please try again.' }
   }
+}
+
+// Asks the model for a single JSON object. `jsonHint` is appended to the
+// system prompt so providers without strict JSON mode still comply.
+export async function chatJson(
+  messages: ChatMessage[],
+  options: ChatOptions = {},
+): Promise<ChatJsonResult> {
+  const result = await chatCompletion(messages, { ...options, json: true })
+  if (!result.ok) return result
+  return {
+    ok: true,
+    data: parseJsonContent(result.content),
+    inputTokens: result.inputTokens,
+    outputTokens: result.outputTokens,
+  }
+}
+
+// Plain-text completion for prose output (summaries, drafts). No JSON mode.
+export async function chatText(
+  messages: ChatMessage[],
+  options: ChatOptions = {},
+): Promise<ChatTextResult> {
+  const result = await chatCompletion(messages, { ...options, json: false })
+  if (!result.ok) return result
+  const text = result.content.trim()
+  if (!text) return { ok: false, error: 'The model returned an empty response.' }
+  return { ok: true, text, inputTokens: result.inputTokens, outputTokens: result.outputTokens }
 }
 
 // Models sometimes wrap JSON in prose or fences despite instructions.

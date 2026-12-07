@@ -20,11 +20,6 @@ const groups: { label: string; links: NavLink[] }[] = [
         icon: 'M4 13h6V4H4v9Zm10 7h6V11h-6v9ZM4 20h6v-5H4v5Zm10-11h6V4h-6v5Z',
       },
       {
-        href: '/focus',
-        label: 'Focus',
-        icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-8 10 2 2 4-4',
-      },
-      {
         href: '/inbox',
         label: 'Inbox',
         icon: 'M3 8l7.9 5.3a2 2 0 0 0 2.2 0L21 8M5 19h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2Z',
@@ -34,20 +29,26 @@ const groups: { label: string; links: NavLink[] }[] = [
   {
     label: 'Work',
     links: [
+        {
+        href: '/focus',
+        label: 'Focus',
+        icon: 'M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-8 10 2 2 4-4',
+      },
+        {
+        href: '/time',
+        label: 'Time',
+        icon: 'M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z',
+      },
       {
         href: '/clients',
         label: 'Clients',
         icon: 'M16 20v-1a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v1M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm10 9v-1a4 4 0 0 0-3-3.87M16 3.13A4 4 0 0 1 16 11',
       },
+ 
       {
         href: '/projects',
         label: 'Projects',
         icon: 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z',
-      },
-      {
-        href: '/time',
-        label: 'Time',
-        icon: 'M12 8v4l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z',
       },
     ],
   },
@@ -58,6 +59,11 @@ const groups: { label: string; links: NavLink[] }[] = [
         href: '/invoices',
         label: 'Invoices',
         icon: 'M6 2h9l5 5v15H6V2Zm8 0v5h5M9 13h6M9 17h6',
+      },
+      {
+        href: '/quotations',
+        label: 'Quotations',
+        icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6M9 13h6M9 17h4',
       },
       {
         href: '/expenses',

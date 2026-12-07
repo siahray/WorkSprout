@@ -19,9 +19,8 @@ import { CallForm } from './call-form'
 import { CallItem } from './call-item'
 import { callManilaDate, mapCallRow, type CallRow } from '@/lib/call'
 import { deadlineCountdown, deadlineState, dueAt, formatDueTime } from '@/lib/due'
-import { createTodo, createNote, deleteNote, deleteTodo, remindDueSoon, toggleTodo, updateNote } from './actions'
+import { createTodo, deleteNote, deleteTodo, remindDueSoon, toggleTodo, updateNote } from './actions'
 import { DueSoonReminders } from './task-reminders'
-import { QuickNoteForm } from './note-form'
 import { NoteCard, type NoteData } from './note-card'
 import { sanitizeNoteHtml } from '@/lib/note-html'
 
@@ -593,6 +592,25 @@ export default async function FocusPage({
   return (
     <>
       <PageHeader title="Focus" description="Plan your day, check off your to-dos, and keep your streak alive.">
+        <Link href="/focus/standup" className={`inline-flex items-center gap-2 ${btnSecondary} ${focus}`}>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="text-ink-3"
+          >
+            <path d="M8 2v4m8-4v4M3 10h18" />
+            <rect width="18" height="18" x="3" y="4" rx="2" />
+            <path d="M9 15l2 2 4-4" />
+          </svg>
+          Stand-up
+        </Link>
         <Link href="/focus/notes" className={`inline-flex items-center gap-2 ${btnSecondary} ${focus}`}>
           <svg
             width="16"
@@ -797,9 +815,6 @@ export default async function FocusPage({
                   {dayNotes.length}
                 </span>
               )}
-            </div>
-            <div className={`${card} mt-3 p-4`}>
-              <QuickNoteForm key={dayIso} action={createNote} day={dayIso} />
             </div>
             {dayNotes.length > 0 && (
               <ul className={`${card} mt-3 divide-y divide-line overflow-hidden`}>

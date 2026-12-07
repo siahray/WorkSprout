@@ -10,6 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logError } from '@/lib/log'
 import { round2, taxTotal, type Tax } from '@/lib/tax'
+import { isCurrency, normalizeCurrency, type Currency } from '@/lib/currency'
 
 export type DraftInvoiceLine = {
   description: string
@@ -30,6 +31,9 @@ export type InsertDraftInvoiceInput = {
   linkedEntryIds?: string[]
   status?: 'draft' | 'sent'
   automationPeriod?: string | null
+  // Billing currency. When omitted the client's currency is used, then PHP —
+  // so automation paths bill in the client's currency with no extra wiring.
+  currency?: string | null
 }
 
 export type InsertDraftInvoiceResult =
@@ -61,6 +65,16 @@ export async function insertInvoiceDraft(
   const taxAmount = taxTotal(subtotal, input.taxes)
   const total = round2(subtotal + taxAmount)
 
+  let currency = isCurrency(input.currency) ? (input.currency.toUpperCase() as Currency) : null
+  if (!currency) {
+    const { data: client } = await db
+      .from('clients')
+      .select('currency')
+      .eq('id', input.clientId)
+      .maybeSingle()
+    currency = normalizeCurrency(client?.currency)
+  }
+
   // INV-0001 style numbering with collision retry, same as the manual path.
   // Scoped to the user so the service-role automation paths number like the
   // manual path instead of counting every tenant's invoices.
@@ -84,7 +98,7 @@ export async function insertInvoiceDraft(
         status: input.status ?? 'draft',
         issue_date: input.issueDate,
         due_date: input.dueDate || null,
-        currency: 'PHP',
+        currency,
         taxes: input.taxes,
         subtotal,
         tax_amount: taxAmount,

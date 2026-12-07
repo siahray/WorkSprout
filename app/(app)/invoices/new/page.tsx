@@ -45,10 +45,13 @@ export default async function NewInvoicePage({
   // list even if archived, so the builder shows who it is and createInvoice
   // can refuse with a clear message instead of billing someone else.
   const preselect = typeof client_id === 'string' && isUuid(client_id) ? client_id : null
-  const clientQuery = supabase.from('clients').select('id, name').order('name', { ascending: true })
-  const [clientsRes, projectsRes, unbilledRes, profileRes] = await Promise.all([
+  const clientQuery = supabase.from('clients').select('id, name, currency').order('name', { ascending: true })
+  const [clientsRes, projectsRes, unbilledRes, profileRes, ratesRes, revisionsRes] = await Promise.all([
     preselect ? clientQuery.or(`archived_at.is.null,id.eq.${preselect}`) : clientQuery.is('archived_at', null),
-    supabase.from('projects').select('id, name, client_id').order('name', { ascending: true }),
+    supabase
+      .from('projects')
+      .select('id, name, client_id, service_rate_id, revisions_included')
+      .order('name', { ascending: true }),
     supabase
       .from('time_entries')
       .select(
@@ -58,10 +61,22 @@ export default async function NewInvoicePage({
       .is('invoice_id', null)
       .not('end_time', 'is', null),
     supabase.from('profiles').select('taxes').eq('id', claimsData.claims.sub).maybeSingle(),
+    supabase
+      .from('service_rates')
+      .select('id, name, unit, unit_rate, currency')
+      .order('created_at', { ascending: true }),
+    supabase.from('project_revisions').select('project_id'),
   ])
 
   const clients = clientsRes.data ?? []
-  const projects = projectsRes.data ?? []
+  const revisionCounts = new Map<string, number>()
+  for (const row of revisionsRes.data ?? []) {
+    revisionCounts.set(row.project_id, (revisionCounts.get(row.project_id) ?? 0) + 1)
+  }
+  const projects = (projectsRes.data ?? []).map((p) => ({
+    ...p,
+    revisions_used: revisionCounts.get(p.id) ?? 0,
+  }))
 
   if (clients.length === 0) {
     return (
@@ -114,6 +129,13 @@ const groups = new Map<string, UnbilledGroup>()
         clients={clients}
         projects={projects}
         unbilled={[...groups.values()]}
+        rates={(ratesRes.data ?? []) as {
+          id: string
+          name: string
+          unit: string
+          unit_rate: number | string
+          currency: string | null
+        }[]}
         taxes={taxes}
         initialClientId={preselect ?? undefined}
         initialProjectId={typeof project_id === 'string' ? project_id : undefined}
