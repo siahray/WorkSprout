@@ -19,7 +19,7 @@ function chipLabel(chip: Chip): string {
     case 'book_call':
       return `Book call — ${chip.title}`
     case 'draft_invoice':
-      return `Draft invoice — ${chip.description} (${chip.quantity ?? 1} × ₱${chip.unit_amount})`
+      return `Draft invoice — ${chip.description} (${chip.quantity ?? 1} × ${chip.unit_amount})`
     case 'add_todo':
       return `Add to-do — ${chip.title}`
   }

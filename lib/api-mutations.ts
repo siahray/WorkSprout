@@ -19,6 +19,7 @@ import { insertInvoiceDraft, type DraftInvoiceLine } from '@/lib/invoice-draft'
 import { attachmentPathsForProjectIds, removeAttachmentObjects } from '@/lib/attachments-server'
 import { isCallStatus } from '@/lib/call'
 import { isEmail, isUuid } from '@/lib/validation'
+import { isCurrency } from '@/lib/currency'
 
 export type WriteResult<T> =
   | { ok: true; value: T }
@@ -39,6 +40,7 @@ export type ClientInput = {
   email?: unknown
   address?: unknown
   tax_id?: unknown
+  currency?: unknown
   notes?: unknown
 }
 
@@ -49,10 +51,14 @@ export async function createClientRecord(
 ): Promise<WriteResult<{ id: string }>> {
   const name = optionalString(input.name)
   const email = optionalString(input.email)
+  const currency = optionalString(input.currency)
 
   if (!name) return { ok: false, status: 400, error: 'Client name is required.' }
   if (email && !isEmail(email)) {
     return { ok: false, status: 400, error: 'Enter a valid email address, or leave it blank.' }
+  }
+  if (currency && !isCurrency(currency)) {
+    return { ok: false, status: 400, error: 'Choose a valid currency.' }
   }
 
   const { data, error } = await supabase
@@ -64,6 +70,7 @@ export async function createClientRecord(
       email,
       address: optionalString(input.address),
       tax_id: optionalString(input.tax_id),
+      currency: currency ? currency.toUpperCase() : undefined,
       notes: optionalString(input.notes),
     })
     .select('id')
@@ -565,7 +572,7 @@ export async function createInvoiceRecord(
 
 // --- Client update/delete --------------------------------------------------------
 
-const CLIENT_FIELDS = ['name', 'company', 'email', 'address', 'tax_id', 'notes'] as const
+const CLIENT_FIELDS = ['name', 'company', 'email', 'address', 'tax_id', 'currency', 'notes'] as const
 
 export async function updateClientRecord(
   supabase: SupabaseClient,
@@ -585,7 +592,10 @@ export async function updateClientRecord(
     if (field === 'email' && value && !isEmail(value)) {
       return { ok: false, status: 400, error: 'Enter a valid email address, or leave it blank.' }
     }
-    updates[field] = value
+    if (field === 'currency' && value && !isCurrency(value)) {
+      return { ok: false, status: 400, error: 'Choose a valid currency.' }
+    }
+    updates[field] = field === 'currency' && value ? value.toUpperCase() : value
   }
   if (Object.keys(updates).length === 0) {
     return { ok: false, status: 400, error: 'Nothing to update.' }

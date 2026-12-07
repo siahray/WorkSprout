@@ -8,6 +8,7 @@ import { attachmentPathsForProjectIds, removeAttachmentObjects } from '@/lib/att
 import { createClientRecord } from '@/lib/api-mutations'
 import { generatePortalCode } from '@/lib/client-portal'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
+import { isCurrency } from '@/lib/currency'
 
 function readClient(formData: FormData) {
   return {
@@ -16,6 +17,7 @@ function readClient(formData: FormData) {
     email: optionalText(formData, 'email'),
     address: optionalText(formData, 'address'),
     tax_id: optionalText(formData, 'tax_id'),
+    currency: optionalText(formData, 'currency'),
     notes: optionalText(formData, 'notes'),
   }
 }
@@ -43,9 +45,16 @@ export async function updateClient(_prev: FormState, formData: FormData): Promis
   if (values.email && !isEmail(values.email)) {
     return { error: 'Enter a valid email address, or leave it blank.' }
   }
+  if (values.currency && !isCurrency(values.currency)) {
+    return { error: 'Choose a valid currency.' }
+  }
 
   const supabase = await createSupabaseClient()
-  const { error } = await supabase.from('clients').update(values).eq('id', id)
+  const { currency, ...rest } = values
+  const { error } = await supabase
+    .from('clients')
+    .update({ ...rest, ...(currency ? { currency: currency.toUpperCase() } : {}) })
+    .eq('id', id)
 
   if (error) {
     logError('update client failed', { error })

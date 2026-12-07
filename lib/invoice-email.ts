@@ -3,7 +3,7 @@
 
 import type { InvoiceSnapshot } from '@/lib/invoice'
 import { taxLines } from '@/lib/tax'
-import { formatDate, formatPercent, peso } from '@/lib/format'
+import { formatDate, formatPercent, money } from '@/lib/format'
 
 const INK = '#0E2F27'
 const SPROUT = '#2E9E6B'
@@ -36,7 +36,7 @@ export function renderInvoiceEmail(
       (item) => `
         <tr>
           <td style="padding:8px 0;border-bottom:1px solid rgba(14,47,39,0.08);color:${INK};font-size:14px;">${esc(item.description)}</td>
-          <td style="padding:8px 0;border-bottom:1px solid rgba(14,47,39,0.08);color:${INK};font-size:14px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;">${esc(peso(item.amount))}</td>
+          <td style="padding:8px 0;border-bottom:1px solid rgba(14,47,39,0.08);color:${INK};font-size:14px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;">${esc(money(item.amount, inv.currency))}</td>
         </tr>`,
     )
     .join('')
@@ -46,7 +46,7 @@ export function renderInvoiceEmail(
       (tax) => `
         <tr>
           <td style="padding:2px 0;color:#5b6b66;font-size:13px;">${esc(tax.label)} (${esc(formatPercent(tax.rate))})</td>
-          <td style="padding:2px 0;color:#5b6b66;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;">${esc(peso(tax.amount))}</td>
+          <td style="padding:2px 0;color:#5b6b66;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;">${esc(money(tax.amount, inv.currency))}</td>
         </tr>`,
     )
     .join('')
@@ -56,7 +56,7 @@ export function renderInvoiceEmail(
       ? `
         <tr>
           <td style="padding:2px 0;color:${SPROUT_DARK};font-size:13px;">Amount paid</td>
-          <td style="padding:2px 0;color:${SPROUT_DARK};font-size:13px;text-align:right;font-variant-numeric:tabular-nums;">&minus;${esc(peso(inv.amountPaid))}</td>
+          <td style="padding:2px 0;color:${SPROUT_DARK};font-size:13px;text-align:right;font-variant-numeric:tabular-nums;">&minus;${esc(money(inv.amountPaid, inv.currency))}</td>
         </tr>`
       : ''
 
@@ -86,7 +86,7 @@ export function renderInvoiceEmail(
             <tr>
               <td style="padding:28px 32px 8px;">
                 <p style="margin:0 0 6px;color:${INK};font-size:16px;">Hi ${esc(firstName)},</p>
-                <p style="margin:0;color:#5b6b66;font-size:14px;line-height:1.5;">${esc(businessName)} has sent you invoice <strong style="color:${INK};">${esc(inv.number)}</strong> for <strong style="color:${INK};">${esc(peso(amountDue))}</strong>, ${esc(dueLine.toLowerCase())}.</p>
+                <p style="margin:0;color:#5b6b66;font-size:14px;line-height:1.5;">${esc(businessName)} has sent you invoice <strong style="color:${INK};">${esc(inv.number)}</strong> for <strong style="color:${INK};">${esc(money(amountDue, inv.currency))}</strong>, ${esc(dueLine.toLowerCase())}.</p>
               </td>
             </tr>
             <tr>
@@ -105,12 +105,12 @@ export function renderInvoiceEmail(
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                   <tr>
                     <td style="padding:2px 0;color:#5b6b66;font-size:13px;">Subtotal</td>
-                    <td style="padding:2px 0;color:#5b6b66;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;">${esc(peso(inv.subtotal))}</td>
+                    <td style="padding:2px 0;color:#5b6b66;font-size:13px;text-align:right;font-variant-numeric:tabular-nums;">${esc(money(inv.subtotal, inv.currency))}</td>
                   </tr>
                   ${taxRows}
                   <tr>
                     <td style="padding:10px 0 2px;border-top:1px solid rgba(14,47,39,0.12);color:${INK};font-size:15px;font-weight:700;">Total</td>
-                    <td style="padding:10px 0 2px;border-top:1px solid rgba(14,47,39,0.12);color:${INK};font-size:15px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;">${esc(peso(inv.total))}</td>
+                    <td style="padding:10px 0 2px;border-top:1px solid rgba(14,47,39,0.12);color:${INK};font-size:15px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums;">${esc(money(inv.total, inv.currency))}</td>
                   </tr>
                   ${paidRows}
                 </table>
@@ -133,7 +133,7 @@ export function renderInvoiceEmail(
   const text = [
     `Hi ${firstName},`,
     '',
-    `${businessName} has sent you invoice ${inv.number} for ${peso(amountDue)}. ${dueLine}.`,
+    `${businessName} has sent you invoice ${inv.number} for ${money(amountDue, inv.currency)}. ${dueLine}.`,
     link ? `View it online: ${link}` : '',
     pdfAttached ? 'A PDF copy is attached.' : '',
     '',

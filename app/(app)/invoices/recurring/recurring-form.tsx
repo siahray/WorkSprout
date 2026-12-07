@@ -177,7 +177,7 @@ export function RecurringForm({
                 step="0.01"
                 value={line.unit_rate}
                 onChange={(e) => setLine(index, { unit_rate: e.target.value })}
-                placeholder="Rate ₱"
+                placeholder="Rate"
                 className={input}
                 aria-label={`Line ${index + 1} rate`}
               />

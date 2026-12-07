@@ -4,13 +4,14 @@ import { sanitizeSearch } from '@/lib/search'
 import { csvResponse, toCsv } from '@/lib/csv'
 import { fetchAll } from '@/lib/export'
 
-const HEADER = ['date', 'description', 'note', 'category', 'project', 'amount']
+const HEADER = ['date', 'description', 'note', 'category', 'project', 'amount', 'currency']
 
 type ExpenseRow = {
   description: string
   note: string | null
   category: string
   amount: number | string
+  currency: string | null
   spent_on: string
   project: { name: string } | null
 }
@@ -30,7 +31,7 @@ export async function GET(request: NextRequest) {
   const rows = await fetchAll<ExpenseRow>((from, to) => {
     const query = supabase
       .from('expenses')
-      .select('description, note, category, amount, spent_on, project:projects(name)')
+      .select('description, note, category, amount, currency, spent_on, project:projects(name)')
       .order('spent_on', { ascending: false })
       .order('created_at', { ascending: false })
     const matching = q
@@ -49,6 +50,7 @@ export async function GET(request: NextRequest) {
       row.category,
       row.project?.name ?? 'Overhead',
       row.amount,
+      row.currency ?? 'PHP',
     ]),
   )
   return csvResponse(body, 'worksprout-expenses')

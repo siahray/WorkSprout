@@ -8,7 +8,8 @@ import { ListSearch } from '@/components/ui/list-search'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { listHref } from '@/lib/pagination'
 import { sanitizeSearch } from '@/lib/search'
-import { formatDate, peso } from '@/lib/format'
+import { formatDate, money } from '@/lib/format'
+import { homeCurrency, moneyLabel, type MoneyPart } from '@/lib/fx'
 import { btnPrimary, btnSecondary, card, focus, tableHead, th, rowHover } from '@/lib/ui'
 import { ClientSortSelect } from './sort-select'
 
@@ -53,7 +54,7 @@ export default async function ClientsPage({
     ordered,
     supabase.from('clients').select('id', { count: 'exact', head: true }).not('archived_at', 'is', null),
     supabase.from('projects').select('id, client_id'),
-    supabase.from('invoice_balances').select('client_id, balance').in('status', ['sent', 'partial']),
+    supabase.from('invoice_balances').select('client_id, balance, currency').in('status', ['sent', 'partial']),
   ])
 
   const clients = clientsRes.data ?? []
@@ -171,10 +172,21 @@ export default async function ClientsPage({
     projectCount.set(p.client_id, (projectCount.get(p.client_id) ?? 0) + 1)
   }
 
-  const outstanding = new Map<string, number>()
+  const outstandingParts = new Map<string, MoneyPart[]>()
   for (const b of balances) {
-    outstanding.set(b.client_id, (outstanding.get(b.client_id) ?? 0) + Number(b.balance))
+    const parts = outstandingParts.get(b.client_id) ?? []
+    parts.push({ amount: Number(b.balance), currency: b.currency })
+    outstandingParts.set(b.client_id, parts)
   }
+  const home = await homeCurrency(supabase, claimsData.claims.sub)
+  const outstanding = new Map(
+    await Promise.all(
+      [...outstandingParts.entries()].map(async ([id, parts]) => [
+        id,
+        await moneyLabel(supabase, parts, home),
+      ] as const),
+    ),
+  )
 
   return (
     <>
@@ -215,7 +227,7 @@ export default async function ClientsPage({
                     {projectCount.get(c.id) ?? 0}
                   </td>
                   <td className="px-5 py-3.5 text-right tabular-nums font-medium">
-                    {peso(outstanding.get(c.id) ?? 0)}
+                    {outstanding.get(c.id) ?? money(0, home)}
                   </td>
                 </tr>
               ))}

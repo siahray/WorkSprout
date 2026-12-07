@@ -5,7 +5,8 @@ import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ConfirmAction } from '@/components/ui/confirm-action'
-import { formatDate, peso } from '@/lib/format'
+import { formatDate, money } from '@/lib/format'
+import { normalizeCurrency } from '@/lib/currency'
 import { btnPrimary, btnSecondary, btnDanger, card, focus, tableHead, th, rowHover } from '@/lib/ui'
 import { deleteClient, archiveClient, restoreClient } from '../actions'
 import { ClientPortalCard } from './portal-card'
@@ -133,7 +134,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                           <td className="px-5 py-3.5">
                             <StatusBadge status={inv.status} />
                           </td>
-                          <td className="px-5 py-3.5 text-right tabular-nums">{peso(inv.balance)}</td>
+                          <td className="px-5 py-3.5 text-right tabular-nums">{money(inv.balance, inv.currency)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -149,6 +150,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             <h2 className="text-sm font-semibold text-ink-2">Details</h2>
             <dl className="mt-2 divide-y divide-line">
               <InfoRow label="Email" value={client.email} />
+              <InfoRow label="Currency" value={client.currency} />
               <InfoRow label="Tax ID" value={client.tax_id} />
               <InfoRow label="Address" value={client.address} />
               <InfoRow label="Notes" value={client.notes} />

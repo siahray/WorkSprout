@@ -15,12 +15,18 @@ import { isInvoiceCadence } from '@/lib/automations/cadence'
 import { parseAutomationPrefs } from '@/lib/automation-prefs'
 import { round2, type Tax } from '@/lib/tax'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
+import { isCurrency } from '@/lib/currency'
 
 export async function updateProfile(_prev: FormState, formData: FormData): Promise<FormState> {
   const fullName = optionalText(formData, 'full_name')
   const businessName = optionalText(formData, 'business_name')
   const businessAddress = optionalText(formData, 'business_address')
   const businessPhone = optionalText(formData, 'business_phone')
+  const currency = optionalText(formData, 'currency')
+
+  if (currency && !isCurrency(currency)) {
+    return { error: 'Choose a valid home currency.' }
+  }
 
   let rawTaxes: unknown
   try {
@@ -70,6 +76,7 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
       business_name: businessName,
       business_address: businessAddress,
       business_phone: businessPhone,
+      currency: currency ? currency.toUpperCase() : undefined,
       taxes,
     })
     .eq('id', userId)

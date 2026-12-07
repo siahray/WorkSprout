@@ -11,7 +11,7 @@ import { AttachmentSection } from '@/components/attachments/attachment-section'
 import { PaymentForm } from './payment-form'
 import { PaymentEditDialog } from './payment-edit-dialog'
 import { StatusBadge } from '@/components/ui/status-badge'
-import { formatDate, formatDateTime, formatPercent, manilaToday, peso } from '@/lib/format'
+import { formatDate, formatDateTime, formatPercent, manilaToday, money } from '@/lib/format'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
 import { siteUrl } from '@/lib/site'
 import { extractLateFee, round2 } from '@/lib/tax'
@@ -99,7 +99,20 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
 
   return (
     <>
-      <PageHeader title={invoice.number} description={invoice.client?.name ?? undefined}>
+      <PageHeader
+        title={invoice.number}
+        description={
+          invoice.client?.name ? (
+            invoice.clientId ? (
+              <Link href={`/clients/${invoice.clientId}`} className="font-medium text-sprout-deep underline-offset-2 hover:underline">
+                {invoice.client.name}
+              </Link>
+            ) : (
+              invoice.client.name
+            )
+          ) : undefined
+        }
+      >
         <Link href="/invoices" className={`${btnSecondary} ${focus} print:hidden`}>
           All invoices
         </Link>
@@ -198,7 +211,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                     <>
                       <p className="mt-2 text-xs text-ink-2">
                         This invoice is past its due date. Apply your optional {profileLateFee.label} (
-                        {formatPercent(profileLateFee.rate)} · +{peso(round2((invoice.subtotal * profileLateFee.rate) / 100))})?
+                        {formatPercent(profileLateFee.rate)} · +{money(round2((invoice.subtotal * profileLateFee.rate) / 100), invoice.currency)})?
                       </p>
                       <div className="mt-3">
                         <ConfirmAction
@@ -228,7 +241,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                     <li key={c.id} className="space-y-2 py-3 text-sm">
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <p className="font-semibold tabular-nums">{peso(c.amount)}</p>
+                          <p className="font-semibold tabular-nums">{money(c.amount, invoice.currency)}</p>
                           <p className="text-xs text-ink-3">
                             {formatDate(c.created_at)}
                             {method ? ` · ${paymentMethodCategoryLabel(method.category)} · ${method.label}` : ''}
@@ -256,7 +269,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                             action={confirmPaymentClaim}
                             id={c.id}
                             tone="confirm"
-                            message={`Confirm this ${peso(c.amount)} payment? It will be recorded against this invoice.`}
+                            message={`Confirm this ${money(c.amount, invoice.currency)} payment? It will be recorded against this invoice.`}
                             className={`${btnPrimary} px-2.5! py-1.5! text-xs`}
                           >
                             Confirm
@@ -287,7 +300,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                 {payments.map((p) => (
                   <li key={p.id} className="flex items-start justify-between gap-3 py-2.5">
                     <div className="text-sm">
-                      <p className="font-semibold tabular-nums">{peso(p.amount)}</p>
+                      <p className="font-semibold tabular-nums">{money(p.amount, invoice.currency)}</p>
                       <p className="text-xs text-ink-3">
                         {formatDate(p.paid_at)}
                         {p.method ? ` · ${p.method}` : ''}

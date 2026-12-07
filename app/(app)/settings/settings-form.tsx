@@ -6,12 +6,14 @@ import { SubmitButton } from '@/components/ui/submit-button'
 import { coerceTaxes, extractLateFee } from '@/lib/tax'
 import { updateProfile } from './actions'
 import { alertError, alertOk, btnSecondary, card, focus, input } from '@/lib/ui'
+import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
 
 export type ProfileDefaults = {
   full_name?: string | null
   business_name?: string | null
   business_address?: string | null
   business_phone?: string | null
+  currency?: string | null
   taxes?: unknown
 }
 
@@ -86,6 +88,15 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
           </Field>
           <Field label="Address" htmlFor="business_address">
             <textarea id="business_address" name="business_address" rows={2} defaultValue={defaults.business_address ?? ''} placeholder="Street, city, postal code" className={`${input} resize-y`} />
+          </Field>
+          <Field label="Home currency" htmlFor="currency" hint="Dashboard and report totals convert to this">
+            <select id="currency" name="currency" defaultValue={normalizeCurrency(defaults.currency)} className={input}>
+              {CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
       </section>

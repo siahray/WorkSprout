@@ -9,10 +9,12 @@ import { btnPrimary, focus } from '@/lib/ui'
 // open, so every reopen starts with empty fields and no leftover error state.
 export function AddExpenseDialog({
   projects,
+  defaultCurrency = 'PHP',
   label = 'Add Expense',
   className,
 }: {
   projects: { id: string; name: string }[]
+  defaultCurrency?: string
   label?: string
   className?: string
 }) {
@@ -45,7 +47,7 @@ export function AddExpenseDialog({
         description="Link a project to track its real profit margin."
         size="xl"
       >
-        {open && <ExpenseForm projects={projects} onSuccess={close} onCancel={close} />}
+        {open && <ExpenseForm projects={projects} defaultCurrency={defaultCurrency} onSuccess={close} onCancel={close} />}
       </Modal>
     </>
   )

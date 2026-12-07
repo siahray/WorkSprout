@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { callJoinUrl, callWhen } from '@/lib/call'
-import { formatDate, nowDateInput, peso } from '@/lib/format'
+import { formatDate, money, nowDateInput } from '@/lib/format'
 import { display } from '@/lib/fonts'
 import {
   buildMonthCells,
@@ -212,7 +212,7 @@ export function PortalCalendar({ events }: { events: PortalCalendarEvent[] }) {
                     <StatusBadge status={event.invoice.status} />
                   </div>
                   <p className="mt-1 text-xs text-ink-3">
-                    Due {formatDate(event.invoice.dueDate)} · {peso(event.invoice.balance)} remaining
+                    Due {formatDate(event.invoice.dueDate)} · {money(event.invoice.balance, event.invoice.currency)} remaining
                   </p>
                 </li>
               ),

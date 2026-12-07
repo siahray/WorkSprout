@@ -10,9 +10,11 @@ import { btnGhost } from '@/lib/ui'
 export function EditExpenseDialog({
   expense,
   projects,
+  defaultCurrency = 'PHP',
 }: {
   expense: ExpenseDefaults
   projects: { id: string; name: string }[]
+  defaultCurrency?: string
 }) {
   const [open, setOpen] = useState(false)
   const close = useCallback(() => setOpen(false), [])
@@ -30,7 +32,7 @@ export function EditExpenseDialog({
         description={expense.description}
         size="xl"
       >
-        {open && <ExpenseForm expense={expense} projects={projects} onSuccess={close} onCancel={close} />}
+        {open && <ExpenseForm expense={expense} projects={projects} defaultCurrency={defaultCurrency} onSuccess={close} onCancel={close} />}
       </Modal>
     </>
   )

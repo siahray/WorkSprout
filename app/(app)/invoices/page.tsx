@@ -9,7 +9,8 @@ import { ListSearch } from '@/components/ui/list-search'
 import { Pagination } from '@/components/ui/pagination'
 import { clampedPage, pageCount, pageRange, parsePage, listHref } from '@/lib/pagination'
 import { sanitizeSearch } from '@/lib/search'
-import { formatDate, manilaToday, peso } from '@/lib/format'
+import { formatDate, manilaToday, money } from '@/lib/format'
+import { convertAmount, homeCurrency } from '@/lib/fx'
 import { btnPrimary, btnSecondary, card, focus, tableHead, th, rowHover } from '@/lib/ui'
 
 export const metadata: Metadata = {
@@ -20,11 +21,13 @@ type InvoiceRow = {
   id: string
   number: string
   status: string
+  client_id: string | null
   client_name: string | null
   issue_date: string
   due_date: string | null
   total: number | string
   balance: number | string
+  currency: string | null
 }
 
 const STATUS_FILTERS = [
@@ -63,7 +66,7 @@ export default async function InvoicesPage({
 
   let query = supabase
     .from('invoice_balances')
-    .select('id, number, status, client_name, issue_date, due_date, total, balance', { count: 'exact' })
+    .select('id, number, status, client_id, client_name, issue_date, due_date, total, balance, currency', { count: 'exact' })
 
   if (q) {
     query = query.or(`number.ilike.%${q}%,client_name.ilike.%${q}%`)
@@ -78,7 +81,7 @@ export default async function InvoicesPage({
     query.order('created_at', { ascending: false }).range(from, to),
     // Summed in the database: with pagination the page only ever sees one
     // slice of rows, and the header must keep reporting the real total owed.
-    supabase.rpc('invoice_outstanding'),
+    supabase.rpc('invoice_outstanding_by_currency'),
   ])
 
   const invoices = (data ?? []) as InvoiceRow[]
@@ -103,7 +106,31 @@ export default async function InvoicesPage({
     }
   }
 
-  const outstanding = Number(outstandingData ?? 0)
+  // Outstanding is summed per currency, then converted to the home currency so
+  // the headline stays a single honest number. When a rate is unavailable the
+  // bucket keeps its own label rather than silently distorting the total.
+  const home = await homeCurrency(supabase, claimsData.claims.sub)
+  const outstandingBuckets = (outstandingData ?? {}) as Record<string, unknown>
+  const buckets = Object.entries(outstandingBuckets)
+    .map(([currency, raw]) => ({ currency, amount: Number(raw) || 0 }))
+    .filter((b) => b.amount !== 0)
+  const hasOutstanding = buckets.length > 0
+
+  // Convert each bucket to the home currency; if any rate is unavailable the
+  // whole headline falls back to per-currency labels — never a wrong total.
+  let outstandingHome = 0
+  let allConverted = true
+  for (const bucket of buckets) {
+    const converted = await convertAmount(supabase, bucket.amount, bucket.currency, home)
+    if (converted === null) {
+      allConverted = false
+      break
+    }
+    outstandingHome += converted
+  }
+  const outstandingLabel = allConverted
+    ? money(Math.round(outstandingHome * 100) / 100, home)
+    : buckets.map((b) => money(b.amount, b.currency)).join(' + ')
   // Search and status filters stay visible when any filter is active so the
   // user can always clear or switch back when a slice has zero matches.
   const hasFilters = q !== '' || Boolean(statusFilter)
@@ -113,7 +140,7 @@ export default async function InvoicesPage({
     <>
       <PageHeader
         title="Invoices"
-        description={outstanding > 0 ? `${peso(outstanding)} outstanding across your clients.` : 'Bill tracked time and fixed fees.'}
+        description={hasOutstanding ? `${outstandingLabel} outstanding across your clients.` : 'Bill tracked time and fixed fees.'}
       >
         {total > 0 && (
           <Link
@@ -128,6 +155,9 @@ export default async function InvoicesPage({
         </Link>
         <Link href="/invoices/recurring" className={`${btnSecondary} ${focus}`}>
           Recurring
+        </Link>
+        <Link href="/invoices/rates" className={`${btnSecondary} ${focus}`}>
+          Rates
         </Link>
         <Link href="/invoices/new" className={`${btnPrimary} ${focus}`}>
           New Invoice
@@ -215,7 +245,15 @@ export default async function InvoicesPage({
                           {inv.number}
                         </Link>
                       </td>
-                      <td className="px-5 py-3.5 text-ink-2">{inv.client_name ?? '—'}</td>
+                      <td className="px-5 py-3.5 text-ink-2">
+                        {inv.client_id ? (
+                          <Link href={`/clients/${inv.client_id}`} className="underline-offset-2 hover:text-sprout-deep hover:underline">
+                            {inv.client_name ?? '—'}
+                          </Link>
+                        ) : (
+                          (inv.client_name ?? '—')
+                        )}
+                      </td>
                       <td className="px-5 py-3.5 whitespace-nowrap text-ink-3">{formatDate(inv.issue_date)}</td>
                       <td
                         className={`px-5 py-3.5 whitespace-nowrap ${
@@ -242,13 +280,13 @@ export default async function InvoicesPage({
                       {/* Total is the ask, balance is the answer. The column that
                           still needs chasing is the dark one; a settled ₱0 fades
                           out of the way. */}
-                      <td className="px-5 py-3.5 text-right tabular-nums text-ink-2">{peso(inv.total)}</td>
+                      <td className="px-5 py-3.5 text-right tabular-nums text-ink-2">{money(inv.total, inv.currency ?? 'PHP')}</td>
                       <td
                         className={`px-5 py-3.5 text-right font-semibold tabular-nums ${
                           Number(inv.balance) > 0 ? 'text-ink' : 'text-ink-4'
                         }`}
                       >
-                        {peso(inv.balance)}
+                        {money(inv.balance, inv.currency ?? 'PHP')}
                       </td>
                     </tr>
                   ))}

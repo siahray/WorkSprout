@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { attachmentPathsForParent, removeAttachmentObjects } from '@/lib/attachments-server'
 import { isExpenseCategory } from '@/lib/expenses'
+import { isCurrency } from '@/lib/currency'
 import { round2 } from '@/lib/tax'
 import { isUuid, money, optionalText, text, type FormState } from '@/lib/validation'
 
@@ -17,9 +18,11 @@ export async function createExpense(_prev: FormState, formData: FormData): Promi
   const spentOn = text(formData, 'spent_on')
   const note = optionalText(formData, 'note')
   const amount = money(formData, 'amount')
+  const currency = optionalText(formData, 'currency')
 
   if (!description) return { error: 'Describe the expense.' }
   if (!isExpenseCategory(category)) return { error: 'Choose a category.' }
+  if (currency && !isCurrency(currency)) return { error: 'Choose a valid currency.' }
   if (projectId && !isUuid(projectId)) return { error: 'That project could not be found.' }
   if (!DATE_RE.test(spentOn)) return { error: 'Enter a valid date.' }
   if (amount === null || amount <= 0) return { error: 'Enter an amount greater than zero.' }
@@ -40,6 +43,7 @@ export async function createExpense(_prev: FormState, formData: FormData): Promi
     category,
     description,
     amount: round2(amount),
+    currency: currency ? currency.toUpperCase() : undefined,
     spent_on: spentOn,
     note: note || null,
   })
@@ -62,10 +66,12 @@ export async function updateExpense(_prev: FormState, formData: FormData): Promi
   const spentOn = text(formData, 'spent_on')
   const note = optionalText(formData, 'note')
   const amount = money(formData, 'amount')
+  const currency = optionalText(formData, 'currency')
 
   if (!isUuid(id)) return { error: 'That expense could not be found.' }
   if (!description) return { error: 'Describe the expense.' }
   if (!isExpenseCategory(category)) return { error: 'Choose a category.' }
+  if (currency && !isCurrency(currency)) return { error: 'Choose a valid currency.' }
   if (projectId && !isUuid(projectId)) return { error: 'That project could not be found.' }
   if (!DATE_RE.test(spentOn)) return { error: 'Enter a valid date.' }
   if (amount === null || amount <= 0) return { error: 'Enter an amount greater than zero.' }
@@ -89,6 +95,7 @@ export async function updateExpense(_prev: FormState, formData: FormData): Promi
       category,
       description,
       amount: round2(amount),
+      currency: currency ? currency.toUpperCase() : undefined,
       spent_on: spentOn,
       note: note || null,
     })

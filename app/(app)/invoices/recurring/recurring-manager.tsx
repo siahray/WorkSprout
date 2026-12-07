@@ -8,7 +8,7 @@ import { ConfirmAction } from '@/components/ui/confirm-action'
 import { ConfirmSubmit } from '@/components/ui/confirm-submit'
 import { RecurringForm, type RecurringDefaults } from './recurring-form'
 import { deleteRecurringInvoice, setRecurringStatus } from './actions'
-import { formatDate, peso } from '@/lib/format'
+import { formatDate, money } from '@/lib/format'
 import {
   btnDanger,
   btnMango,
@@ -20,7 +20,7 @@ import {
   th,
 } from '@/lib/ui'
 
-type Template = RecurringDefaults & { clientName: string; status: string }
+type Template = RecurringDefaults & { clientName: string; clientCurrency: string; status: string }
 
 function lineTotal(lines: RecurringDefaults['lines']): number {
   return lines.reduce((sum, l) => sum + l.quantity * l.unit_rate, 0)
@@ -159,7 +159,7 @@ export function RecurringManager({
                       {formatDate(t.nextRunOn)}
                     </td>
                     <td className="px-5 py-3.5 text-right font-medium tabular-nums text-ink">
-                      {peso(lineTotal(t.lines))}
+                      {money(lineTotal(t.lines), t.clientCurrency)}
                     </td>
                     <td className="px-5 py-3.5">
                       <span

@@ -8,7 +8,7 @@ import { loadReportData } from './data'
 import { buildCashflow, buildPnl, summarizeTaxes } from '@/lib/reports'
 import { isUuid } from '@/lib/validation'
 import { addMonths, monthEnd, monthLabel, monthStart, resolveRange } from '@/lib/period'
-import { formatPercent, formatDate, nowDateInput, peso } from '@/lib/format'
+import { formatPercent, formatDate, money, nowDateInput } from '@/lib/format'
 import { btnPrimary, card, focus, input, label, rowHover, tableHead, th } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 
@@ -180,7 +180,7 @@ export default async function ReportsPage({
       {filterCard}
 
       <p className="mt-4 text-sm text-ink-3">
-        {formatDate(range.from)} – {formatDate(range.to)} · {clientName ? `Client: ${clientName}` : 'All clients'}
+        {formatDate(range.from)} – {formatDate(range.to)} · {clientName ? `Client: ${clientName}` : 'All clients'} · amounts in {data.home}
       </p>
 
       {!hasActivity ? (
@@ -199,9 +199,9 @@ export default async function ReportsPage({
               csvHref={csvHref('pnl')}
             />
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Stat label="Income" value={peso(pnl.income)} hint="Invoiced in period" accent="bg-sprout" />
-              <Stat label="Expenses" value={peso(pnl.expenses)} hint="Spent in period" accent="bg-mango" />
-              <Stat label="Net" value={peso(pnl.net)} accent="bg-ink/25" />
+              <Stat label="Income" value={money(pnl.income, data.home)} hint="Invoiced in period" accent="bg-sprout" />
+              <Stat label="Expenses" value={money(pnl.expenses, data.home)} hint="Spent in period" accent="bg-mango" />
+              <Stat label="Net" value={money(pnl.net, data.home)} accent="bg-ink/25" />
               <Stat
                 label="Margin"
                 value={pnl.margin === null ? '—' : formatPercent(pnl.margin)}
@@ -226,14 +226,14 @@ export default async function ReportsPage({
                       {pnl.rows.map((row) => (
                         <tr key={row.key} className={rowHover}>
                           <td className="px-5 py-3.5 font-medium">{row.label}</td>
-                          <td className="px-5 py-3.5 text-right tabular-nums">{peso(row.income)}</td>
-                          <td className="px-5 py-3.5 text-right tabular-nums">{peso(row.expenses)}</td>
+                          <td className="px-5 py-3.5 text-right tabular-nums">{money(row.income, data.home)}</td>
+                          <td className="px-5 py-3.5 text-right tabular-nums">{money(row.expenses, data.home)}</td>
                           <td
                             className={`px-5 py-3.5 text-right tabular-nums ${
                               row.net < 0 ? 'font-medium text-danger' : 'font-medium'
                             }`}
                           >
-                            {peso(row.net)}
+                            {money(row.net, data.home)}
                           </td>
                           <td className="px-5 py-3.5 text-right tabular-nums text-ink-2">
                             {row.margin === null ? '—' : formatPercent(row.margin)}
@@ -272,10 +272,10 @@ export default async function ReportsPage({
                       <tr key={bucket.key} className={rowHover}>
                         <td className="px-5 py-3.5 font-medium whitespace-nowrap">{monthLabel(bucket.key)}</td>
                         <td className="px-5 py-3.5 text-right tabular-nums text-sprout-deep">
-                          {peso(bucket.income)}
+                          {money(bucket.income, data.home)}
                         </td>
                         <td className="px-5 py-3.5 text-right tabular-nums text-mango-deep">
-                          {peso(bucket.expenses)}
+                          {money(bucket.expenses, data.home)}
                         </td>
                         <td className="px-5 py-3.5">
                           <div className="flex w-28 flex-col gap-1">
@@ -298,7 +298,7 @@ export default async function ReportsPage({
                             bucket.net < 0 ? 'font-medium text-danger' : 'font-medium'
                           }`}
                         >
-                          {peso(bucket.net)}
+                          {money(bucket.net, data.home)}
                         </td>
                       </tr>
                     ))}
@@ -307,10 +307,10 @@ export default async function ReportsPage({
                         Total
                       </th>
                       <td className="px-5 py-2.5 text-right font-semibold tabular-nums text-sprout-deep">
-                        {peso(cashflow.income)}
+                        {money(cashflow.income, data.home)}
                       </td>
                       <td className="px-5 py-2.5 text-right font-semibold tabular-nums text-mango-deep">
-                        {peso(cashflow.expenses)}
+                        {money(cashflow.expenses, data.home)}
                       </td>
                       <td />
                       <td
@@ -318,7 +318,7 @@ export default async function ReportsPage({
                           cashflow.net < 0 ? 'text-danger' : ''
                         }`}
                       >
-                        {peso(cashflow.net)}
+                        {money(cashflow.net, data.home)}
                       </td>
                     </tr>
                   </tbody>
@@ -348,8 +348,8 @@ export default async function ReportsPage({
                           <td className="px-5 py-3.5 text-right tabular-nums text-ink-2">
                             {formatPercent(line.rate)}
                           </td>
-                          <td className="px-5 py-3.5 text-right tabular-nums">{peso(line.sales)}</td>
-                          <td className="px-5 py-3.5 text-right tabular-nums font-medium">{peso(line.tax)}</td>
+                          <td className="px-5 py-3.5 text-right tabular-nums">{money(line.sales, data.home)}</td>
+                          <td className="px-5 py-3.5 text-right tabular-nums font-medium">{money(line.tax, data.home)}</td>
                         </tr>
                       ))}
                       <tr className="bg-canvas">
@@ -358,9 +358,9 @@ export default async function ReportsPage({
                         </th>
                         <td />
                         <td className="px-5 py-2.5 text-right font-semibold tabular-nums">
-                          {peso(tax.totalSales)}
+                          {money(tax.totalSales, data.home)}
                         </td>
-                        <td className="px-5 py-2.5 text-right font-bold tabular-nums">{peso(tax.totalTax)}</td>
+                        <td className="px-5 py-2.5 text-right font-bold tabular-nums">{money(tax.totalTax, data.home)}</td>
                       </tr>
                     </tbody>
                   </table>
@@ -370,7 +370,7 @@ export default async function ReportsPage({
               <p className="text-sm text-ink-3">No taxed invoices issued in this period.</p>
             )}
             <p className="mt-3 text-xs text-ink-3">
-              Output tax on invoices issued in the period — includes {peso(tax.untaxedSales)} of sales with
+              Output tax on invoices issued in the period — includes {money(tax.untaxedSales, data.home)} of sales with
               no tax applied. BIR pre-filled forms aren’t generated yet; this summary is the filing input.
             </p>
           </section>

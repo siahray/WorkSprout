@@ -20,8 +20,8 @@ const LINE = rgb(0.86, 0.89, 0.88)
 const moneyFmt = new Intl.NumberFormat('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const qtyFmt = new Intl.NumberFormat('en-PH', { maximumFractionDigits: 2 })
 
-function money(value: number): string {
-  return `PHP ${moneyFmt.format(Number(value) || 0)}`
+function money(value: number, currency = 'PHP'): string {
+  return `${currency} ${moneyFmt.format(Number(value) || 0)}`
 }
 
 // pdf-lib's built-in fonts are WinAnsi; normalise punctuation it cannot encode
@@ -47,6 +47,7 @@ function capitalize(value: string): string {
 }
 
 export async function buildInvoicePdf(inv: InvoiceSnapshot): Promise<Uint8Array> {
+  const invMoney = (value: number) => money(value, inv.currency)
   const doc = await PDFDocument.create()
   doc.setTitle(`Invoice ${inv.number}`)
   doc.setAuthor(inv.business.name)
@@ -178,8 +179,8 @@ export async function buildInvoicePdf(inv: InvoiceSnapshot): Promise<Uint8Array>
       lineY -= 13
     }
     drawRight(page, qtyFmt.format(item.quantity), columns.qty, y - 11, regular, 10, INK)
-    drawRight(page, money(item.unitRate), columns.rate, y - 11, regular, 10, INK)
-    drawRight(page, money(item.amount), columns.amount, y - 11, regular, 10, INK)
+    drawRight(page, invMoney(item.unitRate), columns.rate, y - 11, regular, 10, INK)
+    drawRight(page, invMoney(item.amount), columns.amount, y - 11, regular, 10, INK)
 
     y -= rowHeight
     rule(page, y, LINE, 0.5)
@@ -199,17 +200,17 @@ export async function buildInvoicePdf(inv: InvoiceSnapshot): Promise<Uint8Array>
     y -= opts.gap ?? 15
   }
 
-  row('Subtotal', money(inv.subtotal))
+  row('Subtotal', invMoney(inv.subtotal))
   for (const tax of taxLines(inv.subtotal, inv.taxes)) {
-    row(`${tax.label} (${formatPercent(tax.rate)})`, money(tax.amount))
+    row(`${tax.label} (${formatPercent(tax.rate)})`, invMoney(tax.amount))
   }
 
   page.drawLine({ start: { x: boxLeft, y: y + 5 }, end: { x: columns.amount, y: y + 5 }, thickness: 1, color: LINE })
   y -= 3
-  row('Total', money(inv.total), { bold: true, size: 12, gap: 16 })
+  row('Total', invMoney(inv.total), { bold: true, size: 12, gap: 16 })
   if (inv.amountPaid > 0) {
-    row('Amount paid', money(inv.amountPaid), { color: SPROUT })
-    row('Balance due', money(inv.balance), { bold: true, size: 12 })
+    row('Amount paid', invMoney(inv.amountPaid), { color: SPROUT })
+    row('Balance due', invMoney(inv.balance), { bold: true, size: 12 })
   }
 
   // --- Notes ------------------------------------------------------------------
