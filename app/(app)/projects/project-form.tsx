@@ -1,11 +1,13 @@
 "use client"
 
 import Link from 'next/link'
-import { useActionState } from 'react'
+import { useActionState, useRef } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import type { FormState } from '@/lib/validation'
 import { alertError, alertOk, btnSecondary, card, focus, input } from '@/lib/ui'
+import { money } from '@/lib/format'
+import { normalizeRateUnit, type RateUnit } from '@/lib/service-rates'
 
 export type ProjectDefaults = {
   id?: string
@@ -15,29 +17,56 @@ export type ProjectDefaults = {
   status?: string | null
   hourly_rate?: number | string | null
   fixed_rate?: number | string | null
+  service_rate_id?: string | null
+  revisions_included?: number | null
+}
+
+export type RateCardEntry = {
+  id: string
+  name: string
+  unit: string
+  unit_rate: number | string
+  currency: string | null
+}
+
+// Hourly-ish units prefill the hourly field; everything else is a flat price.
+function prefillTarget(unit: string): 'hourly_rate' | 'fixed_rate' {
+  const normalized = normalizeRateUnit(unit) as RateUnit
+  return normalized === 'hour' ? 'hourly_rate' : 'fixed_rate'
 }
 
 export function ProjectForm({
   action,
   clients,
+  rates = [],
   defaults = {},
   submitLabel = 'Save project',
   cancelHref,
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>
   clients: { id: string; name: string }[]
+  rates?: RateCardEntry[]
   defaults?: ProjectDefaults
   submitLabel?: string
   cancelHref: string
 }) {
   const [state, formAction, pending] = useActionState(action, {})
+  const hourlyRef = useRef<HTMLInputElement>(null)
+  const fixedRef = useRef<HTMLInputElement>(null)
+
+  function pickRate(rateId: string) {
+    const rate = rates.find((r) => r.id === rateId)
+    if (!rate) return
+    const target = prefillTarget(rate.unit) === 'hourly_rate' ? hourlyRef : fixedRef
+    if (target.current) target.current.value = String(rate.unit_rate)
+  }
 
   return (
     <form action={formAction} aria-busy={pending} className={`${card} space-y-5 p-6`}>
       {defaults.id && <input type="hidden" name="id" value={defaults.id} />}
 
       <div className="grid gap-5 sm:grid-cols-2">
-        <Field label="Project name" htmlFor="name">
+        <Field label="Project Name" htmlFor="name">
           <input
             id="name"
             name="name"
@@ -79,7 +108,7 @@ export function ProjectForm({
         />
       </Field>
 
-      <div className="grid gap-5 sm:grid-cols-3">
+      <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Status" htmlFor="status">
           <select id="status" name="status" defaultValue={defaults.status ?? 'active'} className={input}>
             <option value="active">Active</option>
@@ -88,10 +117,34 @@ export function ProjectForm({
             <option value="archived">Archived</option>
           </select>
         </Field>
-        <Field label="Hourly rate (₱)" htmlFor="hourly_rate" hint="Optional">
+        {rates.length > 0 && (
+          <Field
+            label="Rate Card"
+            htmlFor="service_rate_id"
+            hint="Optional — links a rate and fills its price below"
+          >
+            <select
+              id="service_rate_id"
+              name="service_rate_id"
+              defaultValue={defaults.service_rate_id ?? ''}
+              onChange={(event) => pickRate(event.target.value)}
+              className={input}
+            >
+              <option value="">None</option>
+              {rates.map((rate) => (
+                <option key={rate.id} value={rate.id}>
+                  {rate.name} — {money(rate.unit_rate, rate.currency ?? 'PHP')}
+                  {normalizeRateUnit(rate.unit) !== 'unit' ? ` / ${normalizeRateUnit(rate.unit)}` : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
+        <Field label="Hourly Rate" htmlFor="hourly_rate" hint="Optional">
           <input
             id="hourly_rate"
             name="hourly_rate"
+            ref={hourlyRef}
             type="number"
             min="0"
             step="0.01"
@@ -100,15 +153,28 @@ export function ProjectForm({
             className={input}
           />
         </Field>
-        <Field label="Fixed amount (₱)" htmlFor="fixed_rate" hint="Optional">
+        <Field label="Fixed Amount" htmlFor="fixed_rate" hint="Optional">
           <input
             id="fixed_rate"
             name="fixed_rate"
+            ref={fixedRef}
             type="number"
             min="0"
             step="0.01"
             defaultValue={defaults.fixed_rate != null ? String(defaults.fixed_rate) : ''}
             placeholder="0.00"
+            className={input}
+          />
+        </Field>
+        <Field label="Revisions Included" htmlFor="revisions_included" hint="Optional — blank means untracked">
+          <input
+            id="revisions_included"
+            name="revisions_included"
+            type="number"
+            min="0"
+            step="1"
+            defaultValue={defaults.revisions_included != null ? String(defaults.revisions_included) : ''}
+            placeholder="e.g. 3"
             className={input}
           />
         </Field>

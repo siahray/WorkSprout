@@ -32,7 +32,16 @@ function readProject(formData: FormData) {
     fixedRate: fixedRaw ? money(formData, 'fixed_rate') : null,
     hourlyRaw,
     fixedRaw,
+    serviceRateId: optionalText(formData, 'service_rate_id'),
+    revisionsIncludedRaw: text(formData, 'revisions_included'),
   }
+}
+
+function revisionsIncluded(raw: string): number | null | 'invalid' {
+  if (!raw) return null
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n < 0 || n > 100) return 'invalid'
+  return n
 }
 
 function validateRates(values: ReturnType<typeof readProject>): string | null {
@@ -43,6 +52,17 @@ function validateRates(values: ReturnType<typeof readProject>): string | null {
 
 // Both rates are kept side by side: the hourly rate is never wiped when a fixed
 // amount is set, so a project can track hourly value and bill a fixed price.
+// Rate-card links are validated through an RLS-scoped read so a hand-built
+// request can't attach someone else's rate (or a deleted one) to a project.
+async function rateCardEntryExists(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  id: string,
+): Promise<boolean> {
+  if (!isUuid(id)) return false
+  const { data } = await supabase.from('service_rates').select('id').eq('id', id).maybeSingle()
+  return Boolean(data)
+}
+
 function rateColumns(values: ReturnType<typeof readProject>) {
   return { hourly_rate: values.hourlyRate, fixed_rate: values.fixedRate }
 }
@@ -54,6 +74,8 @@ export async function createProject(_prev: FormState, formData: FormData): Promi
   if (!isUuid(values.client_id)) return { error: 'Choose a client for this project.' }
   const rateError = validateRates(values)
   if (rateError) return { error: rateError }
+  const revisions = revisionsIncluded(values.revisionsIncludedRaw)
+  if (revisions === 'invalid') return { error: 'Enter a whole number of included revisions, or leave it blank.' }
 
   const supabase = await createClient()
   const { data } = await supabase.auth.getClaims()
@@ -71,6 +93,10 @@ export async function createProject(_prev: FormState, formData: FormData): Promi
   if (!clientRow) return { error: 'Choose a client for this project.' }
   if (clientRow.archived_at) return { error: 'That client is archived — restore them first.' }
 
+  if (values.serviceRateId && !(await rateCardEntryExists(supabase, values.serviceRateId))) {
+    return { error: 'That rate could not be found.' }
+  }
+
   const { data: inserted, error } = await supabase
     .from('projects')
     .insert({
@@ -79,6 +105,8 @@ export async function createProject(_prev: FormState, formData: FormData): Promi
       name: values.name,
       description: values.description,
       status: values.status,
+      service_rate_id: values.serviceRateId && isUuid(values.serviceRateId) ? values.serviceRateId : null,
+      revisions_included: revisions,
       ...rateColumns(values),
     })
     .select('id')
@@ -102,14 +130,24 @@ export async function updateProject(_prev: FormState, formData: FormData): Promi
   if (!values.name) return { error: 'Project name is required.' }
   const rateError = validateRates(values)
   if (rateError) return { error: rateError }
+  const revisions = revisionsIncluded(values.revisionsIncludedRaw)
+  if (revisions === 'invalid') return { error: 'Enter a whole number of included revisions, or leave it blank.' }
 
   const supabase = await createClient()
+
+  if (values.serviceRateId && !(await rateCardEntryExists(supabase, values.serviceRateId))) {
+    return { error: 'That rate could not be found.' }
+  }
+
   const { error } = await supabase
     .from('projects')
     .update({
       name: values.name,
       description: values.description,
       status: values.status,
+      service_rate_id:
+        values.serviceRateId && isUuid(values.serviceRateId) ? values.serviceRateId : null,
+      revisions_included: revisions,
       ...rateColumns(values),
     })
     .eq('id', id)
@@ -636,3 +674,4 @@ export async function moveSubtask(_prev: FormState, formData: FormData): Promise
   revalidatePath('/focus')
   return { ok: 'Subtask reordered.' }
 }
+
