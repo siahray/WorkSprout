@@ -33,7 +33,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
   const { data: client } = await supabase.from('clients').select('*').eq('id', id).maybeSingle()
   if (!client) notFound()
 
-  const [projectsRes, invoicesRes] = await Promise.all([
+  const [projectsRes, invoicesRes, quotationsRes] = await Promise.all([
     supabase
       .from('projects')
       .select('id, name, status, hourly_rate, fixed_rate')
@@ -41,13 +41,26 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
       .order('created_at', { ascending: false }),
     supabase
       .from('invoice_balances')
-      .select('id, number, status, total, balance, issue_date')
+      .select('id, number, status, total, balance, currency, issue_date')
       .eq('client_id', id)
       .order('created_at', { ascending: false }),
+    supabase
+      .from('quotations')
+      .select('id, number, status, total, currency, issue_date, valid_until')
+      .eq('client_id', id)
+      .order('created_at', { ascending: false })
+      .limit(10),
   ])
 
   const projects = projectsRes.data ?? []
   const invoices = invoicesRes.data ?? []
+  const quotations = quotationsRes.data ?? []
+  const projectIds = projects.map((p) => p.id)
+  const { data: openRevisions } = projectIds.length
+    ? await supabase.from('project_revisions').select('project_id').in('project_id', projectIds).eq('status', 'open')
+    : { data: [] as { project_id: string }[] }
+  const openRevisionProjects = new Set((openRevisions ?? []).map((r) => r.project_id))
+  const clientCurrency = normalizeCurrency(client.currency)
 
   return (
     <>
@@ -92,12 +105,18 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                     <span className="flex items-center gap-3">
                       <span className="text-xs text-ink-3 tabular-nums">
                         {[
-                          p.hourly_rate != null ? `${peso(p.hourly_rate)}/hr` : null,
-                          p.fixed_rate != null ? `${peso(p.fixed_rate)} fixed` : null,
+                          p.hourly_rate != null ? `${money(p.hourly_rate, clientCurrency)}/hr` : null,
+                          p.fixed_rate != null ? `${money(p.fixed_rate, clientCurrency)} fixed` : null,
                         ]
                           .filter(Boolean)
                           .join(' · ') || 'No rate'}
                       </span>
+                      {openRevisionProjects.has(p.id) && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-mango-wash px-2.5 py-1 text-[11px] font-semibold text-mango-deep">
+                          <span className="h-1.5 w-1.5 rounded-full bg-mango" aria-hidden="true" />
+                          Revision Active
+                        </span>
+                      )}
                       <StatusBadge status={p.status ?? 'active'} />
                     </span>
                   </Link>

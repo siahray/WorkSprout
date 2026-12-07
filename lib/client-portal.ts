@@ -29,12 +29,30 @@ export function normalizePortalCode(raw: string): string {
 
 export type PortalTask = { title: string; status: string; dueDate: string | null }
 export type PortalPhase = { title: string; tasks: PortalTask[] }
+export type PortalRevisionComment = {
+  id: string
+  authorType: 'client' | 'freelancer'
+  authorName: string | null
+  body: string
+  createdAt: string
+}
+export type PortalRevision = {
+  id: string
+  status: 'open' | 'closed'
+  note: string | null
+  createdAt: string
+  closedAt: string | null
+  comments: PortalRevisionComment[]
+}
 export type PortalProject = {
+  id: string
   name: string
   status: string
   description: string | null
   phases: PortalPhase[]
   unphasedTasks: PortalTask[]
+  revisionsIncluded: number | null
+  revisions: PortalRevision[]
 }
 export type PortalInvoice = {
   number: string
@@ -43,6 +61,7 @@ export type PortalInvoice = {
   dueDate: string | null
   total: number
   balance: number
+  currency: string
   publicToken: string
 }
 export type PortalCall = { title: string; scheduledAt: string; durationMinutes: number; location: string | null }
@@ -66,11 +85,21 @@ type PortalPayload = {
   client: { name: string; company: string | null }
   business: { business_name: string | null; full_name: string | null; email: string | null }
   projects: {
+    id?: string
     name: string
     status: string
     description: string | null
     phases: { title: string; tasks: { title: string; status: string; due_date: string | null }[] }[]
     unphased_tasks: { title: string; status: string; due_date: string | null }[]
+    revisions_included?: number | null
+    revisions?: {
+      id: string
+      status: string
+      note: string | null
+      created_at: string
+      closed_at: string | null
+      comments?: { id: string; author_type: string; author_name: string | null; body: string; created_at: string }[]
+    }[]
   }[]
   invoices: {
     number: string
@@ -79,6 +108,7 @@ type PortalPayload = {
     due_date: string | null
     total: unknown
     balance: unknown
+    currency?: string | null
     public_token: string
   }[]
   calls?: { title: string; scheduled_at: string; duration_minutes: unknown; location: string | null }[]
@@ -105,6 +135,7 @@ export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | nu
       email: str(p.business.email),
     },
     projects: (p.projects ?? []).map((pr) => ({
+      id: pr.id ?? '',
       name: pr.name,
       status: pr.status,
       description: str(pr.description),
@@ -117,6 +148,21 @@ export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | nu
         status: t.status,
         dueDate: t.due_date ?? null,
       })),
+      revisionsIncluded: pr.revisions_included ?? null,
+      revisions: (pr.revisions ?? []).map((r) => ({
+        id: r.id,
+        status: r.status === 'open' ? 'open' : 'closed',
+        note: str(r.note),
+        createdAt: r.created_at,
+        closedAt: r.closed_at ?? null,
+        comments: (r.comments ?? []).map((cm) => ({
+          id: cm.id,
+          authorType: cm.author_type === 'freelancer' ? 'freelancer' : 'client',
+          authorName: str(cm.author_name),
+          body: cm.body,
+          createdAt: cm.created_at,
+        })),
+      })),
     })),
     invoices: (p.invoices ?? []).map((inv) => ({
       number: inv.number,
@@ -125,6 +171,7 @@ export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | nu
       dueDate: inv.due_date,
       total: Number(inv.total) || 0,
       balance: Number(inv.balance) || 0,
+      currency: inv.currency || 'PHP',
       publicToken: inv.public_token,
     })),
     calls,

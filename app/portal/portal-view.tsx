@@ -1,19 +1,20 @@
 'use client'
 
-import { useState } from 'react'
+import { startTransition, useActionState, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { LogoMark } from '@/components/logo-mark'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ProgressBar } from '@/components/ui/progress-bar'
-import { formatDate, peso } from '@/lib/format'
+import { formatDate, formatDateTime, money } from '@/lib/format'
 import { callJoinUrl, callWhen } from '@/lib/call'
 import { portalCalendarEvents, lastDeliverableDue } from '@/lib/portal-calendar'
-import { card, btnSecondary, focus, meta, rowHover, tableHead, th } from '@/lib/ui'
+import { alertError, alertOk, btnMango, btnSecondary, card, focus, input, meta, rowHover, tableHead, th } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 import type { PortalProject, PortalSnapshot, PortalTask } from '@/lib/client-portal'
 import { PortalCalendar } from './portal-calendar'
+import { refreshPortalSnapshot, submitRevisionComment, type RevisionCommentState } from './actions'
 
 function TaskRow({ task }: { task: PortalTask }) {
   return (
@@ -37,6 +38,7 @@ function ProjectRow({ project, href }: { project: PortalProject; href: string })
     project.phases.reduce((n, ph) => n + ph.tasks.filter((t) => t.status === 'done').length, 0) +
     project.unphasedTasks.filter((t) => t.status === 'done').length
   const delivery = projectDelivery(project)
+  const activeRevision = project.revisions.some((r) => r.status === 'open')
 
   return (
     <Link
@@ -50,10 +52,16 @@ function ProjectRow({ project, href }: { project: PortalProject; href: string })
           <span className="block text-xs text-ink-3">Delivery {formatDate(delivery)}</span>
         )}
       </span>
-      <span className="flex items-center gap-3">
+      <span className="flex flex-wrap items-center justify-end gap-3">
         <span className="hidden text-xs text-ink-3 tabular-nums sm:inline">
           {doneTasks} / {totalTasks} tasks
         </span>
+        {activeRevision && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-mango-wash px-2.5 py-1 text-[11px] font-semibold text-mango-deep">
+            <span className="h-1.5 w-1.5 rounded-full bg-mango" aria-hidden="true" />
+            Revision active
+          </span>
+        )}
         <StatusBadge status={project.status} />
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-ink-4">
           <path d="m9 18 6-6-6-6" />
@@ -63,11 +71,71 @@ function ProjectRow({ project, href }: { project: PortalProject; href: string })
   )
 }
 
-function ProjectDetailView({ project, backHref }: { project: PortalProject; backHref: string }) {
+function RevisionCommentForm({
+  projectId,
+  revisionId,
+  onSent,
+}: {
+  projectId: string
+  revisionId: string
+  onSent: () => void
+}) {
+  const formRef = useRef<HTMLFormElement>(null)
+  const [state, formAction, pending] = useActionState(
+    async (prev: RevisionCommentState, formData: FormData) => {
+      const result = await submitRevisionComment(prev, formData)
+      if (result.ok) {
+        formRef.current?.reset()
+        onSent()
+      }
+      return result
+    },
+    {},
+  )
+
+  return (
+    <form ref={formRef} action={formAction} className="mt-3 space-y-2">
+      <input type="hidden" name="project_id" value={projectId} />
+      <input type="hidden" name="revision_id" value={revisionId} />
+      <label htmlFor={`revision-note-${revisionId}`} className="sr-only">
+        Revision request
+      </label>
+      <textarea
+        id={`revision-note-${revisionId}`}
+        name="body"
+        required
+        maxLength={2000}
+        rows={3}
+        placeholder="Describe what needs to be revised…"
+        className={`${input} resize-y`}
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" disabled={pending} className={`${btnMango} ${focus}`}>
+          {pending ? 'Sending…' : 'Send revision note'}
+        </button>
+        {state.error && <p role="alert" className={alertError}>{state.error}</p>}
+        {state.ok && <p className={alertOk}>{state.ok}</p>}
+      </div>
+    </form>
+  )
+}
+
+function ProjectDetailView({
+  project,
+  backHref,
+  onRefresh,
+}: {
+  project: PortalProject
+  backHref: string
+  onRefresh: () => void
+}) {
   const totalTasks = project.phases.reduce((n, ph) => n + ph.tasks.length, 0) + project.unphasedTasks.length
   const doneTasks =
     project.phases.reduce((n, ph) => n + ph.tasks.filter((t) => t.status === 'done').length, 0) +
     project.unphasedTasks.filter((t) => t.status === 'done').length
+  const used = project.revisions.length
+  const included = project.revisionsIncluded
+  const extra = included != null ? Math.max(0, used - included) : 0
 
   return (
     <div className="space-y-8">
@@ -130,6 +198,84 @@ function ProjectDetailView({ project, backHref }: { project: PortalProject; back
           )}
         </div>
       )}
+
+      <section className={`${card} p-6`}>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-bold tracking-tight">Revision rounds</h2>
+            <p className="mt-1 text-sm text-ink-2">
+              When a revision round is open, tell us exactly what needs to change.
+            </p>
+          </div>
+          {included != null && (
+            <p className="text-sm text-ink-3 tabular-nums">
+              {Math.min(used, included)} of {included} included
+              {extra > 0 ? ` · ${extra} extra` : ''}
+            </p>
+          )}
+        </div>
+
+        {extra > 0 && (
+          <p className="mt-3 rounded-lg bg-mango-wash px-3 py-2 text-sm font-medium text-mango-deep">
+            This project has {extra} extra revision round{extra === 1 ? '' : 's'} beyond the included amount. Extra rounds may be billed separately.
+          </p>
+        )}
+
+        {project.revisions.length === 0 ? (
+          <p className="mt-4 text-sm text-ink-3">No revision rounds yet.</p>
+        ) : (
+          <ul className="mt-4 space-y-4">
+            {project.revisions.map((revision, index) => {
+              const roundNumber = project.revisions.length - index
+              const isOpen = revision.status === 'open'
+              return (
+                <li key={revision.id} className="rounded-control border border-line bg-canvas/40 p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-semibold text-ink">Round {roundNumber}</p>
+                    <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${isOpen ? 'bg-mango-wash text-mango-deep' : 'bg-canvas text-ink-3'}`}>
+                      {isOpen ? 'Open for feedback' : 'Closed'}
+                    </span>
+                    {included != null && roundNumber > included && (
+                      <span className="rounded-full bg-danger-wash px-2 py-0.5 text-[11px] font-semibold text-danger">Extra</span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-sm text-ink-2">{revision.note ?? 'Revision round'}</p>
+                  <p className="mt-1 text-xs text-ink-3">
+                    Opened {formatDateTime(revision.createdAt)}
+                    {revision.closedAt ? ` · Closed ${formatDateTime(revision.closedAt)}` : ''}
+                  </p>
+
+                  {revision.comments.length > 0 && (
+                    <ul className="mt-3 space-y-2 border-t border-line pt-3">
+                      {revision.comments.map((comment) => (
+                        <li key={comment.id} className="text-sm">
+                          <p className="text-xs text-ink-3">
+                            <span className="font-semibold text-ink-2">
+                              {comment.authorName ?? (comment.authorType === 'client' ? 'You' : 'Team')}
+                            </span>
+                            {' · '}
+                            {formatDateTime(comment.createdAt)}
+                          </p>
+                          <p className="mt-0.5 whitespace-pre-wrap text-ink-2">{comment.body}</p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {isOpen ? (
+                    <div className="mt-3 border-t border-line pt-3">
+                      <p className="text-xs font-medium text-ink-3">What needs to be revised?</p>
+                      <RevisionCommentForm projectId={project.id} revisionId={revision.id} onSent={onRefresh} />
+                    </div>
+                  ) : (
+                    revision.comments.length === 0 && <p className="mt-3 border-t border-line pt-3 text-xs text-ink-3">No comments on this round.</p>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </section>
     </div>
   )
 }
@@ -148,24 +294,49 @@ function EmptyBlock({ children }: { children: string }) {
   return <div className={`${card} p-6 text-center text-sm text-ink-2`}>{children}</div>
 }
 
-export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; onReset: () => void }) {
+export function PortalView({
+  snapshot: initial,
+  onReset,
+}: {
+  snapshot: PortalSnapshot
+  onReset: () => void
+}) {
+  const [snapshot, setSnapshot] = useState(initial)
+  const [prevInitial, setPrevInitial] = useState(initial)
+  if (prevInitial !== initial) {
+    setPrevInitial(initial)
+    setSnapshot(initial)
+  }
   const { client, business, projects, invoices, calls, nextCall, announcements } = snapshot
   const searchParams = useSearchParams()
   const [confirmReset, setConfirmReset] = useState(false)
   const projectParam = searchParams.get('project')
   const selectedProject = projectParam !== null ? projects[Number(projectParam)] : undefined
 
+  function refresh() {
+    startTransition(async () => {
+      const next = await refreshPortalSnapshot()
+      if (next) setSnapshot(next)
+    })
+  }
+
   if (selectedProject) {
     return (
       <div className="mx-auto w-full min-h-screen max-w-6xl px-4 py-10 sm:py-16">
-        <ProjectDetailView project={selectedProject} backHref="/portal" />
+        <ProjectDetailView project={selectedProject} backHref="/portal" onRefresh={refresh} />
       </div>
     )
   }
 
-  const outstanding = invoices
-    .filter((inv) => inv.status === 'sent' || inv.status === 'partial')
-    .reduce((sum, inv) => sum + inv.balance, 0)
+  // Invoices can be billed in different currencies; sum per currency rather
+  // than adding pesos to dollars.
+  const outstandingByCurrency = new Map<string, number>()
+  for (const inv of invoices) {
+    if (inv.status !== 'sent' && inv.status !== 'partial') continue
+    outstandingByCurrency.set(inv.currency, (outstandingByCurrency.get(inv.currency) ?? 0) + inv.balance)
+  }
+  const outstandingLabel =
+    [...outstandingByCurrency.entries()].map(([cur, sum]) => money(sum, cur)).join(' + ') || money(0)
   const activeProjects = projects.filter((p) => p.status === 'active').length
   const calendarEvents = portalCalendarEvents(calls, invoices)
 
@@ -246,7 +417,7 @@ export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; on
       )}
 
       <dl className={`${card} grid grid-cols-1 divide-y divide-line overflow-hidden sm:grid-cols-3 sm:divide-y-0 sm:divide-x`}>
-        <LedgerCell label="Outstanding balance" value={peso(outstanding)} />
+        <LedgerCell label="Outstanding balance" value={outstandingLabel} />
         <LedgerCell label="Active projects" value={String(activeProjects)} />
         <LedgerCell label="Next call" value={nextCall ? formatDate(nextCall.scheduledAt) : '—'} />
       </dl>
@@ -330,8 +501,8 @@ export function PortalView({ snapshot, onReset }: { snapshot: PortalSnapshot; on
                       </td>
                       <td className="px-5 py-3.5 text-ink-2">{formatDate(inv.issueDate)}</td>
                       <td className="px-5 py-3.5 text-ink-2">{inv.dueDate ? formatDate(inv.dueDate) : '—'}</td>
-                      <td className="px-5 py-3.5 text-right tabular-nums">{peso(inv.total)}</td>
-                      <td className="px-5 py-3.5 text-right tabular-nums font-medium">{peso(inv.balance)}</td>
+                      <td className="px-5 py-3.5 text-right tabular-nums">{money(inv.total, inv.currency)}</td>
+                      <td className="px-5 py-3.5 text-right tabular-nums font-medium">{money(inv.balance, inv.currency)}</td>
                       <td className="px-5 py-3.5 text-right">
                         <StatusBadge status={inv.status} />
                       </td>
