@@ -61,6 +61,11 @@ const groups: { label: string; links: NavLink[] }[] = [
         icon: 'M6 2h9l5 5v15H6V2Zm8 0v5h5M9 13h6M9 17h6',
       },
       {
+        href: '/quotations',
+        label: 'Quotations',
+        icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6Zm0 0v6h6M9 13h6M9 17h4',
+      },
+      {
         href: '/expenses',
         label: 'Expenses',
         icon: 'M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z M14 8H8 M16 12H8 M13 16H8',

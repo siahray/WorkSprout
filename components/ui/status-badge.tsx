@@ -25,6 +25,10 @@ const styles: Record<string, string> = {
   pending: 'bg-mango-wash text-mango-deep',
   confirmed: 'bg-sprout-wash text-sprout-deep',
   rejected: 'bg-danger-wash text-danger',
+  // quotation
+  accepted: 'bg-sprout-wash text-sprout-deep',
+  declined: 'bg-danger-wash text-danger',
+  converted: 'bg-canvas text-ink-2',
 }
 
 const dots: Record<string, string> = {
@@ -43,6 +47,9 @@ const dots: Record<string, string> = {
   pending: 'bg-mango',
   confirmed: 'bg-sprout',
   rejected: 'bg-danger',
+  accepted: 'bg-sprout',
+  declined: 'bg-danger',
+  converted: 'bg-ink-4',
 }
 
 export function StatusBadge({ status }: { status: string }) {

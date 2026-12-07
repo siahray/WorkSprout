@@ -126,6 +126,42 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           </section>
 
           <section>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-lg font-bold tracking-tight">Quotations</h2>
+              {!client.archived_at && (
+                <Link href={`/quotations/new?client_id=${id}`} className={`text-sm font-semibold text-sprout-deep hover:underline ${focus}`}>
+                  New quotation
+                </Link>
+              )}
+            </div>
+            {quotations.length === 0 ? (
+              <div className={`${card} p-6 text-sm text-ink-2`}>No quotations for this client yet.</div>
+            ) : (
+              <div className={`${card} divide-y divide-line`}>
+                {quotations.map((q) => (
+                  <Link
+                    key={q.id}
+                    href={`/quotations/${q.id}`}
+                    className={`flex items-center justify-between gap-4 px-5 py-3 hover:bg-canvas/60 ${focus}`}
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium">{q.number}</span>
+                      <span className="block text-xs text-ink-3">
+                        {formatDate(q.issue_date)}
+                        {q.valid_until ? ` · valid until ${formatDate(q.valid_until)}` : ''}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-3">
+                      <span className="text-sm font-medium tabular-nums">{money(q.total, normalizeCurrency(q.currency))}</span>
+                      <StatusBadge status={q.status} />
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <section>
             <h2 className="mb-3 text-lg font-bold tracking-tight">Invoices</h2>
             {invoices.length === 0 ? (
               <div className={`${card} p-6 text-sm text-ink-2`}>No invoices for this client yet.</div>
