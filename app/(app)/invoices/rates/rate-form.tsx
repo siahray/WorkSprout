@@ -1,10 +1,11 @@
 'use client'
 
-import { useActionState, useEffect } from 'react'
+import Link from 'next/link'
+import { useActionState } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import type { FormState } from '@/lib/validation'
-import { alertError, alertOk, btnSecondary, card, focus, input } from '@/lib/ui'
+import { alertError, btnSecondary, card, focus, input } from '@/lib/ui'
 import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
 import { RATE_UNITS, normalizeRateUnit } from '@/lib/service-rates'
 
@@ -21,20 +22,15 @@ export function RateForm({
   defaults = {},
   defaultCurrency = 'PHP',
   submitLabel = 'Save rate',
-  onSuccess,
-  onCancel,
+  cancelHref = '/invoices/rates',
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>
   defaults?: RateDefaults
   defaultCurrency?: string
   submitLabel?: string
-  onSuccess?: () => void
-  onCancel?: () => void
+  cancelHref?: string
 }) {
   const [state, formAction, pending] = useActionState(action, {})
-  useEffect(() => {
-    if (state.ok) onSuccess?.()
-  }, [state, onSuccess])
 
   return (
     <form action={formAction} aria-busy={pending} className={`${card} space-y-5 p-6`}>
@@ -98,15 +94,11 @@ export function RateForm({
           {state.error}
         </p>
       )}
-      {state.ok && <p className={alertOk}>{state.ok}</p>}
-
       <div className="flex flex-wrap items-center gap-3 pt-1">
         <SubmitButton>{submitLabel}</SubmitButton>
-        {onCancel && (
-          <button type="button" onClick={onCancel} className={`${btnSecondary} ${focus}`}>
-            Cancel
-          </button>
-        )}
+        <Link href={cancelHref} className={`${btnSecondary} ${focus}`}>
+          Cancel
+        </Link>
       </div>
     </form>
   )
