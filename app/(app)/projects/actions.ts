@@ -675,3 +675,169 @@ export async function moveSubtask(_prev: FormState, formData: FormData): Promise
   return { ok: 'Subtask reordered.' }
 }
 
+// --- Templates & duplication ---------------------------------------------------
+
+// Snapshot a project's setup (name, description, rates) as a reusable template.
+// Phases, tasks, and clients are deliberately not copied — a template is a
+// starting point, not a clone.
+export async function saveProjectAsTemplate(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That project could not be found.' }
+
+  const supabase = await createClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { data: project } = await supabase
+    .from('projects')
+    .select('name, description, hourly_rate, fixed_rate')
+    .eq('id', id)
+    .maybeSingle()
+  if (!project) return { error: 'That project could not be found.' }
+
+  const { error } = await supabase.from('project_templates').insert({
+    user_id: userId,
+    name: project.name,
+    description: project.description,
+    hourly_rate: project.hourly_rate,
+    fixed_rate: project.fixed_rate,
+  })
+
+  if (error) {
+    logError('save project template failed', { error })
+    return { error: 'Could not save the template — please try again.' }
+  }
+
+  revalidatePath('/projects')
+  return { ok: `"${project.name}" saved as a template.` }
+}
+
+export async function deleteProjectTemplate(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That template could not be found.' }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('project_templates')
+    .delete()
+    .eq('id', id)
+    .select('id')
+    .maybeSingle()
+
+  if (error) {
+    logError('delete project template failed', { error })
+    return { error: 'Could not delete the template — please try again.' }
+  }
+  if (!data) return { error: 'That template could not be found.' }
+
+  revalidatePath('/projects')
+  return { ok: 'Template deleted.' }
+}
+
+// Clone a project including its phases, tasks, and subtasks. Progress resets:
+// every copied task starts as `todo` with no due date, and the project itself
+// reopens as active — a duplicate is a fresh start with the same shape.
+export async function duplicateProject(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That project could not be found.' }
+
+  const supabase = await createClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { data: project } = await supabase
+    .from('projects')
+    .select('client_id, name, description, hourly_rate, fixed_rate, service_rate_id')
+    .eq('id', id)
+    .maybeSingle()
+  if (!project) return { error: 'That project could not be found.' }
+
+  const { data: newProject, error: projectError } = await supabase
+    .from('projects')
+    .insert({
+      user_id: userId,
+      client_id: project.client_id,
+      name: `${project.name} (copy)`.slice(0, 200),
+      description: project.description,
+      status: 'active',
+      hourly_rate: project.hourly_rate,
+      fixed_rate: project.fixed_rate,
+      service_rate_id: project.service_rate_id,
+    })
+    .select('id')
+    .single()
+  if (projectError || !newProject) {
+    logError('duplicate project failed', { error: projectError })
+    return { error: 'Could not duplicate the project — please try again.' }
+  }
+  const newProjectId = newProject.id as string
+
+  const [{ data: tasks }, { data: subtasks }] = await Promise.all([
+    supabase
+      .from('tasks')
+      .select('id, title, status, phase_id, position')
+      .eq('project_id', id)
+      .order('position', { ascending: true })
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('subtasks')
+      .select('id, title, status, parent_task_id, position')
+      .eq('project_id', id)
+      .order('position', { ascending: true })
+      .order('created_at', { ascending: true }),
+  ])
+
+  // Phases first so tasks can point at their copies. Old→new id maps are built
+  // row by row because PostgREST does not guarantee returned order matches
+  // the insert order we need for parent lookups.
+  const phaseIdMap = new Map<string, string>()
+  const oldPhases = await supabase
+    .from('phases')
+    .select('id, title, position')
+    .eq('project_id', id)
+    .order('position', { ascending: true })
+    .order('created_at', { ascending: true })
+  for (const phase of oldPhases.data ?? []) {
+    const { data: copy } = await supabase
+      .from('phases')
+      .insert({ project_id: newProjectId, title: phase.title, position: phase.position })
+      .select('id')
+      .single()
+    if (copy) phaseIdMap.set(phase.id, copy.id as string)
+  }
+
+  const taskIdMap = new Map<string, string>()
+  for (const task of tasks ?? []) {
+    const { data: copy } = await supabase
+      .from('tasks')
+      .insert({
+        project_id: newProjectId,
+        phase_id: task.phase_id ? (phaseIdMap.get(task.phase_id) ?? null) : null,
+        title: task.title,
+        status: 'todo',
+        position: task.position,
+      })
+      .select('id')
+      .single()
+    if (copy) taskIdMap.set(task.id, copy.id as string)
+  }
+
+  for (const sub of subtasks ?? []) {
+    const parentId = taskIdMap.get(sub.parent_task_id)
+    if (!parentId) continue
+    await supabase.from('subtasks').insert({
+      project_id: newProjectId,
+      parent_task_id: parentId,
+      title: sub.title,
+      status: 'todo',
+      position: sub.position,
+    })
+  }
+
+  revalidatePath('/projects')
+  revalidatePath(`/projects/${newProjectId}`)
+  redirect(`/projects/${newProjectId}`)
+}
+

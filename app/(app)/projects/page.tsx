@@ -9,8 +9,11 @@ import { ListSearch } from '@/components/ui/list-search'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { listHref } from '@/lib/pagination'
 import { sanitizeSearch } from '@/lib/search'
-import { peso } from '@/lib/format'
-import { btnPrimary, btnSecondary, card, focus, tableHead, th, rowHover } from '@/lib/ui'
+import { money } from '@/lib/format'
+import { ConfirmAction } from '@/components/ui/confirm-action'
+import { deleteProjectTemplate } from './actions'
+import { btnPrimary, btnSecondary, btnGhost, card, focus, tableHead, th, rowHover } from '@/lib/ui'
+import { display } from '@/lib/fonts'
 
 export const metadata: Metadata = {
   title: 'Projects · WorkSprout',
@@ -22,7 +25,7 @@ type ProjectRow = {
   status: string | null
   hourly_rate: number | string | null
   fixed_rate: number | string | null
-  client: { name: string } | null
+  client: { name: string; currency: string | null } | null
 }
 
 type TaskCountRow = {
@@ -62,9 +65,10 @@ function projectStage(project: ProjectRow, stats: TaskStats | undefined): Exclud
 }
 
 function rateLabel(p: ProjectRow): string {
+  const currency = p.client?.currency ?? 'PHP'
   const parts = []
-  if (p.hourly_rate != null) parts.push(`${peso(p.hourly_rate)}/hr`)
-  if (p.fixed_rate != null) parts.push(`${peso(p.fixed_rate)} fixed`)
+  if (p.hourly_rate != null) parts.push(`${money(p.hourly_rate, currency)}/hr`)
+  if (p.fixed_rate != null) parts.push(`${money(p.fixed_rate, currency)} fixed`)
   return parts.length ? parts.join(' · ') : 'No rate'
 }
 
@@ -81,12 +85,16 @@ export default async function ProjectsPage({
   const { data: claimsData } = await supabase.auth.getClaims()
   if (!claimsData?.claims) redirect('/login')
 
-  const [{ data }, { data: tasksData }] = await Promise.all([
+  const [{ data }, { data: tasksData }, { data: templatesData }] = await Promise.all([
     supabase
       .from('projects')
-      .select('id, name, status, hourly_rate, fixed_rate, client:clients(name)')
+      .select('id, name, status, hourly_rate, fixed_rate, client:clients(name, currency)')
       .order('created_at', { ascending: false }),
     supabase.from('tasks').select('project_id, status'),
+    supabase
+      .from('project_templates')
+      .select('id, name, description, hourly_rate, fixed_rate')
+      .order('created_at', { ascending: false }),
   ])
 
   const tasksByProject = new Map<string, TaskStats>()
@@ -99,6 +107,13 @@ export default async function ProjectsPage({
   }
 
   const allProjects = (data ?? []) as unknown as ProjectRow[]
+  const templates = (templatesData ?? []) as {
+    id: string
+    name: string
+    description: string | null
+    hourly_rate: number | string | null
+    fixed_rate: number | string | null
+  }[]
   const needle = q.toLowerCase()
   const projects = allProjects.filter((p) => {
     if (needle) {
@@ -223,6 +238,62 @@ export default async function ProjectsPage({
           </div>
         )}
       </div>
+
+      {templates.length > 0 && (
+        <section className="mt-10">
+          <div className="mb-4 flex items-end justify-between gap-4">
+            <div>
+              <p className="text-meta font-medium text-sprout-deep">Reusable</p>
+              <h2 className={`${display.className} mt-1 text-xl font-extrabold tracking-tight`}>
+                Project templates
+              </h2>
+            </div>
+            <p className="text-xs text-ink-3">Save a project as a template from its page.</p>
+          </div>
+          <div className={`${card} divide-y divide-line`}>
+            {templates.map((template) => {
+              const rateParts = [
+                template.hourly_rate != null
+                  ? `${Number(template.hourly_rate).toLocaleString('en-PH')}/hr`
+                  : null,
+                template.fixed_rate != null
+                  ? `${Number(template.fixed_rate).toLocaleString('en-PH')} fixed`
+                  : null,
+              ].filter(Boolean)
+              return (
+                <div key={template.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
+                  <div className="min-w-0">
+                    <p className="font-medium text-ink">{template.name}</p>
+                    {template.description && (
+                      <p className="mt-0.5 truncate text-xs text-ink-3">{template.description}</p>
+                    )}
+                    {rateParts.length > 0 && (
+                      <p className="mt-0.5 text-xs tabular-nums text-ink-3">{rateParts.join(' · ')}</p>
+                    )}
+                  </div>
+                  <span className="flex items-center gap-2">
+                    <Link
+                      href={`/projects/new?template_id=${template.id}`}
+                      className={`${btnSecondary} ${focus} px-3! py-1.5! text-xs`}
+                    >
+                      Use Template
+                    </Link>
+                    <ConfirmAction
+                      action={deleteProjectTemplate}
+                      id={template.id}
+                      tone="confirm"
+                      message={`Delete the "${template.name}" template? Projects already created from it are not affected.`}
+                      className={`${btnGhost} px-2.5! py-1.5! text-xs`}
+                    >
+                      Delete
+                    </ConfirmAction>
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
     </>
   )
 }
