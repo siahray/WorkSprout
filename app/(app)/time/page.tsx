@@ -467,7 +467,7 @@ export default async function TimePage({
                               <ConfirmAction
                                 action={deleteTimeEntry}
                                 id={entry.id}
-                                message="Delete this time entry?"
+                                message="Delete this time entry? It stops counting toward your tracked time and invoice totals — this can't be undone."
                                 className={`${btnGhost} px-2! py-1! text-xs text-danger hover:bg-danger-wash`}
                               >
                                 Delete

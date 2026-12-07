@@ -42,7 +42,7 @@ export function AttachmentList({ attachments }: { attachments: Attachment[] }) {
           <ConfirmAction
             action={deleteAttachment}
             id={attachment.id}
-            message="Remove this file?"
+            message="Remove this file? It's permanently deleted from storage — this can't be undone."
             className={`${btnDanger} px-2.5! py-1.5! text-xs`}
           >
             Remove

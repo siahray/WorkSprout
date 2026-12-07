@@ -123,7 +123,7 @@ export function CallItem({
             action={sendCallInvite}
             id={call.id}
             title="Send invite?"
-            message={`Email the invite for “${call.title}” to ${call.clientEmail}?`}
+            message={`Email the invite for “${call.title}” to ${call.clientEmail}? They get a calendar link — it can't be unsent.`}
             pendingText="Sending…"
             className={`${btnSecondary} px-2.5! py-1.5! text-xs`}
             okClassName="text-xs font-medium text-sprout-deep"
@@ -137,7 +137,7 @@ export function CallItem({
           action={deleteCall}
           id={call.id}
           confirmLabel="Delete"
-          message="Delete this call?"
+          message="Delete this call? It's removed from your calendar and upcoming calls — this can't be undone."
           className="rounded-control p-2 text-ink-4 transition-colors hover:bg-danger-wash hover:text-danger"
         >
           <span className="sr-only">Delete</span>

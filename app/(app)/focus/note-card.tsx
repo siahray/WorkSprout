@@ -181,7 +181,7 @@ export function NoteCard({
             action={deleteAction}
             id={note.id}
             confirmLabel="Delete"
-            message="Delete this note?"
+            message="Delete this note? It's permanently removed from your notes — this can't be undone."
             className={`rounded-control p-1.5 text-ink-4 transition-colors hover:bg-danger-wash hover:text-danger ${focus}`}
           >
             <span className="sr-only">Delete</span>

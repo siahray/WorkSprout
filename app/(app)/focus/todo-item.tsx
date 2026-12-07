@@ -70,7 +70,7 @@ export function TodoItem({
         action={deleteAction}
         id={todo.id}
         confirmLabel="Delete"
-        message="Delete this to-do?"
+        message="Delete this to-do? It's permanently removed from your list — this can't be undone."
         className="shrink-0 rounded-control p-2 text-ink-4 transition-colors hover:bg-danger-wash hover:text-danger"
       >
         <span className="sr-only">Delete</span>

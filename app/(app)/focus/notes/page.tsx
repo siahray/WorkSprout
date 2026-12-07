@@ -5,7 +5,8 @@ import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { sanitizeNoteHtml } from '@/lib/note-html'
 import { btnSecondary, focus } from '@/lib/ui'
-import { deleteNote, saveNote } from '../actions'
+import { deleteNote, saveNote, summarizeNote } from '../actions'
+import { aiConfigured } from '@/lib/ai/provider'
 import type { NoteData } from '../note-card'
 import { NotesGallery } from '../notes-gallery'
 
@@ -93,6 +94,7 @@ export default async function FocusNotesPage() {
         clients={clients}
         saveAction={saveNote}
         deleteAction={deleteNote}
+        summarizeAction={aiConfigured() ? summarizeNote : undefined}
         nowMs={now.getTime()}
       />
     </>

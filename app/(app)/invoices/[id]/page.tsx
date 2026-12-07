@@ -186,7 +186,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                       <ConfirmAction
                         action={removeInvoiceLateFee}
                         id={id}
-                        message={`Remove ${appliedLateFee.label} (${formatPercent(appliedLateFee.rate)}) from invoice ${invoice.number}?`}
+                        message={`Remove ${appliedLateFee.label} (${formatPercent(appliedLateFee.rate)}) from invoice ${invoice.number}? The late fee stops applying and the total drops.`}
                         className={`${btnSecondary} px-3! py-1.5! text-xs`}
                       >
                         Remove late fee
@@ -205,7 +205,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                           action={applyInvoiceLateFee}
                           id={id}
                           tone="confirm"
-                          message={`Apply ${profileLateFee.label} (${formatPercent(profileLateFee.rate)}) to invoice ${invoice.number}?`}
+                          message={`Apply ${profileLateFee.label} (${formatPercent(profileLateFee.rate)}) to invoice ${invoice.number}? A late fee line is added and the total increases.`}
                           className={`${btnMango} px-3! py-1.5! text-xs`}
                         >
                           Apply late fee
@@ -264,7 +264,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                           <ConfirmAction
                             action={rejectPaymentClaim}
                             id={c.id}
-                            message="Reject this payment claim?"
+                            message="Reject this payment claim? It's dismissed and won't count toward this invoice."
                             className={`${btnGhost} px-2.5! py-1.5! text-xs text-danger hover:bg-danger-wash`}
                           >
                             Reject
@@ -303,7 +303,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                         action={deletePayment}
                         id={p.id}
                         extra={{ invoice_id: id }}
-                        message="Remove this payment?"
+                        message="Remove this payment? The invoice balance goes back up by this amount."
                         className={`${btnGhost} px-2.5! py-1.5! text-xs text-danger hover:bg-danger-wash`}
                       >
                         Remove
@@ -347,7 +347,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                 <ConfirmAction
                   action={voidInvoice}
                   id={id}
-                  message="Void this invoice? Its tracked time becomes billable again."
+                  message="Void this invoice? It's cancelled for good and can't be reused — its tracked time becomes billable again."
                   className={btnDanger}
                 >
                   Void invoice
@@ -357,7 +357,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                 <ConfirmAction
                   action={deleteInvoice}
                   id={id}
-                  message="Delete this draft invoice?"
+                  message="Delete this draft invoice? It was never sent, so the client sees no change — this can't be undone."
                   className={btnDanger}
                 >
                   Delete draft

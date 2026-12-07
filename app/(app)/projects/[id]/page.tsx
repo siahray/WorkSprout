@@ -107,7 +107,7 @@ function TaskItem({
           <ConfirmAction
             action={deleteTask}
             id={task.id}
-            message="Delete this task and all of its tracked time?"
+            message="Delete this task and all of its tracked time? The hours logged against it are deleted too — this can't be undone."
             className={`${btnDanger} px-2.5 py-1.5 text-xs`}
           >
             Delete
@@ -153,7 +153,7 @@ function TaskItem({
                 <ConfirmAction
                   action={deleteSubtask}
                   id={subtask.id}
-                  message="Delete this subtask?"
+                  message="Delete this subtask? It's removed from the checklist — this can't be undone."
                   extra={{ project_id: projectId }}
                   className={`${btnDanger} px-2 py-1 text-xs`}
                 >
@@ -555,7 +555,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         <ConfirmAction
           action={deleteProject}
           id={id}
-          message="Delete this project along with its tasks and tracked time?"
+          message="Delete this project along with its tasks and tracked time? Everything is permanently removed — this can't be undone."
           className={btnDanger}
         >
           Delete Project

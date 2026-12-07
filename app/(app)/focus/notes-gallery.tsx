@@ -1,16 +1,18 @@
 'use client'
 
-import { startTransition, useActionState, useEffect, useMemo, useRef, useState } from 'react'
+import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { ConfirmAction } from '@/components/ui/confirm-action'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { formatDate } from '@/lib/format'
 import { alertError, btnDanger, btnSecondary, card, focus, input } from '@/lib/ui'
 import type { FormState } from '@/lib/validation'
-import type { NoteSaveState } from './actions'
+import type { NoteSaveState, NoteSummaryState } from './actions'
 import type { NoteData } from './note-card'
 import { noteHtmlFromText } from '@/lib/note-html'
 
 type NoteAction = (state: FormState, formData: FormData) => Promise<FormState>
 type NoteSaveAction = (state: NoteSaveState, formData: FormData) => Promise<NoteSaveState>
+type NoteSummaryAction = (state: NoteSummaryState, formData: FormData) => Promise<NoteSummaryState>
 
 const AUTOSAVE_MS = 800
 
@@ -131,6 +133,7 @@ function NoteEditorPane({
   defaultClientId,
   saveAction,
   deleteAction,
+  summarizeAction,
   projects,
   clients,
   showSidebar,
@@ -145,6 +148,7 @@ function NoteEditorPane({
   defaultClientId: string
   saveAction: NoteSaveAction
   deleteAction: NoteAction
+  summarizeAction?: NoteSummaryAction
   projects: { id: string; name: string }[]
   clients: { id: string; name: string }[]
   showSidebar: boolean
@@ -185,6 +189,11 @@ function NoteEditorPane({
   }))
   const bodyRef = useRef<HTMLDivElement>(null)
   const lastAttemptedRef = useRef<string | null>(null)
+  const [summary, setSummary] = useState<string | null>(null)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
+  const [summaryCopied, setSummaryCopied] = useState(false)
+  const [confirmReplaceOpen, setConfirmReplaceOpen] = useState(false)
+  const [summaryPending, startSummary] = useTransition()
 
   const [state, formAction, pending] = useActionState(
     async (prev: NoteSaveState, formData: FormData) => {
@@ -274,6 +283,42 @@ function NoteEditorPane({
     event.preventDefault()
     const text = event.clipboardData.getData('text/plain')
     document.execCommand('insertText', false, text)
+    syncBody()
+  }
+
+  function runSummarize() {
+    if (!summarizeAction || summaryPending) return
+    setSummary(null)
+    setSummaryError(null)
+    const formData = new FormData()
+    formData.set('title', title)
+    formData.set('body', body)
+    startSummary(async () => {
+      const result = await summarizeAction({}, formData)
+      if (result.ok && result.summary) {
+        setSummary(result.summary)
+      } else {
+        setSummaryError(result.error ?? 'Could not summarize the note.')
+      }
+    })
+  }
+
+  async function copySummary() {
+    if (!summary) return
+    try {
+      await navigator.clipboard.writeText(summary)
+      setSummaryCopied(true)
+      setTimeout(() => setSummaryCopied(false), 2000)
+    } catch {
+      setSummaryCopied(false)
+    }
+  }
+
+  function applySummaryReplace() {
+    if (!summary) return
+    const el = bodyRef.current
+    const html = noteHtmlFromText(summary)
+    if (el) el.innerHTML = html
     syncBody()
   }
 
@@ -380,6 +425,17 @@ function NoteEditorPane({
         </div>
 
         <div className="flex items-center gap-2">
+          {summarizeAction && (
+            <button
+              type="button"
+              onClick={runSummarize}
+              disabled={!body.trim() || summaryPending}
+              title="Summarize this note with AI"
+              className={`${btnSecondary} px-2.5! py-1! text-xs ${focus} disabled:opacity-50`}
+            >
+              {summaryPending ? 'Summarizing…' : 'Summarize'}
+            </button>
+          )}
           {noteId && (
             <ConfirmAction
               action={async (prev, fd) => {
@@ -389,7 +445,7 @@ function NoteEditorPane({
               }}
               id={noteId}
               confirmLabel="Delete"
-              message="Delete this note?"
+              message="Delete this note? It's permanently removed from your notes — this can't be undone."
               className={`${btnDanger} px-2.5! py-1! text-xs`}
             >
               Delete
@@ -502,12 +558,63 @@ function NoteEditorPane({
         <input type="hidden" name="body" value={body} />
         <input type="hidden" name="body_html" value={bodyHtml} />
 
+        {summaryError && (
+          <p role="alert" className={`${alertError} mt-3`}>
+            {summaryError}
+          </p>
+        )}
+
+        {summary && (
+          <div className="mt-4 rounded-control border border-line bg-canvas p-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[11px] font-bold tracking-wide text-ink-3 uppercase">AI summary</p>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={copySummary}
+                  className={`${btnSecondary} px-2! py-0.5! text-[11px] ${focus}`}
+                >
+                  {summaryCopied ? 'Copied' : 'Copy'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmReplaceOpen(true)}
+                  className={`${btnSecondary} px-2! py-0.5! text-[11px] ${focus}`}
+                >
+                  Replace note
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSummary(null)}
+                  aria-label="Dismiss summary"
+                  className={`rounded-control px-1.5 py-0.5 text-xs text-ink-3 transition-colors hover:bg-panel hover:text-ink ${focus}`}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+            <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-ink-2">{summary}</p>
+          </div>
+        )}
+
         {state.error && (
           <p role="alert" className={`${alertError} mt-3`}>
             {state.error}
           </p>
         )}
       </form>
+      <ConfirmDialog
+        open={confirmReplaceOpen}
+        onOpenChange={setConfirmReplaceOpen}
+        title="Replace note body?"
+        message="Replace the note body with this AI summary? Your current text will be overwritten."
+        confirmLabel="Replace"
+        tone="confirm"
+        onConfirm={() => {
+          setConfirmReplaceOpen(false)
+          applySummaryReplace()
+        }}
+      />
     </div>
   )
 }
@@ -518,6 +625,7 @@ export function NotesGallery({
   clients,
   saveAction,
   deleteAction,
+  summarizeAction,
   nowMs,
 }: {
   notes: NoteData[]
@@ -525,6 +633,7 @@ export function NotesGallery({
   clients: { id: string; name: string }[]
   saveAction: NoteSaveAction
   deleteAction: NoteAction
+  summarizeAction?: NoteSummaryAction
   nowMs: number
 }) {
   const [query, setQuery] = useState('')
@@ -532,6 +641,7 @@ export function NotesGallery({
   const [selectedId, setSelectedId] = useState<string | 'new'>(() => notes[0]?.id ?? 'new')
   const [showSidebar, setShowSidebar] = useState(true)
   const [mobileView, setMobileView] = useState<'list' | 'editor'>('list')
+  const [pendingSelectId, setPendingSelectId] = useState<string | 'new' | null>(null)
   const dirtyRef = useRef(false)
 
   // Autosaves don't revalidate the route, so the gallery keeps its own copy of
@@ -641,7 +751,10 @@ export function NotesGallery({
   // unsaved, otherwise they'd vanish without warning.
   function guardedSelect(id: string | 'new') {
     if (id === selectedId) return
-    if (dirtyRef.current && !window.confirm('Discard unsaved changes to this note?')) return
+    if (dirtyRef.current) {
+      setPendingSelectId(id)
+      return
+    }
     dirtyRef.current = false
     setSelectedId(id)
     setMobileView('editor')
@@ -872,6 +985,7 @@ export function NotesGallery({
           defaultClientId={folderClientId}
           saveAction={saveAction}
           deleteAction={deleteAction}
+          summarizeAction={summarizeAction}
           projects={projects}
           clients={clients}
           showSidebar={showSidebar}
@@ -888,6 +1002,25 @@ export function NotesGallery({
           onSaved={handleNoteSaved}
         />
       </div>
+      <ConfirmDialog
+        open={pendingSelectId !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingSelectId(null)
+        }}
+        title="Discard unsaved changes?"
+        message="Discard unsaved changes to this note? Edits since the last autosave will be lost."
+        confirmLabel="Discard"
+        tone="destructive"
+        onConfirm={() => {
+          const next = pendingSelectId
+          setPendingSelectId(null)
+          if (next !== null) {
+            dirtyRef.current = false
+            setSelectedId(next)
+            setMobileView('editor')
+          }
+        }}
+      />
     </div>
   )
 }

@@ -136,7 +136,7 @@ export default async function AnnouncementArchivePage({
                   <ConfirmAction
                     action={deleteAnnouncement}
                     id={a.id}
-                    message="Delete this announcement permanently?"
+                    message="Delete this announcement? It's removed from the archive for good — this can't be undone."
                     className={`${btnDanger} px-2.5! py-1! text-xs`}
                   >
                     Delete
