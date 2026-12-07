@@ -5,6 +5,8 @@ export const RATE_UNITS = [
   'hour',
   'day',
   'project',
+  'plan',
+  'package',
   'month',
   'year',
   'page',
