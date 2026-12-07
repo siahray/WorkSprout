@@ -269,12 +269,19 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     tasksByPhase.set(task.phase_id, list)
   }
 
+  const phaseTitles = new Map(phases.map((phase) => [phase.id, phase.title]))
   const timerOptions: ProjectOption[] = [
     {
       id: project.id,
       name: project.name,
       clientName: project.client?.name ?? null,
-      tasks: tasks.map((t) => ({ id: t.id, title: t.title })),
+      tasks: tasks
+        .filter((t) => t.status !== 'done')
+        .map((t) => ({
+          id: t.id,
+          title: t.title,
+          phaseName: t.phase_id ? (phaseTitles.get(t.phase_id) ?? null) : null,
+        })),
     },
   ]
 
@@ -376,7 +383,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
               projects={timerOptions}
               initialProjectId={id}
               hasRunning={Boolean(active)}
-              emptyMessage="Add at least one task, then you can start tracking time here."
+              emptyMessage="Add an open task, then you can start tracking time here."
             />
           </div>
         </section>

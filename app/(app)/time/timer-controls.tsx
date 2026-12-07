@@ -11,7 +11,7 @@ export type ProjectOption = {
   id: string
   name: string
   clientName: string | null
-  tasks: { id: string; title: string }[]
+  tasks: { id: string; title: string; phaseName: string | null }[]
 }
 
 export type ActiveTimer = RunningTimer
@@ -48,7 +48,7 @@ export function StartTimer({
             : `${card} p-6 text-sm text-ink-2`
         }
       >
-        {emptyMessage ?? 'Add a project and at least one task, then you can start tracking time here.'}
+        {emptyMessage ?? 'Add a project and an open task, then you can start tracking time here.'}
       </div>
     )
   }
@@ -122,6 +122,7 @@ export function StartTimer({
             ) : (
               tasks.map((t) => (
                 <option key={t.id} value={t.id}>
+                  {t.phaseName ? `${t.phaseName} · ` : ''}
                   {t.title}
                 </option>
               ))

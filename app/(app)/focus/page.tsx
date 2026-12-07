@@ -197,12 +197,15 @@ function relativeDay(dayIso: string, todayIso: string): string {
   return ''
 }
 
-function summarize(rows: { due_date: string; completed_at: string | null }[]): Map<string, { total: number; done: number }> {
+function summarize(
+  rows: { due_date: string | null; done: boolean }[],
+): Map<string, { total: number; done: number }> {
   const stats = new Map<string, { total: number; done: number }>()
   for (const row of rows) {
+    if (!row.due_date) continue
     const s = stats.get(row.due_date) ?? { total: 0, done: 0 }
     s.total += 1
-    if (row.completed_at) s.done += 1
+    if (row.done) s.done += 1
     stats.set(row.due_date, s)
   }
   return stats
@@ -335,15 +338,31 @@ export default async function FocusPage({
     })
   }
 
-  const monthStats = summarize((monthRes.data ?? []) as { due_date: string; completed_at: string | null }[])
+  const tasks = (tasksRes.data ?? []) as DeliverableTask[]
+
+  // A day is won when everything due that day is done — both the day's to-dos
+  // and its project deliverables (tasks), which the Deliverables tab checks off.
+  const monthTodos = (monthRes.data ?? []) as { due_date: string; completed_at: string | null }[]
+  const monthStats = summarize([
+    ...monthTodos.map((row) => ({ due_date: row.due_date, done: Boolean(row.completed_at) })),
+    ...tasks
+      .filter((task) => task.due_date && task.due_date >= monthStartIso && task.due_date <= monthEndIso)
+      .map((task) => ({ due_date: task.due_date, done: task.status === 'done' })),
+  ])
   for (const cell of cells) {
     if (!cell) continue
     const s = monthStats.get(cell.iso)
     if (s) cell.status = s.total === s.done ? 'won' : 'partial'
   }
 
-  // --- Streaks from up to a year of history (a day is won when all its to-dos are done).
-  const historyStats = summarize((historyRes.data ?? []) as { due_date: string; completed_at: string | null }[])
+  // --- Streaks from up to a year of history.
+  const historyTodos = (historyRes.data ?? []) as { due_date: string; completed_at: string | null }[]
+  const historyStats = summarize([
+    ...historyTodos.map((row) => ({ due_date: row.due_date, done: Boolean(row.completed_at) })),
+    ...tasks
+      .filter((task) => task.due_date && task.due_date >= historyStartIso && task.due_date <= todayIso)
+      .map((task) => ({ due_date: task.due_date, done: task.status === 'done' })),
+  ])
   const wonDates = new Set<string>()
   for (const [date, s] of historyStats) {
     if (s.total > 0 && s.total === s.done) wonDates.add(date)
@@ -376,7 +395,6 @@ export default async function FocusPage({
 
   const projects = projectsRes.data ?? []
   const phases = phasesRes.data ?? []
-  const tasks = (tasksRes.data ?? []) as DeliverableTask[]
   const subtasks = (subtasksRes.data ?? []) as DeliverableSubtask[]
   const subtasksByTask = new Map<string, DeliverableSubtask[]>()
   for (const subtask of subtasks) {

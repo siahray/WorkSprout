@@ -26,7 +26,7 @@ export default async function EditTimeEntryPage({ params }: { params: Promise<{ 
   if (!entry) notFound()
   if (entry.invoice_id) redirect('/time')
 
-  const options = await loadProjectOptions(supabase)
+  const options = await loadProjectOptions(supabase, entry.task_id)
 
   return (
     <>
