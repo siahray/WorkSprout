@@ -53,6 +53,9 @@ export type InvoiceSnapshot = {
   sentAt: string | null
   items: InvoiceItem[]
   client: InvoiceParty | null
+  // Owner-side snapshots only — used to link back to the client/project pages.
+  clientId?: string | null
+  projectId?: string | null
   business: InvoiceBusiness
   // Only the public snapshot carries a claim; owner-side snapshots omit it.
   claim?: InvoiceClaim | null
@@ -84,6 +87,7 @@ type SnapshotRow = {
   balance: unknown
   sent_at: string | null
   client_id: string
+  project_id: string | null
 }
 
 // Loads an invoice the caller owns. RLS on every table keeps this scoped to the
@@ -134,6 +138,8 @@ export async function fetchInvoiceSnapshot(
     amountPaid: num(row.amount_paid),
     balance: num(row.balance),
     sentAt: row.sent_at,
+    clientId: row.client_id,
+    projectId: row.project_id ?? null,
     items: (itemsRes.data ?? []).map((item) => ({
       description: item.description as string,
       quantity: num(item.quantity),

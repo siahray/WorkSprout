@@ -71,7 +71,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
         </Link>
         {!client.archived_at && (
           <Link href={`/projects/new?client_id=${id}`} className={`${btnPrimary} ${focus}`}>
-            New project
+            New Project
           </Link>
         )}
       </PageHeader>
@@ -87,7 +87,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                   <>
                     {' '}
                     <Link href={`/projects/new?client_id=${id}`} className={`font-semibold text-sprout-deep hover:underline ${focus}`}>
-                      Create one
+                      Create One
                     </Link>
                     .
                   </>
@@ -236,7 +236,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                   className={btnSecondary}
                   errorClassName="mt-2 text-xs font-medium text-danger"
                 >
-                  Restore client
+                  Restore Client
                 </ConfirmAction>
               ) : (
                 <ConfirmAction
@@ -246,7 +246,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                   className={btnSecondary}
                   errorClassName="mt-2 text-xs font-medium text-danger"
                 >
-                  Archive client
+                  Archive Client
                 </ConfirmAction>
               )}
             </div>
@@ -265,7 +265,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                 className={btnDanger}
                 errorClassName="mt-2 text-xs font-medium text-danger"
               >
-                Delete client
+                Delete Client
               </ConfirmAction>
             </div>
           </section>

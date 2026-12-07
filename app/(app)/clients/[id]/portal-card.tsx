@@ -63,7 +63,7 @@ export function ClientPortalCard({
               message="Replace this code with a new one? The old code stops working immediately."
               className={btnSecondary}
             >
-              Regenerate code
+              Regenerate Code
             </ConfirmAction>
             <ConfirmAction
               action={disableClientPortal}

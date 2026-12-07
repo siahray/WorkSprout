@@ -5,7 +5,7 @@ import { ClientForm } from '../../client-form'
 import { updateClient } from '../../actions'
 
 export const metadata: Metadata = {
-  title: 'Edit client · WorkSprout',
+  title: 'Edit Client · WorkSprout',
 }
 
 export default async function EditClientPage({ params }: { params: Promise<{ id: string }> }) {
@@ -19,7 +19,7 @@ export default async function EditClientPage({ params }: { params: Promise<{ id:
     <ClientForm
       action={updateClient}
       defaults={client}
-      submitLabel="Save changes"
+      submitLabel="Save Changes"
       cancelHref={`/clients/${id}`}
     />
   )

@@ -155,20 +155,42 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
         <InvoiceDocument invoice={invoice} />
 
         <aside className="space-y-6 print:hidden">
+          {(invoice.clientId || invoice.projectId) && (
+            <section className={`${card} p-5`}>
+              <h2 className="text-sm font-semibold text-ink-2">Linked records</h2>
+              <ul className="mt-3 space-y-2 text-sm">
+                {invoice.clientId && (
+                  <li>
+                    <Link href={`/clients/${invoice.clientId}`} className={`font-medium text-sprout-deep underline-offset-2 hover:underline ${focus}`}>
+                      {invoice.client?.name ?? 'Client'} →
+                    </Link>
+                  </li>
+                )}
+                {invoice.projectId && (
+                  <li>
+                    <Link href={`/projects/${invoice.projectId}`} className={`font-medium text-sprout-deep underline-offset-2 hover:underline ${focus}`}>
+                      {invoice.projectName ?? 'Project'} →
+                    </Link>
+                  </li>
+                )}
+              </ul>
+            </section>
+          )}
+
           <section className={`${card} p-5`}>
             <h2 className="text-sm font-semibold text-ink-2">Summary</h2>
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between">
                 <dt className="text-ink-2">Total</dt>
-                <dd className="tabular-nums">{peso(invoice.total)}</dd>
+                <dd className="tabular-nums">{money(invoice.total, invoice.currency)}</dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-ink-2">Paid</dt>
-                <dd className="tabular-nums text-sprout-deep">{peso(invoice.amountPaid)}</dd>
+                <dd className="tabular-nums text-sprout-deep">{money(invoice.amountPaid, invoice.currency)}</dd>
               </div>
               <div className="flex justify-between border-t border-line pt-2 font-bold">
                 <dt>Balance</dt>
-                <dd className={`${display.className} tabular-nums`}>{peso(invoice.balance)}</dd>
+                <dd className={`${display.className} tabular-nums`}>{money(invoice.balance, invoice.currency)}</dd>
               </div>
             </dl>
             {invoice.sentAt && (

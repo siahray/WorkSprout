@@ -25,9 +25,9 @@ export function ClientSortSelect({
         onChange={(e) => e.currentTarget.form?.requestSubmit()}
         className={`${input} w-auto! py-2.5`}
       >
-        <option value="default">Default (oldest first)</option>
+        <option value="default">Default (Oldest First)</option>
         <option value="name">Name</option>
-        <option value="latest">Latest to oldest</option>
+        <option value="latest">Latest to Oldest</option>
       </select>
     </form>
   )

@@ -21,7 +21,7 @@ export function AnnouncementForm({
   return (
     <form action={formAction} aria-busy={pending} className={`${card} space-y-5 p-6`}>
       <div>
-        <h2 className="text-base font-bold tracking-tight text-ink">New announcement</h2>
+        <h2 className="text-base font-bold tracking-tight text-ink">New Announcement</h2>
         <p className="mt-0.5 text-sm text-ink-3">
           Clients will see this notice at the top of their portal.
         </p>
@@ -72,8 +72,8 @@ export function AnnouncementForm({
         <div className="mt-2 grid grid-cols-2 gap-2.5">
           {(
             [
-              { value: 'all', label: `All clients (${clients.length})` },
-              { value: 'selected', label: 'Choose clients' },
+              { value: 'all', label: `All Clients (${clients.length})` },
+              { value: 'selected', label: 'Choose Clients' },
             ] as const
           ).map((option) => {
             const active = audience === option.value
@@ -138,7 +138,7 @@ export function AnnouncementForm({
       {state.ok && <p className={alertOk}>{state.ok}</p>}
 
       <div className="pt-1">
-        <SubmitButton pendingText="Sending…">Publish announcement</SubmitButton>
+        <SubmitButton pendingText="Sending…">Publish Announcement</SubmitButton>
       </div>
     </form>
   )

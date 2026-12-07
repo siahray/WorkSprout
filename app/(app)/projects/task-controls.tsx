@@ -14,7 +14,7 @@ export function AddPhaseForm({ projectId }: { projectId: string }) {
       <input type="hidden" name="project_id" value={projectId} />
       <div className="flex gap-2">
         <label htmlFor="phase-title" className="sr-only">
-          Phase name
+          Phase Name
         </label>
         <input
           id="phase-title"
@@ -24,7 +24,7 @@ export function AddPhaseForm({ projectId }: { projectId: string }) {
           className={`${input} flex-1`}
         />
         <SubmitButton pendingText="Adding…" className={btnSecondary}>
-          Add phase
+          Add Phase
         </SubmitButton>
       </div>
       {state.error && (
@@ -57,7 +57,7 @@ export function AddTaskForm({
         </label>
         <input id={inputId} name="title" required placeholder="Add a task…" className={`${input} flex-1`} />
         <SubmitButton pendingText="Adding…" className={btnSecondary}>
-          Add
+          Add Task
         </SubmitButton>
       </div>
       {state.error && (
@@ -149,7 +149,7 @@ export function AddSubtaskForm({ parentTaskId, projectId }: { parentTaskId: stri
           id={`subtask-title-${parentTaskId}`}
           name='title'
           required
-          placeholder='Add a subtask…'
+          placeholder='Add a Subtask…'
           className={`${input} flex-1 text-sm py-1.5`}
         />
         <SubmitButton pendingText='Adding…' className={`${btnSecondary} text-sm py-1.5 px-3`}>

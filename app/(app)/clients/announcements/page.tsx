@@ -90,7 +90,7 @@ export default async function AnnouncementsPage() {
 
           <section className="space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-bold tracking-tight text-ink">Live announcements</h2>
+                <h2 className="text-base font-bold tracking-tight text-ink">Live Announcements</h2>
                 {live.length > 0 && (
                   <span className="rounded-chip bg-panel px-2 py-0.5 text-xs font-semibold text-ink-3 ring-1 ring-line">
                     {live.length}

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { ActionButton } from '@/components/ui/action-button'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import type { FormState } from '@/lib/validation'
@@ -61,9 +62,12 @@ export function TodoItem({
       </span>
 
       {todo.project && (
-        <span className="shrink-0 rounded-full border border-line bg-canvas px-2.5 py-0.5 text-xs font-medium text-ink-2">
+        <Link
+          href={`/projects/${todo.project.id}`}
+          className="shrink-0 rounded-full border border-line bg-canvas px-2.5 py-0.5 text-xs font-medium text-ink-2 transition-colors hover:border-sprout/50 hover:text-sprout-deep"
+        >
           {todo.project.name}
-        </span>
+        </Link>
       )}
 
       <ConfirmAction

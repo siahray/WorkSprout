@@ -254,13 +254,12 @@ function noteFields(formData: FormData) {
 
 export async function updateNote(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = text(formData, 'id')
-  const { title, body, bodyHtml, day, projectId, clientId } = noteFields(formData)
+  const { title, body, bodyHtml, projectId, clientId } = noteFields(formData)
   if (!isUuid(id)) return { error: 'That note could not be found.' }
   if (!body) return { error: 'Write something first.' }
   if (body.length > 10000) return { error: 'Keep the note under 10,000 characters.' }
   if (bodyHtml.length > 20000) return { error: 'Keep the note under 20,000 characters.' }
   if (title && title.length > 200) return { error: 'Keep the title under 200 characters.' }
-  if (day && !DATE_RE.test(day)) return { error: 'Pick a valid date.' }
 
   const supabase = await createClient()
   const { data } = await supabase.auth.getClaims()
@@ -275,7 +274,6 @@ export async function updateNote(_prev: FormState, formData: FormData): Promise<
       title: title ?? null,
       body,
       body_html: bodyHtml || null,
-      day: day ?? null,
       project_id: projectId ?? null,
       client_id: clientId ?? null,
     })

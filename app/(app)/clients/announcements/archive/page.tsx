@@ -11,7 +11,7 @@ import { sanitizeSearch } from '@/lib/search'
 import { btnDanger, btnSecondary, card, focus } from '@/lib/ui'
 
 export const metadata: Metadata = {
-  title: 'Announcement archive · WorkSprout',
+  title: 'Announcement Archive · WorkSprout',
 }
 
 export default async function AnnouncementArchivePage({
@@ -48,7 +48,7 @@ export default async function AnnouncementArchivePage({
     <div className="mx-auto max-w-3xl">
       <PageHeader
         eyebrow="Clients"
-        title="Announcement archive"
+        title="Announcement Archive"
         description="Ended and archived announcements — hidden from client portals."
       >
         <Link

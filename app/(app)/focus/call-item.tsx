@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useTransition } from 'react'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { callJoinUrl, callManilaDate, type CallListItem, type CallStatus } from '@/lib/call'
@@ -88,7 +89,16 @@ export function CallItem({
           {call.clientName && (
             <>
               <span aria-hidden="true">·</span>
-              <span className="font-medium text-ink-2">{call.clientName}</span>
+              {call.clientId ? (
+                <Link
+                  href={`/clients/${call.clientId}`}
+                  className="font-medium text-ink-2 underline-offset-2 transition-colors hover:text-sprout-deep hover:underline"
+                >
+                  {call.clientName}
+                </Link>
+              ) : (
+                <span className="font-medium text-ink-2">{call.clientName}</span>
+              )}
             </>
           )}
           {join ? (
