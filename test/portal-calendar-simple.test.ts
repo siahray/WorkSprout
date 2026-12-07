@@ -23,6 +23,7 @@ const invoice = (dueDate: string | null, balance: number, status = 'sent'): Port
   dueDate,
   total: 1000,
   balance,
+  currency: 'PHP',
   publicToken: 'token',
 })
 
