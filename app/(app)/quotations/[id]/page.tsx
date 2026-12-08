@@ -63,7 +63,7 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
             message="Record that you sent this quotation to the client — you'll mark their answer yourself once they reply."
             className={`${btnPrimary} ${focus}`}
           >
-            Mark as sent
+            Mark as Sent
           </ConfirmAction>
         )}
         <a href={`/quotations/${id}/pdf`} className={`${btnSecondary} ${focus}`}>
@@ -87,7 +87,7 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
             message="Record that the client accepted this quotation. You can then convert it into an invoice draft."
             className={`${btnMango} px-3! py-1.5! text-xs`}
           >
-            Mark accepted
+            Mark Accepted
           </ConfirmAction>
           <ConfirmAction
             action={setQuotationStatus}
@@ -99,7 +99,7 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
             message="Record that the client declined this quotation. It stays in your list as a record, but it can no longer be converted to an invoice — only do this when they're sure."
             className={`${btnGhost} px-3! py-1.5! text-xs text-danger hover:bg-danger-wash`}
           >
-            Mark declined
+            Mark Declined
           </ConfirmAction>
         </div>
       )}
@@ -202,7 +202,7 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
                   message="Delete this quotation? It's removed from your list and can't be recovered — only do this for mistakes; declined quotes are usually worth keeping as a record."
                   className={`${btnGhost} w-full justify-center text-danger hover:bg-danger-wash`}
                 >
-                  Delete quotation
+                  Delete Quotation
                 </ConfirmAction>
               )}
             </div>

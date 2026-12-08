@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { attachmentPathsForParent, removeAttachmentObjects } from '@/lib/attachments-server'
 import { isUuid, money, optionalText, text, type FormState } from '@/lib/validation'
+import { parseInclusionsField } from '@/lib/service-rates'
 
 const PROJECT_STATUSES = ['active', 'completed', 'on_hold', 'archived']
 const TASK_STATUSES = ['todo', 'in_progress', 'done']
@@ -34,6 +35,7 @@ function readProject(formData: FormData) {
     fixedRaw,
     serviceRateId: optionalText(formData, 'service_rate_id'),
     revisionsIncludedRaw: text(formData, 'revisions_included'),
+    inclusions: parseInclusionsField(text(formData, 'inclusions')),
   }
 }
 
@@ -107,6 +109,7 @@ export async function createProject(_prev: FormState, formData: FormData): Promi
       status: values.status,
       service_rate_id: values.serviceRateId && isUuid(values.serviceRateId) ? values.serviceRateId : null,
       revisions_included: revisions,
+      inclusions: values.inclusions,
       ...rateColumns(values),
     })
     .select('id')
@@ -148,6 +151,7 @@ export async function updateProject(_prev: FormState, formData: FormData): Promi
       service_rate_id:
         values.serviceRateId && isUuid(values.serviceRateId) ? values.serviceRateId : null,
       revisions_included: revisions,
+      inclusions: values.inclusions,
       ...rateColumns(values),
     })
     .eq('id', id)
@@ -749,7 +753,7 @@ export async function duplicateProject(_prev: FormState, formData: FormData): Pr
 
   const { data: project } = await supabase
     .from('projects')
-    .select('client_id, name, description, hourly_rate, fixed_rate, service_rate_id')
+    .select('client_id, name, description, hourly_rate, fixed_rate, service_rate_id, revisions_included, inclusions')
     .eq('id', id)
     .maybeSingle()
   if (!project) return { error: 'That project could not be found.' }
@@ -765,6 +769,8 @@ export async function duplicateProject(_prev: FormState, formData: FormData): Pr
       hourly_rate: project.hourly_rate,
       fixed_rate: project.fixed_rate,
       service_rate_id: project.service_rate_id,
+      revisions_included: project.revisions_included,
+      inclusions: project.inclusions,
     })
     .select('id')
     .single()

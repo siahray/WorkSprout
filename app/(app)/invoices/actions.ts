@@ -12,6 +12,7 @@ import { emailConfigured, sendEmail } from '@/lib/email'
 import { claimError } from '@/lib/payment-methods'
 import { insertInvoiceDraft } from '@/lib/invoice-draft'
 import { isCurrency } from '@/lib/currency'
+import { isFixedRateProject } from '@/lib/fixed-rate'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
 import { renderInvoiceEmail } from '@/lib/invoice-email'
 import { buildInvoicePdf } from '@/lib/invoice-pdf'
@@ -99,9 +100,8 @@ export async function createInvoice(_prev: FormState, formData: FormData): Promi
   const items: { description: string; quantity: number; unit_rate: number }[] = []
   const linkedEntryIds: string[] = []
 
-  // Fixed-price projects bill once, no matter how many tasks or hours were tracked.
-  const fixedByProject = new Map<string, { name: string; unitRate: number; entryIds: string[] }>()
-  // Remainder: hourly (or unrated) time, grouped per line.
+  // Only hourly time becomes a line. Fixed-price projects bill their flat fee
+  // as a manual line; their tracked time is never billed.
   const hourlyLines: { description: string; minutes: number; rate: number; entryIds: string[] }[] = []
 
   for (const line of timeLines) {
@@ -109,22 +109,9 @@ export async function createInvoice(_prev: FormState, formData: FormData): Promi
     const valid = ids.map((id) => entriesById.get(id)).filter((e): e is EntryRateRow => Boolean(e))
     if (valid.length === 0) continue
 
-    for (const e of valid) {
-      const fixedProject = e.task?.project
-      const fixedRate = fixedProject ? Number(fixedProject.fixed_rate ?? 0) : 0
-      if (fixedRate > 0 && fixedProject) {
-        const existing = fixedByProject.get(fixedProject.id)
-        if (existing) existing.entryIds.push(e.id)
-        else
-          fixedByProject.set(fixedProject.id, {
-            name: fixedProject.name,
-            unitRate: fixedRate,
-            entryIds: [e.id],
-          })
-      }
-    }
-
-    const hourly = valid.filter((e) => Number(e.task?.project?.fixed_rate ?? 0) <= 0)
+    // The database keeps these non-billable; this also covers rows written
+    // before that rule and a stale form that still carries fixed project time.
+    const hourly = valid.filter((e) => !isFixedRateProject(e.task?.project))
     const minutes = hourly.reduce((sum, e) => sum + (e.duration_minutes ?? 0), 0)
     if (minutes > 0) {
       hourlyLines.push({
@@ -136,16 +123,6 @@ export async function createInvoice(_prev: FormState, formData: FormData): Promi
     }
   }
 
-  for (const fixed of fixedByProject.values()) {
-    if (fixed.unitRate > 0) {
-      items.push({
-        description: `${fixed.name} — fixed price`,
-        quantity: 1,
-        unit_rate: round2(fixed.unitRate),
-      })
-      linkedEntryIds.push(...fixed.entryIds)
-    }
-  }
   for (const line of hourlyLines) {
     const quantity = decimalHours(line.minutes)
     if (quantity <= 0) continue

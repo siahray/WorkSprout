@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { AppShell } from '@/components/app-shell'
+import { isNotificationMuted } from '@/lib/notifications'
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -17,17 +18,14 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
 
   // Independent of each other, so they go out together: the layout blocks the
   // first paint, and one round trip to Sydney is worth not paying twice.
-  const [{ data: profile }, { data: active }, { count: unreadNotifications }] = await Promise.all([
-    supabase.from('profiles').select('full_name, business_name').eq('id', claims.sub).maybeSingle(),
+  const [{ data: profile }, { data: active }, { data: unreadRows }] = await Promise.all([
+    supabase.from('profiles').select('full_name, business_name, notification_prefs').eq('id', claims.sub).maybeSingle(),
     supabase
       .from('time_entries')
       .select('id, start_time, paused_at, paused_seconds, task:tasks(title, project:projects(name))')
       .is('end_time', null)
       .maybeSingle(),
-    supabase
-      .from('notifications')
-      .select('id', { count: 'exact', head: true })
-      .is('read_at', null),
+    supabase.from('notifications').select('kind').is('read_at', null).limit(500),
   ])
 
   const task = active?.task as unknown as
@@ -51,7 +49,9 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
             }
           : null
       }
-      unreadNotifications={unreadNotifications ?? 0}
+      unreadNotifications={(unreadRows ?? []).filter(
+        (n) => !isNotificationMuted(profile?.notification_prefs, n.kind),
+      ).length}
     >
       {children}
     </AppShell>

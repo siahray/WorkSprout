@@ -41,7 +41,7 @@ export default async function NewProjectPage({
       : Promise.resolve({ data: null }),
     supabase
       .from('service_rates')
-      .select('id, name, unit, unit_rate, currency')
+      .select('id, name, unit, unit_rate, currency, inclusions, revisions_included')
       .order('created_at', { ascending: true }),
   ])
 

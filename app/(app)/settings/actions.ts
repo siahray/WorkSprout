@@ -16,6 +16,7 @@ import { parseAutomationPrefs } from '@/lib/automation-prefs'
 import { round2, type Tax } from '@/lib/tax'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
 import { isCurrency } from '@/lib/currency'
+import { NOTIFICATION_GROUPS } from '@/lib/notifications'
 
 export async function updateProfile(_prev: FormState, formData: FormData): Promise<FormState> {
   const fullName = optionalText(formData, 'full_name')
@@ -507,4 +508,40 @@ export async function updateAutomationPrefs(_prev: FormState, formData: FormData
   revalidatePath('/settings')
   revalidatePath('/settings/automation')
   return { ok: 'Automation settings saved.' }
+}
+
+// Notification group toggles — stored as { groupId: false } for muted groups;
+// anything absent stays enabled so new groups default to on. The form posts a
+// JSON map because unchecked checkboxes submit nothing.
+export async function updateNotificationPrefs(_prev: FormState, formData: FormData): Promise<FormState> {
+  let prefs: Record<string, unknown>
+  try {
+    prefs = JSON.parse(text(formData, 'prefs') || '{}') as Record<string, unknown>
+  } catch {
+    return { error: 'Those notification settings could not be read — please try again.' }
+  }
+  const validIds = new Set<string>(NOTIFICATION_GROUPS.map((g) => g.id))
+  const clean: Record<string, boolean> = {}
+  for (const [id, value] of Object.entries(prefs)) {
+    if (validIds.has(id) && value === false) clean[id] = false
+  }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ notification_prefs: clean })
+    .eq('id', userId)
+  if (error) {
+    logError('update notification prefs failed', { error })
+    return { error: 'Could not save your notification settings — please try again.' }
+  }
+
+  revalidatePath('/settings')
+  revalidatePath('/settings/notifications')
+  revalidatePath('/notifications')
+  return { ok: 'Notification settings saved.' }
 }

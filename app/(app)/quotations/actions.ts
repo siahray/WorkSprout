@@ -9,11 +9,17 @@ import { isCurrency, normalizeCurrency } from '@/lib/currency'
 import { insertInvoiceDraft } from '@/lib/invoice-draft'
 import { fetchQuotationSnapshot } from '@/lib/quotation'
 import { isUuid, optionalText, text, type FormState } from '@/lib/validation'
+import { rateInclusions } from '@/lib/service-rates'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const NUMBER_ATTEMPTS = 5
 
-type QuotationItemInput = { description: string; quantity: number; unit_rate: number }
+type QuotationItemInput = {
+  description: string
+  quantity: number
+  unit_rate: number
+  inclusions: string[]
+}
 
 function parseItems(raw: string): QuotationItemInput[] | { error: string } {
   let parsed: unknown
@@ -38,7 +44,12 @@ function parseItems(raw: string): QuotationItemInput[] | { error: string } {
     if (!Number.isFinite(unitRate) || unitRate < 0 || unitRate > 999999999) {
       return { error: 'Every line needs a valid rate.' }
     }
-    items.push({ description, quantity: round2(quantity), unit_rate: round2(unitRate) })
+    items.push({
+      description,
+      quantity: round2(quantity),
+      unit_rate: round2(unitRate),
+      inclusions: rateInclusions(e.inclusions),
+    })
     if (items.length > 100) return { error: 'Keep the quotation under 100 line items.' }
   }
   if (items.length === 0) return { error: 'Add at least one line item.' }
@@ -304,7 +315,11 @@ export async function convertQuotationToInvoice(_prev: FormState, formData: Form
   if (!snapshot) return { error: 'That quotation could not be found.' }
 
   const items = snapshot.items.map((i) => ({
-    description: i.description,
+    // Invoice lines have no inclusions field — fold them into the description
+    // the same way rate-card inserts do.
+    description: i.inclusions.length
+      ? `${i.description} — includes: ${i.inclusions.join(', ')}`
+      : i.description,
     quantity: i.quantity,
     unit_rate: i.unit_rate,
   }))

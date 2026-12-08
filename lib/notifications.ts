@@ -22,6 +22,81 @@ export type NotificationResult =
   | { ok: true; id: string | null; inserted: boolean }
   | { ok: false; error: string }
 
+// The kinds the app actually writes, grouped for the settings toggles. Kinds
+// are matched by prefix so a new "invoice.*" kind lands in the invoices group
+// without a registry update. `quotation` (no separator) also catches the
+// legacy `quotation_inquiry`/`quotation_response` spellings.
+export const NOTIFICATION_GROUPS = [
+  {
+    id: 'payments',
+    label: 'Payment Claims',
+    description: 'When a client submits a payment through an invoice link.',
+    prefixes: ['payment.'],
+  },
+  {
+    id: 'invoices',
+    label: 'Invoices',
+    description: 'Overdue reminders, recurring drafts, and cadence notices.',
+    prefixes: ['invoice.'],
+  },
+  {
+    id: 'calls',
+    label: 'Calls',
+    description: 'Upcoming call reminders and follow-ups.',
+    prefixes: ['call.'],
+  },
+  {
+    id: 'tasks',
+    label: 'Task Deadlines',
+    description: 'Tasks due today, due soon, or overdue.',
+    prefixes: ['task.'],
+  },
+  {
+    id: 'quotations',
+    label: 'Quotations',
+    description: 'When a client responds to or asks about a quotation.',
+    prefixes: ['quotation'],
+  },
+  {
+    id: 'brief',
+    label: 'Daily Brief',
+    description: 'Your morning summary of the day ahead.',
+    prefixes: ['daily.brief'],
+  },
+  {
+    id: 'time',
+    label: 'Time Tracking',
+    description: 'Timer auto-stop notices.',
+    prefixes: ['time.'],
+  },
+  {
+    id: 'automation',
+    label: 'Automation Problems',
+    description: 'When a scheduled job fails — worth keeping on.',
+    prefixes: ['automation.'],
+  },
+] as const
+
+export type NotificationGroupId = (typeof NOTIFICATION_GROUPS)[number]['id']
+
+export type NotificationPrefs = Partial<Record<NotificationGroupId, boolean>>
+
+function groupForKind(kind: string) {
+  return NOTIFICATION_GROUPS.find((g) => g.prefixes.some((p) => kind.startsWith(p)))
+}
+
+// True when the user muted this kind's group. Unknown kinds default to shown.
+export function isNotificationMuted(prefs: unknown, kind: string): boolean {
+  const group = groupForKind(kind)
+  if (!group || !prefs || typeof prefs !== 'object') return false
+  return (prefs as Record<string, unknown>)[group.id] === false
+}
+
+// Drops muted rows from a fetched page of notifications.
+export function filterMutedNotifications<T extends { kind: string }>(rows: T[], prefs: unknown): T[] {
+  return rows.filter((n) => !isNotificationMuted(prefs, n.kind))
+}
+
 export async function createNotification(
   db: SupabaseClient,
   input: NotificationInput,
