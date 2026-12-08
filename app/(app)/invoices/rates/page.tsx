@@ -5,9 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ConfirmAction } from '@/components/ui/confirm-action'
-import { RateDialog } from './rate-dialog'
 import { deleteServiceRate } from './actions'
-import { homeCurrency } from '@/lib/fx'
 import { formatDate, money } from '@/lib/format'
 import { btnPrimary, btnSecondary, btnGhost, card, focus, rowHover, tableHead, th } from '@/lib/ui'
 
@@ -30,13 +28,10 @@ export default async function RatesPage() {
   const userId = claimsData?.claims?.sub
   if (!userId) redirect('/login')
 
-  const [{ data: ratesRes }, home] = await Promise.all([
-    supabase
-      .from('service_rates')
-      .select('id, name, unit, unit_rate, currency, created_at')
-      .order('created_at', { ascending: true }),
-    homeCurrency(supabase, userId),
-  ])
+  const { data: ratesRes } = await supabase
+    .from('service_rates')
+    .select('id, name, unit, unit_rate, currency, created_at')
+    .order('created_at', { ascending: true })
   const rates = (ratesRes ?? []) as RateRow[]
 
   return (
@@ -49,24 +44,18 @@ export default async function RatesPage() {
         <Link href="/invoices" className={`${btnSecondary} ${focus}`}>
           Invoices
         </Link>
-        <RateDialog
-          defaultCurrency={home}
-          label="Add rate"
-          className={`${btnPrimary} ${focus}`}
-        />
+        <Link href="/invoices/rates/new" className={`${btnPrimary} ${focus}`}>
+          Add rate
+        </Link>
       </PageHeader>
 
       {rates.length === 0 ? (
         <EmptyState
           title="No rates yet"
           description="Save the services you bill most — a website build, a monthly retainer, a revision round — and add them to invoices in one click."
-        >
-          <RateDialog
-            defaultCurrency={home}
-            label="Add your first rate"
-            className={`mt-6 ${btnPrimary} ${focus}`}
-          />
-        </EmptyState>
+          actionHref="/invoices/rates/new"
+          actionLabel="Add your first rate"
+        />
       ) : (
         <div className={`${card} overflow-hidden`}>
           <div className="overflow-x-auto">
@@ -95,12 +84,12 @@ export default async function RatesPage() {
                     </td>
                     <td className="px-5 py-3.5 text-right">
                       <span className="flex items-center justify-end gap-1">
-                        <RateDialog
-                          rate={rate}
-                          defaultCurrency={home}
-                          label="Edit"
+                        <Link
+                          href={`/invoices/rates/${rate.id}/edit`}
                           className={`${btnGhost} px-2.5! py-1.5! text-xs`}
-                        />
+                        >
+                          Edit
+                        </Link>
                         <ConfirmAction
                           action={deleteServiceRate}
                           id={rate.id}
