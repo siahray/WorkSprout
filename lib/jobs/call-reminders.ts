@@ -1,20 +1,20 @@
-// Call reminders: an in-app notification 24 hours and 1 hour before a
+// Call reminders: an in-app notification 3 days, 24 hours, and 1 hour before a
 // scheduled call. In-app only — the client already gets the invite email, and
 // the freelancer is the one who needs the nudge.
 //
-// The 24-hour reminder only fires for calls booked at least a day ahead:
-// reminding someone "in 24 hours" about a call they booked an hour ago is
-// noise, and the 1-hour reminder still covers it.
+// A reminder only fires when the call was booked at least that lead time
+// ahead, so booking a call for tomorrow never back-fires a "3 days away" ping.
 
 import type { DueItem, Job } from '@/lib/jobs/runner'
 import { createNotification } from '@/lib/notifications'
 import { callWhen } from '@/lib/call'
 import { loadAutomationPrefs } from '@/lib/automation-prefs'
 
-export type CallReminderKind = 'h24' | 'h1'
+export type CallReminderKind = 'd3' | 'h24' | 'h1'
 
 const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
+export const CALL_REMINDER_HORIZON_MS = 3 * DAY_MS
 
 // Which reminders are due right now. Pure so the window logic is testable.
 export function callReminderKinds(input: {
@@ -28,12 +28,14 @@ export function callReminderKinds(input: {
   if (Number.isNaN(scheduled) || Number.isNaN(created) || scheduled <= now) return []
 
   const kinds: CallReminderKind[] = []
+  if (scheduled - now <= CALL_REMINDER_HORIZON_MS && scheduled - created >= CALL_REMINDER_HORIZON_MS) kinds.push('d3')
   if (scheduled - now <= DAY_MS && scheduled - created >= DAY_MS) kinds.push('h24')
   if (scheduled - now <= HOUR_MS) kinds.push('h1')
   return kinds
 }
 
 const REMINDER_LABEL: Record<CallReminderKind, string> = {
+  d3: 'in 3 days',
   h24: 'in about 24 hours',
   h1: 'in about an hour',
 }
@@ -54,7 +56,7 @@ export const callRemindersJob: Job = {
 
   async findDue(admin) {
     const now = new Date()
-    const horizon = new Date(now.getTime() + DAY_MS).toISOString()
+    const horizon = new Date(now.getTime() + CALL_REMINDER_HORIZON_MS).toISOString()
 
     const { data, error } = await admin
       .from('calls')
@@ -68,11 +70,11 @@ export const callRemindersJob: Job = {
     const rows = (data ?? []) as CallRow[]
     if (rows.length === 0) return []
 
-    // Users who turned off call reminders (or both lead times) are skipped.
+    // Users who turned off call reminders (or all lead times) are skipped.
     const prefs = await loadAutomationPrefs(admin, [...new Set(rows.map((r) => r.user_id))])
     const enabled = rows.filter((row) => {
       const p = prefs.get(row.user_id)
-      return p?.callReminders !== false && (p?.callReminderDay !== false || p?.callReminderHour !== false)
+      return p?.callReminders !== false && (p?.callReminder3d === true || p?.callReminderDay !== false || p?.callReminderHour !== false)
     })
     if (enabled.length === 0) return []
 
@@ -89,6 +91,7 @@ export const callRemindersJob: Job = {
     for (const row of enabled) {
       const userPrefs = prefs.get(row.user_id)
       const allowed = new Set<CallReminderKind>()
+      if (userPrefs?.callReminder3d === true) allowed.add('d3')
       if (userPrefs?.callReminderDay !== false) allowed.add('h24')
       if (userPrefs?.callReminderHour !== false) allowed.add('h1')
 

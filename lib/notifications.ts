@@ -42,7 +42,7 @@ export const NOTIFICATION_GROUPS = [
   {
     id: 'calls',
     label: 'Calls',
-    description: 'Upcoming call reminders and follow-ups.',
+    description: 'Incoming calls in the next 3 days, reminders, and follow-ups.',
     prefixes: ['call.'],
   },
   {

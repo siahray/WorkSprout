@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { text, type FormState } from '@/lib/validation'
 
@@ -32,4 +33,16 @@ export async function markAllNotificationsRead(): Promise<void> {
     .is('read_at', null)
 
   revalidatePath('/', 'layout')
+}
+
+// Clicking an unread notification marks it read, then opens its destination.
+export async function openNotification(formData: FormData): Promise<void> {
+  const id = text(formData, 'id')
+  const href = text(formData, 'href')
+  if (id) {
+    const supabase = await createClient()
+    await supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('id', id).is('read_at', null)
+  }
+  revalidatePath('/', 'layout')
+  if (href && href.startsWith('/')) redirect(href)
 }

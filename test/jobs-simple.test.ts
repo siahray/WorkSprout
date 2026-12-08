@@ -41,14 +41,15 @@ test('manilaToday is the UTC date shifted by 8 hours', () => {
 const NOW = new Date('2026-12-10T04:00:00Z') // noon Manila
 
 test('callReminderKinds fires both windows for a call booked days ahead', () => {
-  const scheduledAt = new Date(NOW.getTime() + 30 * 60 * 60 * 1000) // 30h away — h24 only? no: >24h
-  expect(callReminderKinds({ scheduledAt, createdAt: '2026-12-01T00:00:00Z', now: NOW })).toEqual([])
+  const scheduledAt = new Date(NOW.getTime() + 30 * 60 * 60 * 1000) // 30h away: inside 3-day window
+  expect(callReminderKinds({ scheduledAt, createdAt: '2026-12-01T00:00:00Z', now: NOW })).toEqual(['d3'])
 
   const in20h = new Date(NOW.getTime() + 20 * 60 * 60 * 1000)
-  expect(callReminderKinds({ scheduledAt: in20h, createdAt: '2026-12-01T00:00:00Z', now: NOW })).toEqual(['h24'])
+  expect(callReminderKinds({ scheduledAt: in20h, createdAt: '2026-12-01T00:00:00Z', now: NOW })).toEqual(['d3', 'h24'])
 
   const in45m = new Date(NOW.getTime() + 45 * 60 * 1000)
   expect(callReminderKinds({ scheduledAt: in45m, createdAt: '2026-12-01T00:00:00Z', now: NOW })).toEqual([
+    'd3',
     'h24',
     'h1',
   ])
