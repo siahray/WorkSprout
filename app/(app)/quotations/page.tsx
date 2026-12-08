@@ -61,7 +61,7 @@ export default async function QuotationsPage({
     <>
       <PageHeader title="Quotations" description="Proposals you send before the work — accept one and it becomes an invoice.">
         <Link href="/quotations/new" className={`${btnPrimary} ${focus}`}>
-          New quotation
+          New Quotation
         </Link>
       </PageHeader>
 
@@ -74,7 +74,7 @@ export default async function QuotationsPage({
               : 'Draft a proposal for a client, share the link, and convert it to an invoice once they accept.'
           }
           actionHref="/quotations/new"
-          actionLabel="New quotation"
+          actionLabel="New Quotation"
         />
       ) : (
         <section className={card}>

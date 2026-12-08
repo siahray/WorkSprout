@@ -24,7 +24,7 @@ export default async function RecurringPage() {
   const userId = claimsData?.claims?.sub
   if (!userId) redirect('/login')
 
-  const [{ data: templates }, { data: clients }, { data: projects }] = await Promise.all([
+  const [{ data: templates }, { data: clients }, { data: projects }, { data: rates }] = await Promise.all([
     supabase
       .from('recurring_invoices')
       .select('id, label, client_id, project_id, cadence, lines, next_run_on, status')
@@ -32,6 +32,10 @@ export default async function RecurringPage() {
       .order('next_run_on', { ascending: true }),
     supabase.from('clients').select('id, name, currency').is('archived_at', null).order('name'),
     supabase.from('projects').select('id, name, client_id'),
+    supabase
+      .from('service_rates')
+      .select('id, name, unit, unit_rate, currency, inclusions')
+      .order('created_at', { ascending: true }),
   ])
 
   const clientById = new Map(
@@ -52,12 +56,17 @@ export default async function RecurringPage() {
         clientName: clientById.get(t.client_id)?.name ?? '—',
         clientCurrency: clientById.get(t.client_id)?.currency ?? 'PHP',
       }))}
-      clients={(clients ?? []).map((c) => ({ id: c.id as string, name: c.name as string }))}
+      clients={(clients ?? []).map((c) => ({
+        id: c.id as string,
+        name: c.name as string,
+        currency: (c.currency as string | null) ?? null,
+      }))}
       projects={(projects ?? []).map((p) => ({
         id: p.id as string,
         name: p.name as string,
         clientId: p.client_id as string,
       }))}
+      rates={(rates ?? []) as { id: string; name: string; unit: string; unit_rate: number | string; currency: string | null; inclusions?: unknown }[]}
     />
   )
 }

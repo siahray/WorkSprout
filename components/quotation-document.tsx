@@ -85,7 +85,21 @@ export function QuotationDocument({ quote, className = '' }: { quote: QuotationS
             <tbody className="divide-y divide-line">
               {quote.items.map((item, index) => (
                 <tr key={index}>
-                  <td className="py-3.5 pr-4 font-medium">{item.description}</td>
+                  <td className="py-3.5 pr-4 font-medium">
+                    {item.description}
+                    {item.inclusions.length > 0 && (
+                      <ul className="mt-1 space-y-0.5 text-xs font-normal text-ink-2">
+                        {item.inclusions.map((inc, i) => (
+                          <li key={i} className="flex gap-1.5">
+                            <span className="text-ink-3" aria-hidden>
+                              •
+                            </span>
+                            <span>{inc}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </td>
                   <td className="py-3.5 text-right tabular-nums text-ink-2">{qty(item.quantity)}</td>
                   <td className="py-3.5 text-right tabular-nums text-ink-2">{money(item.unit_rate, quote.currency)}</td>
                   <td className="py-3.5 text-right tabular-nums font-medium">{money(item.amount, quote.currency)}</td>

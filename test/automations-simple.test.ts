@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test'
 import { isoWeekKey, advanceCadence, bucketEntriesByProject, hourlyLines } from '../lib/automations/shared'
 import { autoStopDurationMinutes } from '../lib/automations/timer-autostop'
-import { parseRecurringLines } from '../lib/automations/recurring'
+import { parseRecurringLines } from '../lib/recurring-lines'
 
 test('isoWeekKey returns ISO week keys', () => {
   expect(isoWeekKey('2026-12-03')).toBe('2026-W49')
@@ -101,4 +101,16 @@ test('parseRecurringLines validates template lines', () => {
   expect(parseRecurringLines([{ description: '', quantity: 1, unit_rate: 5 }])).toBeNull()
   expect(parseRecurringLines([{ description: 'X', quantity: -1, unit_rate: 5 }])).toBeNull()
   expect(parseRecurringLines('nope')).toBeNull()
+
+  // Rate-card references survive parsing, normalizing the currency; a malformed
+  // id rejects the whole template rather than billing a stale snapshot.
+  const rateId = '00000000-0000-0000-0000-000000000000'
+  expect(
+    parseRecurringLines([
+      { description: 'Retainer', quantity: 1, unit_rate: 500, rate_id: rateId, rate_currency: 'usd' },
+    ]),
+  ).toEqual([{ description: 'Retainer', quantity: 1, unit_rate: 500, rate_id: rateId, rate_currency: 'USD' }])
+  expect(
+    parseRecurringLines([{ description: 'X', quantity: 1, unit_rate: 5, rate_id: 'not-a-uuid' }]),
+  ).toBeNull()
 })

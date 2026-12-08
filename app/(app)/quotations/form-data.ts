@@ -13,7 +13,7 @@ export async function loadQuotationFormData(supabase: SupabaseClient, userId: st
       : clientQuery.is('archived_at', null),
     supabase.from('projects').select('id, name, client_id').order('name', { ascending: true }),
     supabase.from('profiles').select('taxes').eq('id', userId).maybeSingle(),
-    supabase.from('service_rates').select('id, name, unit, unit_rate, currency').order('created_at', { ascending: true }),
+    supabase.from('service_rates').select('id, name, unit, unit_rate, currency, inclusions, extra_revision_rate').order('created_at', { ascending: true }),
   ])
 
   return {

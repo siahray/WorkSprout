@@ -25,7 +25,7 @@ export default async function EditRatePage({ params }: { params: Promise<{ id: s
   const [{ data: rate }, home] = await Promise.all([
     supabase
       .from('service_rates')
-      .select('id, name, unit, unit_rate, currency')
+      .select('id, name, unit, unit_rate, currency, inclusions, revisions_included, extra_revision_rate')
       .eq('id', id)
       .maybeSingle(),
     homeCurrency(supabase, userId),

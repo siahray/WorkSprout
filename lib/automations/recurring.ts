@@ -13,6 +13,10 @@ import { insertInvoiceDraft, type DraftInvoiceLine } from '@/lib/invoice-draft'
 import { manilaToday } from '@/lib/jobs/overdue-invoices'
 import { advanceCadence, profileTaxes } from '@/lib/automations/shared'
 import { loadAutomationPrefs } from '@/lib/automation-prefs'
+import { normalizeCurrency } from '@/lib/currency'
+import { parseRecurringLines } from '@/lib/recurring-lines'
+import { describeRateLine } from '@/lib/service-rates'
+import { round2 } from '@/lib/tax'
 
 type RecurringRow = {
   id: string
@@ -27,22 +31,6 @@ type RecurringRow = {
 }
 
 const DUE_DAYS = 14
-
-export function parseRecurringLines(raw: unknown): DraftInvoiceLine[] | null {
-  if (!Array.isArray(raw)) return null
-  const items: DraftInvoiceLine[] = []
-  for (const entry of raw) {
-    if (!entry || typeof entry !== 'object') return null
-    const line = entry as { description?: unknown; quantity?: unknown; unit_rate?: unknown }
-    const description = typeof line.description === 'string' ? line.description.trim() : ''
-    const quantity = Number(line.quantity)
-    const unitRate = Number(line.unit_rate)
-    if (!description || !Number.isFinite(quantity) || quantity <= 0) return null
-    if (!Number.isFinite(unitRate) || unitRate < 0) return null
-    items.push({ description: description.slice(0, 200), quantity, unit_rate: unitRate })
-  }
-  return items.length ? items : null
-}
 
 export const recurringInvoiceJob: Job = {
   kind: 'invoice.recurring',
@@ -77,6 +65,9 @@ export const recurringInvoiceJob: Job = {
 
   async handle({ admin, item }) {
     const { templateId, dueDays } = item.payload as { templateId: string; dueDays?: number }
+    // Loaded in the job, not at module scope: lib/fx is server-only, and the
+    // pure line parser is unit-tested outside Next's server graph.
+    const { convertAmount } = await import('@/lib/fx')
 
     const { data: template, error } = await admin
       .from('recurring_invoices')
@@ -89,8 +80,64 @@ export const recurringInvoiceJob: Job = {
     if (!template) return // paused or deleted since findDue
 
     const row = template as RecurringRow
-    const items = parseRecurringLines(row.lines)
-    if (!items) throw new Error('template lines are invalid')
+    const lines = parseRecurringLines(row.lines)
+    if (!lines) throw new Error('template lines are invalid')
+
+    // Resolve rate-card references against the *current* rate card — price,
+    // description and inclusions are rebuilt fresh so rate edits propagate.
+    // The stored unit_rate/rate_currency is the fallback if the rate was
+    // deleted; FX failure falls back to the raw stored price (rare — the FX
+    // cache is daily-refreshed).
+    const rateIds = [...new Set(lines.filter((l) => l.rate_id).map((l) => l.rate_id as string))]
+    const rateById = new Map<
+      string,
+      { name: string; unit: string; unit_rate: number | string; currency: string | null; inclusions: unknown }
+    >()
+    if (rateIds.length > 0) {
+      const { data: rateRows, error: rateError } = await admin
+        .from('service_rates')
+        .select('id, name, unit, unit_rate, currency, inclusions')
+        .in('id', rateIds)
+      if (rateError) throw new Error(`load rate card: ${rateError.message}`)
+      for (const rate of (rateRows ?? []) as {
+        id: string
+        name: string
+        unit: string
+        unit_rate: number | string
+        currency: string | null
+        inclusions: unknown
+      }[]) {
+        rateById.set(rate.id, rate)
+      }
+    }
+
+    const { data: client } = await admin.from('clients').select('currency').eq('id', row.client_id).maybeSingle()
+    const clientCurrency = normalizeCurrency(client?.currency)
+
+    const items: DraftInvoiceLine[] = []
+    for (const line of lines) {
+      if (!line.rate_id) {
+        items.push({ description: line.description, quantity: line.quantity, unit_rate: line.unit_rate })
+        continue
+      }
+      const rate = rateById.get(line.rate_id)
+      if (rate) {
+        const converted = await convertAmount(admin, Number(rate.unit_rate), rate.currency, clientCurrency)
+        items.push({
+          description: describeRateLine(rate),
+          quantity: line.quantity,
+          unit_rate: round2(converted ?? Number(rate.unit_rate)),
+        })
+      } else {
+        const converted = await convertAmount(admin, line.unit_rate, line.rate_currency, clientCurrency)
+        items.push({
+          description: `${line.description} (rate removed)`,
+          quantity: line.quantity,
+          unit_rate: round2(converted ?? line.unit_rate),
+        })
+      }
+    }
+    if (items.length === 0) throw new Error('template produced no invoice lines')
 
     const period = `recurring:${row.id}:${row.next_run_on}`
     const due = new Date(Date.parse(`${row.next_run_on}T00:00:00Z`) + (dueDays ?? DUE_DAYS) * 24 * 60 * 60 * 1000)
