@@ -2,6 +2,7 @@
 
 import { logError } from '@/lib/log'
 import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { convertAmount } from '@/lib/fx'
 import { isCurrency, normalizeCurrency } from '@/lib/currency'
@@ -52,7 +53,7 @@ export async function createServiceRate(_prev: FormState, formData: FormData): P
   }
 
   revalidatePath('/invoices/rates')
-  return { ok: 'Rate added.' }
+  redirect('/invoices/rates')
 }
 
 export async function updateServiceRate(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -79,7 +80,7 @@ export async function updateServiceRate(_prev: FormState, formData: FormData): P
   }
 
   revalidatePath('/invoices/rates')
-  return { ok: 'Rate updated.' }
+  redirect('/invoices/rates')
 }
 
 export async function deleteServiceRate(_prev: FormState, formData: FormData): Promise<FormState> {
