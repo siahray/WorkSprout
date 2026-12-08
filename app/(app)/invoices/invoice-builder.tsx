@@ -22,7 +22,6 @@ export type UnbilledGroup = {
   clientId: string
   minutes: number
   rate: number | null
-  fixedRate: number | null
   entryIds: string[]
 }
 
@@ -61,6 +60,7 @@ export function InvoiceBuilder({
     service_rate_id?: string | null
     revisions_included?: number | null
     revisions_used?: number
+    fixed_rate?: number | string | null
   }[]
   unbilled: UnbilledGroup[]
   rates?: ServiceRate[]
@@ -86,6 +86,9 @@ export function InvoiceBuilder({
   const [rateError, setRateError] = useState<string | null>(null)
 
   const clientProjects = projects.filter((p) => p.client_id === clientId)
+  const fixedProjects = clientProjects.filter(
+    (p) => isFixedRateProject(p) && (!projectId || p.id === projectId)
+  )
 
   const visibleGroups = unbilled.filter(
     (g) => g.clientId === clientId && (!projectId || g.projectId === projectId)
@@ -94,7 +97,7 @@ export function InvoiceBuilder({
   const timeLines = visibleGroups.filter((g) => selected[g.key])
 
   const timeSum = timeLines.reduce(
-    (sum, g) => sum + round2(g.fixedRate != null ? g.fixedRate : decimalHours(g.minutes) * (g.rate ?? 0)),
+    (sum, g) => sum + round2(decimalHours(g.minutes) * (g.rate ?? 0)),
     0
   )
   const manualSum = manual.reduce((sum, line) => {
@@ -112,8 +115,7 @@ export function InvoiceBuilder({
   const payload = JSON.stringify([
     ...timeLines.map((g) => ({
       kind: 'time',
-      description:
-        g.fixedRate != null ? `${g.projectName} — fixed price` : `${g.projectName} · ${g.taskTitle}`,
+      description: `${g.projectName} · ${g.taskTitle}`,
       entry_ids: g.entryIds,
     })),
     ...manual
@@ -151,6 +153,23 @@ export function InvoiceBuilder({
 
   function updateManual(id: string, patch: Partial<ManualLine>) {
     setManual((lines) => lines.map((line) => (line.id === id ? { ...line, ...patch } : line)))
+  }
+
+  function addFixedFee(project: { name: string; fixed_rate?: number | string | null }) {
+    const description = `${project.name} — fixed price`
+    setManual((lines) =>
+      lines.some((line) => line.description === description)
+        ? lines
+        : [
+            ...lines,
+            {
+              id: crypto.randomUUID(),
+              description,
+              quantity: '1',
+              unit_rate: String(Number(project.fixed_rate ?? 0)),
+            },
+          ]
+    )
   }
 
   function removeManual(id: string) {
@@ -346,30 +365,52 @@ export function InvoiceBuilder({
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{g.taskTitle}</span>
-                  <span className="block text-xs text-ink-3">
-                    {g.fixedRate != null
-                      ? `Fixed price · ${decimalHours(g.minutes).toFixed(2)} h work`
-                      : g.projectName}
-                  </span>
+                  <span className="block text-xs text-ink-3">{g.projectName}</span>
                 </span>
                 <span className="text-right text-sm tabular-nums text-ink-2">
-                  {g.fixedRate != null ? `1 × fixed` : `${decimalHours(g.minutes).toFixed(2)} h`}
+                  {decimalHours(g.minutes).toFixed(2)} h
                   <span className="block text-xs text-ink-3">
-                    {g.fixedRate != null
-                      ? fmt(g.fixedRate)
-                      : g.rate != null
-                        ? `${fmt(g.rate)}/hr`
-                        : 'No rate'}
+                    {g.rate != null ? `${fmt(g.rate)}/hr` : 'No rate'}
                   </span>
                 </span>
                 <span className="w-24 text-right text-sm font-semibold tabular-nums">
-                  {fmt(g.fixedRate != null ? g.fixedRate : decimalHours(g.minutes) * (g.rate ?? 0))}
+                  {fmt(decimalHours(g.minutes) * (g.rate ?? 0))}
                 </span>
               </label>
             ))}
           </div>
         )}
       </section>
+
+      {fixedProjects.length > 0 && (
+        <section className={`${card} p-6`}>
+          <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Fixed-Price Projects</h2>
+          <p className="mt-1 text-sm text-ink-2">
+            These bill their flat fee once — tracked time is never billed by the hour.
+          </p>
+
+          <div className="mt-4 divide-y divide-line">
+            {fixedProjects.map((project) => (
+              <div key={project.id} className="flex items-center gap-3 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{project.name}</span>
+                  <span className="block text-xs text-ink-3">Fixed price</span>
+                </span>
+                <span className="text-sm font-semibold tabular-nums">
+                  {fmt(Number(project.fixed_rate ?? 0))}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => addFixedFee(project)}
+                  className={`${btnSecondary} px-3! py-1.5! text-xs`}
+                >
+                  Add to invoice
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className={`${card} p-6`}>
         <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Other Items</h2>

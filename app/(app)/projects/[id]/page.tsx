@@ -345,11 +345,14 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const projectInclusions = rateInclusions(project.inclusions)
   const hourlyRate = project.hourly_rate != null ? Number(project.hourly_rate) : null
   const fixedRate = project.fixed_rate != null ? Number(project.fixed_rate) : null
+  // A fixed fee is billed once; it is only outstanding while no live invoice
+  // covers the project. Tracked time is never part of the value.
+  const hasLiveInvoice = invoices.some((invoice) => invoice.status !== 'void')
   const unbilledValue =
     fixedRate != null
-      ? unbilled.length > 0
-        ? fixedRate
-        : 0
+      ? hasLiveInvoice
+        ? 0
+        : fixedRate
       : hourlyRate != null
         ? decimalHours(unbilledMinutes) * hourlyRate
         : null

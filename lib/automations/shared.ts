@@ -56,11 +56,12 @@ export function bucketEntriesByProject(entries: EntryWithProject[]): ProjectBuck
 }
 
 // Hourly/unrated time becomes one line per project. Fixed-price projects are
-// the caller's decision — billing their fee is a separate, once-ever path.
+// skipped outright: their flat fee is a separate, once-ever invoice line.
 export function hourlyLines(buckets: ProjectBucket[]): { items: DraftInvoiceLine[]; linkedEntryIds: string[] } {
   const items: DraftInvoiceLine[] = []
   const linkedEntryIds: string[] = []
   for (const bucket of buckets) {
+    if (bucket.fixedRate > 0) continue
     const quantity = decimalHours(bucket.minutes)
     if (quantity <= 0) continue
     items.push({
