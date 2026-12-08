@@ -75,21 +75,21 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
           <p className="mt-1 text-sm text-ink-2">Shown on the invoices you send.</p>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Full name" htmlFor="full_name">
+          <Field label="Full Name" htmlFor="full_name">
             <input id="full_name" name="full_name" defaultValue={defaults.full_name ?? ''} placeholder="Juan Dela Cruz" className={input} />
           </Field>
-          <Field label="Business name" htmlFor="business_name" hint="Leave blank to use your name">
+          <Field label="Business Name" htmlFor="business_name" hint="Leave blank to use your name">
             <input id="business_name" name="business_name" defaultValue={defaults.business_name ?? ''} placeholder="Studio Verde" className={input} />
           </Field>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
-          <Field label="Business phone" htmlFor="business_phone">
+          <Field label="Business Phone" htmlFor="business_phone">
             <input id="business_phone" name="business_phone" defaultValue={defaults.business_phone ?? ''} placeholder="+63 917 000 0000" className={input} />
           </Field>
           <Field label="Address" htmlFor="business_address">
             <textarea id="business_address" name="business_address" rows={2} defaultValue={defaults.business_address ?? ''} placeholder="Street, city, postal code" className={`${input} resize-y`} />
           </Field>
-          <Field label="Home currency" htmlFor="currency" hint="Dashboard and report totals convert to this">
+          <Field label="Home Currency" htmlFor="currency" hint="Dashboard and report totals convert to this">
             <select id="currency" name="currency" defaultValue={normalizeCurrency(defaults.currency)} className={input}>
               {CURRENCIES.map((code) => (
                 <option key={code} value={code}>
@@ -111,7 +111,7 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
             </p>
           </div>
           <button type="button" onClick={addTax} className={`${btnSecondary} shrink-0`}>
-            Add charge
+            Add Charge
           </button>
         </div>
 
@@ -239,7 +239,7 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
       )}
       {state.ok && <p className={alertOk}>{state.ok}</p>}
 
-      <SubmitButton pendingText="Saving…">Save settings</SubmitButton>
+      <SubmitButton pendingText="Saving…">Save Settings</SubmitButton>
     </form>
   )
 }
