@@ -474,6 +474,8 @@ export async function updateAutomationPrefs(_prev: FormState, formData: FormData
   const prefs = parseAutomationPrefs({
     invoiceCadence: cadence,
     invoiceDueDays: Number(formData.get('invoiceDueDays')),
+    autoInvoiceIdle: formData.get('autoInvoiceIdle') === 'on',
+    autoInvoiceIdleHours: Number(formData.get('autoInvoiceIdleHours')),
     projectFinalInvoice: formData.get('projectFinalInvoice') === 'on',
     recurringInvoices: formData.get('recurringInvoices') === 'on',
     overdueReminders: formData.get('overdueReminders') === 'on',
