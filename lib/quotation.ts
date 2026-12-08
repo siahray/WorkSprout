@@ -10,6 +10,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { coerceTaxes, round2, type Tax } from '@/lib/tax'
 import { normalizeCurrency } from '@/lib/currency'
+import { rateInclusions } from '@/lib/service-rates'
 
 function num(value: unknown): number {
   const n = typeof value === 'string' ? Number(value) : value
@@ -25,6 +26,7 @@ export type QuotationItem = {
   quantity: number
   unit_rate: number
   amount: number
+  inclusions: string[]
 }
 
 export type QuotationStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'converted'
@@ -84,6 +86,7 @@ function coerceItems(value: unknown): QuotationItem[] {
       quantity,
       unit_rate: unitRate,
       amount: num(r.amount) || round2(quantity * unitRate),
+      inclusions: rateInclusions(r.inclusions),
     })
     if (items.length >= 100) break
   }

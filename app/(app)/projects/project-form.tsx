@@ -1,13 +1,14 @@
 "use client"
 
 import Link from 'next/link'
-import { useActionState, useRef } from 'react'
+import { useActionState, useRef, useState } from 'react'
 import { Field } from '@/components/ui/field'
+import { InclusionEditor } from '@/components/ui/inclusion-editor'
 import { SubmitButton } from '@/components/ui/submit-button'
 import type { FormState } from '@/lib/validation'
-import { alertError, alertOk, btnSecondary, card, focus, input } from '@/lib/ui'
+import { alertError, alertOk, btnGhost, btnSecondary, card, focus, input } from '@/lib/ui'
 import { money } from '@/lib/format'
-import { normalizeRateUnit, type RateUnit } from '@/lib/service-rates'
+import { mergeInclusions, normalizeRateUnit, rateInclusions, type RateUnit } from '@/lib/service-rates'
 
 export type ProjectDefaults = {
   id?: string
@@ -19,6 +20,7 @@ export type ProjectDefaults = {
   fixed_rate?: number | string | null
   service_rate_id?: string | null
   revisions_included?: number | null
+  inclusions?: unknown
 }
 
 export type RateCardEntry = {
@@ -27,6 +29,8 @@ export type RateCardEntry = {
   unit: string
   unit_rate: number | string
   currency: string | null
+  inclusions?: unknown
+  revisions_included?: number | string | null
 }
 
 // Hourly-ish units prefill the hourly field; everything else is a flat price.
@@ -53,12 +57,29 @@ export function ProjectForm({
   const [state, formAction, pending] = useActionState(action, {})
   const hourlyRef = useRef<HTMLInputElement>(null)
   const fixedRef = useRef<HTMLInputElement>(null)
+  const revisionsRef = useRef<HTMLInputElement>(null)
+  const [inclusions, setInclusions] = useState<string[]>(() => rateInclusions(defaults.inclusions))
+  const [rateId, setRateId] = useState(defaults.service_rate_id ?? '')
+  // Custom pricing is the escape hatch — hidden (but still submitted, prefilled
+  // from the rate) while a rate card entry drives the price.
+  const [customPricing, setCustomPricing] = useState(false)
+  const selectedRate = rates.find((r) => r.id === rateId)
+  const showCustomPricing = !rateId || customPricing
 
-  function pickRate(rateId: string) {
-    const rate = rates.find((r) => r.id === rateId)
-    if (!rate) return
+  function pickRate(nextRateId: string) {
+    setRateId(nextRateId)
+    const rate = rates.find((r) => r.id === nextRateId)
+    if (!rate) {
+      setCustomPricing(true)
+      return
+    }
+    setCustomPricing(false)
     const target = prefillTarget(rate.unit) === 'hourly_rate' ? hourlyRef : fixedRef
     if (target.current) target.current.value = String(rate.unit_rate)
+    if (rate.revisions_included != null && revisionsRef.current) {
+      revisionsRef.current.value = String(rate.revisions_included)
+    }
+    setInclusions((rows) => mergeInclusions(rows, rate.inclusions))
   }
 
   return (
@@ -121,12 +142,12 @@ export function ProjectForm({
           <Field
             label="Rate Card"
             htmlFor="service_rate_id"
-            hint="Optional — links a rate and fills its price below"
+            hint="Pick a rate to price this project — or set custom pricing below"
           >
             <select
               id="service_rate_id"
               name="service_rate_id"
-              defaultValue={defaults.service_rate_id ?? ''}
+              value={rateId}
               onChange={(event) => pickRate(event.target.value)}
               className={input}
             >
@@ -140,6 +161,24 @@ export function ProjectForm({
             </select>
           </Field>
         )}
+        <Field label="Revisions Included" htmlFor="revisions_included" hint="Optional — blank means untracked. Picking a rate card entry can fill this in.">
+          <input
+            id="revisions_included"
+            name="revisions_included"
+            ref={revisionsRef}
+            type="number"
+            min="0"
+            step="1"
+            defaultValue={defaults.revisions_included != null ? String(defaults.revisions_included) : ''}
+            placeholder="e.g. 3"
+            className={input}
+          />
+        </Field>
+      </div>
+
+      {/* Hidden, not unmounted — the prefilled values still submit as the
+          project's stored rates (a snapshot of the rate at pick time). */}
+      <div className={showCustomPricing ? 'grid gap-5 sm:grid-cols-2' : 'hidden'}>
         <Field label="Hourly Rate" htmlFor="hourly_rate" hint="Optional">
           <input
             id="hourly_rate"
@@ -166,19 +205,34 @@ export function ProjectForm({
             className={input}
           />
         </Field>
-        <Field label="Revisions Included" htmlFor="revisions_included" hint="Optional — blank means untracked">
-          <input
-            id="revisions_included"
-            name="revisions_included"
-            type="number"
-            min="0"
-            step="1"
-            defaultValue={defaults.revisions_included != null ? String(defaults.revisions_included) : ''}
-            placeholder="e.g. 3"
-            className={input}
-          />
-        </Field>
       </div>
+
+      {rateId && !customPricing && selectedRate && (
+        <div className="flex flex-wrap items-center gap-3 rounded-control border border-line bg-canvas/60 px-4 py-3">
+          <p className="min-w-0 flex-1 text-sm text-ink-2">
+            Priced from <span className="font-medium text-ink">{selectedRate.name}</span> —{' '}
+            {money(selectedRate.unit_rate, selectedRate.currency ?? 'PHP')}
+            {normalizeRateUnit(selectedRate.unit) !== 'unit'
+              ? ` / ${normalizeRateUnit(selectedRate.unit)}`
+              : ''}
+          </p>
+          <button
+            type="button"
+            onClick={() => setCustomPricing(true)}
+            className={`${btnGhost} px-2.5! py-1.5! text-xs`}
+          >
+            Customize pricing
+          </button>
+        </div>
+      )}
+
+      <Field
+        label="What's included"
+        htmlFor="inclusion-0"
+        hint="Optional — what this engagement covers. Picking a rate card entry adds its inclusions here."
+      >
+        <InclusionEditor value={inclusions} onChange={setInclusions} />
+      </Field>
 
       {state.error && (
         <p role="alert" className={alertError}>

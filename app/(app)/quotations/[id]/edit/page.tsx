@@ -9,7 +9,7 @@ import { fetchQuotationSnapshot } from '@/lib/quotation'
 import { isUuid } from '@/lib/validation'
 
 export const metadata: Metadata = {
-  title: 'Edit quotation · WorkSprout',
+  title: 'Edit Quotation · WorkSprout',
 }
 
 export default async function EditQuotationPage({ params }: { params: Promise<{ id: string }> }) {
@@ -49,6 +49,7 @@ export default async function EditQuotationPage({ params }: { params: Promise<{ 
             description: i.description,
             quantity: i.quantity,
             unit_rate: i.unit_rate,
+            inclusions: i.inclusions,
           })),
           taxes: quote.taxes,
         }}

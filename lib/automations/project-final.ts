@@ -1,11 +1,11 @@
 // Project finished → draft final invoice. When every task in a project is
-// done and unbilled billable time remains, a draft invoice is proposed — once
-// per project, ever (automation_period = project-final:{id}). The project
-// itself is never touched: no auto-archive, no status change.
+// done, a draft invoice is proposed — once per project, ever
+// (automation_period = project-final:{id}). The project itself is never
+// touched: no auto-archive, no status change.
 //
-// Fixed-price projects bill their fixed_rate exactly once: only when no
-// non-void invoice already exists for the project. If the fee was billed
-// manually before, leftover unbilled hours fall back to the hourly rate.
+// Fixed-price projects bill their fixed_rate exactly once, and their tracked
+// time never becomes an hourly line. Hourly projects need unbilled billable
+// time before they get a draft.
 
 import type { Job } from '@/lib/jobs/runner'
 import { createNotification } from '@/lib/notifications'
@@ -44,23 +44,30 @@ export const projectFinalJob: Job = {
     })
     if (finished.length === 0) return []
 
-    // Which of them still have unbilled, billable, finished time?
-    const projectIds = finished.map((p) => p.id)
-    const { data: entries, error: entriesError } = await admin
-      .from('time_entries')
-      .select('id, task:tasks!inner(project_id)')
-      .eq('billable', true)
-      .is('invoice_id', null)
-      .not('end_time', 'is', null)
-      .in('task.project_id', projectIds)
-    if (entriesError) throw new Error(`load project entries: ${entriesError.message}`)
-
+    // Fixed-price projects bill their fee on completion whether or not time
+    // was tracked. Hourly projects need unbilled, billable, finished time.
+    const hourlyProjectIds = finished
+      .filter((project) => Number(project.fixed_rate ?? 0) <= 0)
+      .map((project) => project.id)
     const withTime = new Set<string>()
-    for (const entry of (entries ?? []) as unknown as { task: { project_id: string } | null }[]) {
-      if (entry.task?.project_id) withTime.add(entry.task.project_id)
+    if (hourlyProjectIds.length > 0) {
+      const { data: entries, error: entriesError } = await admin
+        .from('time_entries')
+        .select('id, task:tasks!inner(project_id)')
+        .eq('billable', true)
+        .is('invoice_id', null)
+        .not('end_time', 'is', null)
+        .in('task.project_id', hourlyProjectIds)
+      if (entriesError) throw new Error(`load project entries: ${entriesError.message}`)
+
+      for (const entry of (entries ?? []) as unknown as { task: { project_id: string } | null }[]) {
+        if (entry.task?.project_id) withTime.add(entry.task.project_id)
+      }
     }
 
-    const candidates = finished.filter((project) => withTime.has(project.id))
+    const candidates = finished.filter(
+      (project) => Number(project.fixed_rate ?? 0) > 0 || withTime.has(project.id),
+    )
     if (candidates.length === 0) return []
 
     // Users who turned off project-final drafts are skipped entirely.
@@ -87,27 +94,13 @@ export const projectFinalJob: Job = {
     if (error) throw new Error(`load project: ${error.message}`)
     if (!project) return
 
-    const { data: entries, error: entriesError } = await admin
-      .from('time_entries')
-      .select(
-        'id, duration_minutes, billable, invoice_id, task:tasks!inner(project:projects(id, name, client_id, hourly_rate, fixed_rate))',
-      )
-      .eq('billable', true)
-      .is('invoice_id', null)
-      .not('end_time', 'is', null)
-      .eq('user_id', item.userId)
-      .eq('task.project_id', projectId)
-    if (entriesError) throw new Error(`load entries: ${entriesError.message}`)
-
-    const rows = (entries ?? []) as unknown as EntryWithProject[]
-    if (rows.length === 0) return
-
     const fixedRate = Number(project.fixed_rate ?? 0)
     const items: DraftInvoiceLine[] = []
     const linkedEntryIds: string[] = []
 
     if (fixedRate > 0) {
       // Bill the fixed fee only if no live invoice already covers this project.
+      // Time on a fixed project is never billed by the hour, so no fallback.
       const { count } = await admin
         .from('invoices')
         .select('id', { count: 'exact', head: true })
@@ -119,12 +112,23 @@ export const projectFinalJob: Job = {
           quantity: 1,
           unit_rate: round2(fixedRate),
         })
-        linkedEntryIds.push(...rows.map((row) => row.id))
       }
-    }
+    } else {
+      const { data: entries, error: entriesError } = await admin
+        .from('time_entries')
+        .select(
+          'id, duration_minutes, billable, invoice_id, task:tasks!inner(project:projects(id, name, client_id, hourly_rate, fixed_rate))',
+        )
+        .eq('billable', true)
+        .is('invoice_id', null)
+        .not('end_time', 'is', null)
+        .eq('user_id', item.userId)
+        .eq('task.project_id', projectId)
+      if (entriesError) throw new Error(`load entries: ${entriesError.message}`)
 
-    if (items.length === 0) {
-      // Fee already billed (or no fixed rate): bill the remaining hours.
+      const rows = (entries ?? []) as unknown as EntryWithProject[]
+      if (rows.length === 0) return
+
       const { items: hourly, linkedEntryIds: linked } = hourlyLines(
         bucketEntriesByProject(rows).map((bucket) => ({
           ...bucket,

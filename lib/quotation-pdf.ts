@@ -166,7 +166,10 @@ export async function buildQuotationPdf(q: QuotationSnapshot): Promise<Uint8Arra
 
   for (const item of q.items) {
     const descLines = wrap(item.description, regular, 10, columns.descWidth)
-    const rowHeight = Math.max(20, descLines.length * 13 + 6)
+    const incLines = item.inclusions.flatMap((inc) =>
+      wrap(`• ${inc}`, regular, 8, columns.descWidth - 10),
+    )
+    const rowHeight = Math.max(20, descLines.length * 13 + incLines.length * 11 + 6)
 
     if (y - rowHeight < 110) {
       page = doc.addPage(A4)
@@ -178,6 +181,10 @@ export async function buildQuotationPdf(q: QuotationSnapshot): Promise<Uint8Arra
     for (const line of descLines) {
       drawText(page, line, MARGIN, lineY, regular, 10, INK)
       lineY -= 13
+    }
+    for (const line of incLines) {
+      drawText(page, line, MARGIN + 10, lineY + 2, regular, 8, MUTED)
+      lineY -= 11
     }
     drawRight(page, qtyFmt.format(item.quantity), columns.qty, y - 11, regular, 10, INK)
     drawRight(page, qMoney(item.unit_rate), columns.rate, y - 11, regular, 10, INK)

@@ -9,7 +9,8 @@ import { taxLines, type Tax } from '@/lib/tax'
 import { alertError, btnSecondary, card, focus, input } from '@/lib/ui'
 import { decimalHours, formatPercent, money, nowDateInput } from '@/lib/format'
 import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
-import { normalizeRateUnit } from '@/lib/service-rates'
+import { describeRateLine, extraRevisionUnitRate, normalizeRateUnit } from '@/lib/service-rates'
+import { isFixedRateProject } from '@/lib/fixed-rate'
 import { convertServiceRate } from './rates/actions'
 import { useSubmissionKey } from '@/lib/use-submission-key'
 import { display } from '@/lib/fonts'
@@ -22,7 +23,6 @@ export type UnbilledGroup = {
   clientId: string
   minutes: number
   rate: number | null
-  fixedRate: number | null
   entryIds: string[]
 }
 
@@ -34,6 +34,8 @@ export type ServiceRate = {
   unit: string
   unit_rate: number | string
   currency: string | null
+  inclusions?: unknown
+  extra_revision_rate?: unknown
 }
 
 function round2(n: number): number {
@@ -59,6 +61,7 @@ export function InvoiceBuilder({
     service_rate_id?: string | null
     revisions_included?: number | null
     revisions_used?: number
+    fixed_rate?: number | string | null
   }[]
   unbilled: UnbilledGroup[]
   rates?: ServiceRate[]
@@ -84,6 +87,9 @@ export function InvoiceBuilder({
   const [rateError, setRateError] = useState<string | null>(null)
 
   const clientProjects = projects.filter((p) => p.client_id === clientId)
+  const fixedProjects = clientProjects.filter(
+    (p) => isFixedRateProject(p) && (!projectId || p.id === projectId)
+  )
 
   const visibleGroups = unbilled.filter(
     (g) => g.clientId === clientId && (!projectId || g.projectId === projectId)
@@ -92,7 +98,7 @@ export function InvoiceBuilder({
   const timeLines = visibleGroups.filter((g) => selected[g.key])
 
   const timeSum = timeLines.reduce(
-    (sum, g) => sum + round2(g.fixedRate != null ? g.fixedRate : decimalHours(g.minutes) * (g.rate ?? 0)),
+    (sum, g) => sum + round2(decimalHours(g.minutes) * (g.rate ?? 0)),
     0
   )
   const manualSum = manual.reduce((sum, line) => {
@@ -110,8 +116,7 @@ export function InvoiceBuilder({
   const payload = JSON.stringify([
     ...timeLines.map((g) => ({
       kind: 'time',
-      description:
-        g.fixedRate != null ? `${g.projectName} — fixed price` : `${g.projectName} · ${g.taskTitle}`,
+      description: `${g.projectName} · ${g.taskTitle}`,
       entry_ids: g.entryIds,
     })),
     ...manual
@@ -151,25 +156,41 @@ export function InvoiceBuilder({
     setManual((lines) => lines.map((line) => (line.id === id ? { ...line, ...patch } : line)))
   }
 
+  function addFixedFee(project: { name: string; fixed_rate?: number | string | null }) {
+    const description = `${project.name} — fixed price`
+    setManual((lines) =>
+      lines.some((line) => line.description === description)
+        ? lines
+        : [
+            ...lines,
+            {
+              id: crypto.randomUUID(),
+              description,
+              quantity: '1',
+              unit_rate: String(Number(project.fixed_rate ?? 0)),
+            },
+          ]
+    )
+  }
+
   function removeManual(id: string) {
     setManual((lines) => lines.filter((line) => line.id !== id))
   }
 
-  function insertRate(rate: ServiceRate, quantity = 1) {
+  // revisionPrice: when set, the line bills extra revision rounds at that
+  // per-unit price (the rate card's extra_revision_rate) instead of unit_rate.
+  function insertRate(rate: ServiceRate, quantity = 1, revisionPrice: number | null = null) {
     setRateError(null)
 
     const pushLine = (unitRate: number) => {
-      const unit = normalizeRateUnit(rate.unit)
       setManual((lines) => [
         ...lines,
         {
           id: crypto.randomUUID(),
           description:
-            quantity > 1
-              ? `${rate.name} — ${quantity} extra ${unit === 'unit' ? 'units' : `${unit}s`}`
-              : unit === 'unit'
-                ? rate.name
-                : `${rate.name} (per ${unit})`,
+            revisionPrice != null
+              ? `${rate.name} — ${quantity} extra revision${quantity === 1 ? '' : 's'}`
+              : describeRateLine(rate, quantity),
           quantity: String(quantity),
           unit_rate: String(unitRate),
         },
@@ -177,15 +198,16 @@ export function InvoiceBuilder({
       setRatePick('')
     }
 
+    const sourceAmount = revisionPrice ?? Number(rate.unit_rate)
     if (normalizeCurrency(rate.currency) === currency) {
-      pushLine(Number(rate.unit_rate))
+      pushLine(sourceAmount)
       return
     }
 
     // Cross-currency insert: convert through the server-side FX cache so the
     // line lands in the invoice's currency, never the rate card's.
     setRateBusy(true)
-    void convertServiceRate(rate.id, currency)
+    void convertServiceRate(rate.id, currency, sourceAmount)
       .then((result) => {
         if (result.ok) pushLine(result.unit_rate)
         else setRateError(result.error)
@@ -302,10 +324,12 @@ export function InvoiceBuilder({
               This project is <span className="font-semibold text-ink">{extraRevisions}</span> revision
               {extraRevisions === 1 ? '' : 's'} over its included count.
             </p>
-            {linkedRate && normalizeRateUnit(linkedRate.unit) === 'revision' ? (
+            {linkedRate &&
+            (extraRevisionUnitRate(linkedRate) != null ||
+              normalizeRateUnit(linkedRate.unit) === 'revision') ? (
               <button
                 type="button"
-                onClick={() => insertRate(linkedRate, extraRevisions)}
+                onClick={() => insertRate(linkedRate, extraRevisions, extraRevisionUnitRate(linkedRate))}
                 disabled={rateBusy}
                 className={`${btnSecondary} px-3! py-1.5! text-xs`}
               >
@@ -313,7 +337,7 @@ export function InvoiceBuilder({
               </button>
             ) : (
               <p className="text-xs text-ink-3">
-                Link a rate-card entry priced per revision to bill these.
+                Set an extra-revision price on the linked rate-card entry to bill these.
               </p>
             )}
           </div>
@@ -342,30 +366,52 @@ export function InvoiceBuilder({
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-medium">{g.taskTitle}</span>
-                  <span className="block text-xs text-ink-3">
-                    {g.fixedRate != null
-                      ? `Fixed price · ${decimalHours(g.minutes).toFixed(2)} h work`
-                      : g.projectName}
-                  </span>
+                  <span className="block text-xs text-ink-3">{g.projectName}</span>
                 </span>
                 <span className="text-right text-sm tabular-nums text-ink-2">
-                  {g.fixedRate != null ? `1 × fixed` : `${decimalHours(g.minutes).toFixed(2)} h`}
+                  {decimalHours(g.minutes).toFixed(2)} h
                   <span className="block text-xs text-ink-3">
-                    {g.fixedRate != null
-                      ? fmt(g.fixedRate)
-                      : g.rate != null
-                        ? `${fmt(g.rate)}/hr`
-                        : 'No rate'}
+                    {g.rate != null ? `${fmt(g.rate)}/hr` : 'No rate'}
                   </span>
                 </span>
                 <span className="w-24 text-right text-sm font-semibold tabular-nums">
-                  {fmt(g.fixedRate != null ? g.fixedRate : decimalHours(g.minutes) * (g.rate ?? 0))}
+                  {fmt(decimalHours(g.minutes) * (g.rate ?? 0))}
                 </span>
               </label>
             ))}
           </div>
         )}
       </section>
+
+      {fixedProjects.length > 0 && (
+        <section className={`${card} p-6`}>
+          <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Fixed-Price Projects</h2>
+          <p className="mt-1 text-sm text-ink-2">
+            These bill their flat fee once — tracked time is never billed by the hour.
+          </p>
+
+          <div className="mt-4 divide-y divide-line">
+            {fixedProjects.map((project) => (
+              <div key={project.id} className="flex items-center gap-3 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{project.name}</span>
+                  <span className="block text-xs text-ink-3">Fixed price</span>
+                </span>
+                <span className="text-sm font-semibold tabular-nums">
+                  {fmt(Number(project.fixed_rate ?? 0))}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => addFixedFee(project)}
+                  className={`${btnSecondary} px-3! py-1.5! text-xs`}
+                >
+                  Add to invoice
+                </button>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className={`${card} p-6`}>
         <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Other Items</h2>

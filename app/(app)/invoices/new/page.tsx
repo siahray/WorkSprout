@@ -7,6 +7,7 @@ import { InvoiceBuilder, type UnbilledGroup } from '../invoice-builder'
 import { coerceTaxes } from '@/lib/tax'
 import { createInvoice } from '../actions'
 import { isUuid } from '@/lib/validation'
+import { isFixedRateProject } from '@/lib/fixed-rate'
 
 export const metadata: Metadata = {
   title: 'New invoice · WorkSprout',
@@ -50,7 +51,7 @@ export default async function NewInvoicePage({
     preselect ? clientQuery.or(`archived_at.is.null,id.eq.${preselect}`) : clientQuery.is('archived_at', null),
     supabase
       .from('projects')
-      .select('id, name, client_id, service_rate_id, revisions_included')
+      .select('id, name, client_id, service_rate_id, revisions_included, fixed_rate')
       .order('name', { ascending: true }),
     supabase
       .from('time_entries')
@@ -63,7 +64,7 @@ export default async function NewInvoicePage({
     supabase.from('profiles').select('taxes').eq('id', claimsData.claims.sub).maybeSingle(),
     supabase
       .from('service_rates')
-      .select('id, name, unit, unit_rate, currency')
+      .select('id, name, unit, unit_rate, currency, inclusions, extra_revision_rate')
       .order('created_at', { ascending: true }),
     supabase.from('project_revisions').select('project_id'),
   ])
@@ -95,10 +96,9 @@ export default async function NewInvoicePage({
 const groups = new Map<string, UnbilledGroup>()
   for (const row of (unbilledRes.data ?? []) as unknown as UnbilledRow[]) {
     const project = row.task?.project
-    if (!project) continue
-    const fixedRate = project.fixed_rate != null ? Number(project.fixed_rate) : null
-    // Fixed-price projects bill once, so their time groups together under the project.
-    const key = fixedRate != null ? `fixed:${project.id}` : `${project.id}:${row.task!.title}`
+    // Fixed-price projects bill a flat fee; their time is never billed.
+    if (!project || isFixedRateProject(project)) continue
+    const key = `${project.id}:${row.task!.title}`
     const existing = groups.get(key)
     const minutes = row.duration_minutes ?? 0
     if (existing) {
@@ -107,13 +107,12 @@ const groups = new Map<string, UnbilledGroup>()
     } else {
       groups.set(key, {
         key,
-        taskTitle: fixedRate != null ? project.name : row.task!.title,
+        taskTitle: row.task!.title,
         projectName: project.name,
         projectId: project.id,
         clientId: project.client_id,
         minutes,
-        rate: fixedRate != null ? null : project.hourly_rate != null ? Number(project.hourly_rate) : null,
-        fixedRate,
+        rate: project.hourly_rate != null ? Number(project.hourly_rate) : null,
         entryIds: [row.id],
       })
     }

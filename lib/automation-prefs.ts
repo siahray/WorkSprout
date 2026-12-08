@@ -10,6 +10,8 @@ import { isInvoiceCadence, type InvoiceCadence } from '@/lib/automations/cadence
 export type AutomationPrefs = {
   invoiceCadence: InvoiceCadence
   invoiceDueDays: number
+  autoInvoiceIdle: boolean
+  autoInvoiceIdleHours: number
   projectFinalInvoice: boolean
   recurringInvoices: boolean
   overdueReminders: boolean
@@ -27,6 +29,8 @@ export type AutomationPrefs = {
 export const DEFAULT_AUTOMATION_PREFS: AutomationPrefs = {
   invoiceCadence: 'weekly',
   invoiceDueDays: 14,
+  autoInvoiceIdle: true,
+  autoInvoiceIdleHours: 24,
   projectFinalInvoice: true,
   recurringInvoices: true,
   overdueReminders: true,
@@ -42,6 +46,7 @@ export const DEFAULT_AUTOMATION_PREFS: AutomationPrefs = {
 }
 
 const BOOLEAN_KEYS = [
+  'autoInvoiceIdle',
   'projectFinalInvoice',
   'recurringInvoices',
   'overdueReminders',
@@ -54,6 +59,7 @@ const BOOLEAN_KEYS = [
 ] as const
 
 const AUTOSTOP_OPTIONS = [4, 8, 12, 24] as const
+export const IDLE_HOUR_OPTIONS = [6, 12, 24, 48, 72] as const
 const BRIEF_HOUR_MIN = 5
 const BRIEF_HOUR_MAX = 12
 const DAY_COUNT_MIN = 1
@@ -83,6 +89,11 @@ export function parseAutomationPrefs(raw: unknown): AutomationPrefs {
   const autostop = intInRange(obj.autostopHours, 1, 48)
   if (autostop !== null && (AUTOSTOP_OPTIONS as readonly number[]).includes(autostop)) {
     prefs.autostopHours = autostop
+  }
+
+  const idleHours = intInRange(obj.autoInvoiceIdleHours, 1, 168)
+  if (idleHours !== null && (IDLE_HOUR_OPTIONS as readonly number[]).includes(idleHours)) {
+    prefs.autoInvoiceIdleHours = idleHours
   }
 
   const briefHour = intInRange(obj.dailyBriefHour, BRIEF_HOUR_MIN, BRIEF_HOUR_MAX)

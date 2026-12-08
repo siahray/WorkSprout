@@ -6,7 +6,7 @@ import { SubmitButton } from '@/components/ui/submit-button'
 import { updateAutomationPrefs } from '../actions'
 import { alertError, alertOk, card, focus, input } from '@/lib/ui'
 import { CADENCE_LABELS, INVOICE_CADENCES } from '@/lib/automations/cadence'
-import type { AutomationPrefs } from '@/lib/automation-prefs'
+import { IDLE_HOUR_OPTIONS, type AutomationPrefs } from '@/lib/automation-prefs'
 
 const DUE_DAY_OPTIONS = [7, 14, 30]
 const BRIEF_HOUR_OPTIONS = [5, 6, 7, 8, 9, 10, 11, 12]
@@ -75,6 +75,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
   const [dailyBrief, setDailyBrief] = useState(prefs.dailyBrief)
   const [callFollowup, setCallFollowup] = useState(prefs.callFollowup)
   const [timerAutostop, setTimerAutostop] = useState(prefs.timerAutostop)
+  const [autoInvoiceIdle, setAutoInvoiceIdle] = useState(prefs.autoInvoiceIdle)
 
   return (
     <form action={formAction} aria-busy={pending} className="space-y-6">
@@ -121,6 +122,30 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
         </div>
 
         <div className="divide-y divide-line border-t border-line pt-4">
+          <ToggleRow
+            name="autoInvoiceIdle"
+            title="Idle-Time Drafts"
+            hint="Draft an invoice for each client once their unbilled time has sat untouched for the chosen number of hours. Logging new time resets the clock."
+            checked={autoInvoiceIdle}
+            onChange={setAutoInvoiceIdle}
+            disabled={pending}
+          >
+            <Field label="Idle for" htmlFor="autoInvoiceIdleHours" className="max-w-xs">
+              <select
+                id="autoInvoiceIdleHours"
+                name="autoInvoiceIdleHours"
+                defaultValue={String(prefs.autoInvoiceIdleHours)}
+                disabled={pending}
+                className={input}
+              >
+                {IDLE_HOUR_OPTIONS.map((h) => (
+                  <option key={h} value={h}>
+                    {h} hours
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </ToggleRow>
           <ToggleRow
             name="projectFinalInvoice"
             title="Project Completion Drafts"
