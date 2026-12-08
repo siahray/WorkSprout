@@ -63,7 +63,7 @@ export default async function NewInvoicePage({
     supabase.from('profiles').select('taxes').eq('id', claimsData.claims.sub).maybeSingle(),
     supabase
       .from('service_rates')
-      .select('id, name, unit, unit_rate, currency')
+      .select('id, name, unit, unit_rate, currency, inclusions, extra_revision_rate')
       .order('created_at', { ascending: true }),
     supabase.from('project_revisions').select('project_id'),
   ])

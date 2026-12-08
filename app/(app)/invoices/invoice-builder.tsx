@@ -9,7 +9,7 @@ import { taxLines, type Tax } from '@/lib/tax'
 import { alertError, btnSecondary, card, focus, input } from '@/lib/ui'
 import { decimalHours, formatPercent, money, nowDateInput } from '@/lib/format'
 import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
-import { normalizeRateUnit } from '@/lib/service-rates'
+import { describeRateLine, extraRevisionUnitRate, normalizeRateUnit } from '@/lib/service-rates'
 import { convertServiceRate } from './rates/actions'
 import { useSubmissionKey } from '@/lib/use-submission-key'
 import { display } from '@/lib/fonts'
@@ -34,6 +34,8 @@ export type ServiceRate = {
   unit: string
   unit_rate: number | string
   currency: string | null
+  inclusions?: unknown
+  extra_revision_rate?: unknown
 }
 
 function round2(n: number): number {
@@ -155,21 +157,20 @@ export function InvoiceBuilder({
     setManual((lines) => lines.filter((line) => line.id !== id))
   }
 
-  function insertRate(rate: ServiceRate, quantity = 1) {
+  // revisionPrice: when set, the line bills extra revision rounds at that
+  // per-unit price (the rate card's extra_revision_rate) instead of unit_rate.
+  function insertRate(rate: ServiceRate, quantity = 1, revisionPrice: number | null = null) {
     setRateError(null)
 
     const pushLine = (unitRate: number) => {
-      const unit = normalizeRateUnit(rate.unit)
       setManual((lines) => [
         ...lines,
         {
           id: crypto.randomUUID(),
           description:
-            quantity > 1
-              ? `${rate.name} — ${quantity} extra ${unit === 'unit' ? 'units' : `${unit}s`}`
-              : unit === 'unit'
-                ? rate.name
-                : `${rate.name} (per ${unit})`,
+            revisionPrice != null
+              ? `${rate.name} — ${quantity} extra revision${quantity === 1 ? '' : 's'}`
+              : describeRateLine(rate, quantity),
           quantity: String(quantity),
           unit_rate: String(unitRate),
         },
@@ -177,15 +178,16 @@ export function InvoiceBuilder({
       setRatePick('')
     }
 
+    const sourceAmount = revisionPrice ?? Number(rate.unit_rate)
     if (normalizeCurrency(rate.currency) === currency) {
-      pushLine(Number(rate.unit_rate))
+      pushLine(sourceAmount)
       return
     }
 
     // Cross-currency insert: convert through the server-side FX cache so the
     // line lands in the invoice's currency, never the rate card's.
     setRateBusy(true)
-    void convertServiceRate(rate.id, currency)
+    void convertServiceRate(rate.id, currency, sourceAmount)
       .then((result) => {
         if (result.ok) pushLine(result.unit_rate)
         else setRateError(result.error)
@@ -302,10 +304,12 @@ export function InvoiceBuilder({
               This project is <span className="font-semibold text-ink">{extraRevisions}</span> revision
               {extraRevisions === 1 ? '' : 's'} over its included count.
             </p>
-            {linkedRate && normalizeRateUnit(linkedRate.unit) === 'revision' ? (
+            {linkedRate &&
+            (extraRevisionUnitRate(linkedRate) != null ||
+              normalizeRateUnit(linkedRate.unit) === 'revision') ? (
               <button
                 type="button"
-                onClick={() => insertRate(linkedRate, extraRevisions)}
+                onClick={() => insertRate(linkedRate, extraRevisions, extraRevisionUnitRate(linkedRate))}
                 disabled={rateBusy}
                 className={`${btnSecondary} px-3! py-1.5! text-xs`}
               >
@@ -313,7 +317,7 @@ export function InvoiceBuilder({
               </button>
             ) : (
               <p className="text-xs text-ink-3">
-                Link a rate-card entry priced per revision to bill these.
+                Set an extra-revision price on the linked rate-card entry to bill these.
               </p>
             )}
           </div>

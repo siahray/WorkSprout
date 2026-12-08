@@ -9,7 +9,7 @@ import { createQuotation } from '../actions'
 import { isUuid } from '@/lib/validation'
 
 export const metadata: Metadata = {
-  title: 'New quotation · WorkSprout',
+  title: 'New Quotation · WorkSprout',
 }
 
 export default async function NewQuotationPage({
@@ -32,7 +32,7 @@ export default async function NewQuotationPage({
   if (clients.length === 0) {
     return (
       <>
-        <PageHeader title="New quotation" description="Propose work and pricing to a client before you start." />
+        <PageHeader title="New Quotation" description="Propose work and pricing to a client before you start." />
         <EmptyState
           title="Add a client first"
           description="Quotations are addressed to a client. Create one, then come back to send a proposal."
@@ -45,7 +45,7 @@ export default async function NewQuotationPage({
 
   return (
     <>
-      <PageHeader title="New quotation" description="Line items, validity window, and terms — then share the link." />
+      <PageHeader title="New Quotation" description="Line items, validity window, and terms — then share the link." />
       <QuotationForm
         action={createQuotation}
         clients={clients}

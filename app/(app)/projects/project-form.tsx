@@ -1,13 +1,14 @@
 "use client"
 
 import Link from 'next/link'
-import { useActionState, useRef } from 'react'
+import { useActionState, useRef, useState } from 'react'
 import { Field } from '@/components/ui/field'
+import { InclusionEditor } from '@/components/ui/inclusion-editor'
 import { SubmitButton } from '@/components/ui/submit-button'
 import type { FormState } from '@/lib/validation'
 import { alertError, alertOk, btnSecondary, card, focus, input } from '@/lib/ui'
 import { money } from '@/lib/format'
-import { normalizeRateUnit, type RateUnit } from '@/lib/service-rates'
+import { mergeInclusions, normalizeRateUnit, rateInclusions, type RateUnit } from '@/lib/service-rates'
 
 export type ProjectDefaults = {
   id?: string
@@ -19,6 +20,7 @@ export type ProjectDefaults = {
   fixed_rate?: number | string | null
   service_rate_id?: string | null
   revisions_included?: number | null
+  inclusions?: unknown
 }
 
 export type RateCardEntry = {
@@ -27,6 +29,8 @@ export type RateCardEntry = {
   unit: string
   unit_rate: number | string
   currency: string | null
+  inclusions?: unknown
+  revisions_included?: number | string | null
 }
 
 // Hourly-ish units prefill the hourly field; everything else is a flat price.
@@ -53,12 +57,18 @@ export function ProjectForm({
   const [state, formAction, pending] = useActionState(action, {})
   const hourlyRef = useRef<HTMLInputElement>(null)
   const fixedRef = useRef<HTMLInputElement>(null)
+  const revisionsRef = useRef<HTMLInputElement>(null)
+  const [inclusions, setInclusions] = useState<string[]>(() => rateInclusions(defaults.inclusions))
 
   function pickRate(rateId: string) {
     const rate = rates.find((r) => r.id === rateId)
     if (!rate) return
     const target = prefillTarget(rate.unit) === 'hourly_rate' ? hourlyRef : fixedRef
     if (target.current) target.current.value = String(rate.unit_rate)
+    if (rate.revisions_included != null && revisionsRef.current) {
+      revisionsRef.current.value = String(rate.revisions_included)
+    }
+    setInclusions((rows) => mergeInclusions(rows, rate.inclusions))
   }
 
   return (
@@ -166,10 +176,11 @@ export function ProjectForm({
             className={input}
           />
         </Field>
-        <Field label="Revisions Included" htmlFor="revisions_included" hint="Optional — blank means untracked">
+        <Field label="Revisions Included" htmlFor="revisions_included" hint="Optional — blank means untracked. Picking a rate card entry can fill this in.">
           <input
             id="revisions_included"
             name="revisions_included"
+            ref={revisionsRef}
             type="number"
             min="0"
             step="1"
@@ -179,6 +190,14 @@ export function ProjectForm({
           />
         </Field>
       </div>
+
+      <Field
+        label="What's included"
+        htmlFor="inclusion-0"
+        hint="Optional — what this engagement covers. Picking a rate card entry adds its inclusions here."
+      >
+        <InclusionEditor value={inclusions} onChange={setInclusions} />
+      </Field>
 
       {state.error && (
         <p role="alert" className={alertError}>

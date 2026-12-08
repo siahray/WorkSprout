@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { deleteServiceRate } from './actions'
+import { extraRevisionUnitRate, rateInclusions } from '@/lib/service-rates'
 import { formatDate, money } from '@/lib/format'
 import { btnPrimary, btnSecondary, btnGhost, card, focus, rowHover, tableHead, th } from '@/lib/ui'
 
@@ -19,6 +20,9 @@ type RateRow = {
   unit: string
   unit_rate: number | string
   currency: string | null
+  inclusions?: unknown
+  revisions_included?: number | null
+  extra_revision_rate?: number | string | null
   created_at: string
 }
 
@@ -30,7 +34,7 @@ export default async function RatesPage() {
 
   const { data: ratesRes } = await supabase
     .from('service_rates')
-    .select('id, name, unit, unit_rate, currency, created_at')
+    .select('id, name, unit, unit_rate, currency, inclusions, revisions_included, extra_revision_rate, created_at')
     .order('created_at', { ascending: true })
   const rates = (ratesRes ?? []) as RateRow[]
 
@@ -74,7 +78,24 @@ export default async function RatesPage() {
               <tbody className="divide-y divide-line">
                 {rates.map((rate) => (
                   <tr key={rate.id} className={rowHover}>
-                    <td className="px-5 py-3.5 font-medium text-ink">{rate.name}</td>
+                    <td className="px-5 py-3.5 font-medium text-ink">
+                      {rate.name}
+                      {rateInclusions(rate.inclusions).length > 0 && (
+                        <p className="mt-0.5 text-xs font-normal text-ink-3">
+                          Includes: {rateInclusions(rate.inclusions).slice(0, 3).join(', ')}
+                          {rateInclusions(rate.inclusions).length > 3
+                            ? ` +${rateInclusions(rate.inclusions).length - 3} more`
+                            : ''}
+                        </p>
+                      )}
+                      {rate.revisions_included != null && (
+                        <p className="mt-0.5 text-xs font-normal text-ink-3">
+                          {rate.revisions_included} revision{rate.revisions_included === 1 ? '' : 's'} included
+                          {extraRevisionUnitRate(rate) != null &&
+                            ` · ${money(extraRevisionUnitRate(rate), rate.currency ?? 'PHP')} per extra`}
+                        </p>
+                      )}
+                    </td>
                     <td className="px-5 py-3.5 text-ink-2">{rate.unit}</td>
                     <td className="px-5 py-3.5 text-right font-medium tabular-nums">
                       {money(rate.unit_rate, rate.currency ?? 'PHP')}
