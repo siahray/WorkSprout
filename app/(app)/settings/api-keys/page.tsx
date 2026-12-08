@@ -7,7 +7,7 @@ import { ApiKeysCard, type ApiKeyRow } from '../api-keys'
 import { SettingsSubpage } from '../settings-shell'
 
 export const metadata: Metadata = {
-  title: 'API keys · WorkSprout',
+  title: 'API Keys · WorkSprout',
 }
 
 export default async function ApiKeysSettingsPage() {

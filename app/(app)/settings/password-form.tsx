@@ -51,7 +51,7 @@ export function PasswordForm() {
       )}
       {state.ok && <p className={alertOk}>{state.ok}</p>}
 
-      <SubmitButton pendingText="Updating…">Update password</SubmitButton>
+      <SubmitButton pendingText="Updating…">Update Password</SubmitButton>
     </form>
   )
 }
