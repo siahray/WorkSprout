@@ -5,6 +5,13 @@ import { focus } from '@/lib/ui'
 
 const TABS = [
   {
+    key: 'calendar',
+    label: 'Calendar',
+    activePill: 'bg-ink text-white shadow-panel',
+    activeBadge: 'bg-white/20 text-white',
+    idleBadge: 'bg-canvas text-ink-3',
+  },
+  {
     key: 'todos',
     label: 'To-dos',
     activePill: 'bg-ink text-white shadow-panel',
@@ -30,6 +37,7 @@ const TABS = [
 type TabKey = (typeof TABS)[number]['key']
 
 export function FocusTabs({
+  calendarCount,
   dayTotal,
   deliverableCount,
   callCount,
@@ -41,6 +49,7 @@ export function FocusTabs({
   callSidebar,
   callList,
 }: {
+  calendarCount?: number
   dayTotal: number
   deliverableCount: number
   callCount: number
@@ -52,10 +61,11 @@ export function FocusTabs({
   callSidebar: ReactNode
   callList: ReactNode
 }) {
-  const [view, setView] = useState<TabKey>('todos')
+  const [view, setView] = useState<TabKey>('calendar')
   const [hasSwitched, setHasSwitched] = useState(false)
 
-  const counts: Record<TabKey, number> = {
+  const counts: Record<TabKey, number | undefined> = {
+    calendar: calendarCount,
     todos: dayTotal,
     deliverables: deliverableCount,
     calls: callCount,
@@ -84,26 +94,33 @@ export function FocusTabs({
               }`}
             >
               <span>{tab.label}</span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs leading-none font-bold tabular-nums ${
-                  active ? tab.activeBadge : count > 0 ? tab.idleBadge : 'bg-canvas text-ink-3'
-                }`}
-              >
-                {count}
-              </span>
+              {count !== undefined && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs leading-none font-bold tabular-nums ${
+                    active ? tab.activeBadge : count > 0 ? tab.idleBadge : 'bg-canvas text-ink-3'
+                  }`}
+                >
+                  {count}
+                </span>
+              )}
             </button>
           )
         })}
       </div>
 
+      {view === 'calendar' && (
+        <div key="calendar" className={`space-y-6 ${hasSwitched ? 'animate-rise-in' : ''}`}>
+          {calendar}
+        </div>
+      )}
+
       {view === 'todos' && (
         <div key="todos" className={`space-y-6 ${hasSwitched ? 'animate-rise-in' : ''}`}>
           {stats}
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,390px)]">
-            {calendar}
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,390px)] lg:items-start">
+            <div className="min-w-0">{todoList}</div>
             {todoSidebar}
           </div>
-          {todoList}
         </div>
       )}
 
@@ -115,11 +132,8 @@ export function FocusTabs({
 
       {view === 'calls' && (
         <div key="calls" className={`space-y-6 ${hasSwitched ? 'animate-rise-in' : ''}`}>
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,390px)]">
-            <div className="space-y-6">
-              {calendar}
-              {callList}
-            </div>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(340px,390px)] lg:items-start">
+            <div className="min-w-0">{callList}</div>
             {callSidebar}
           </div>
         </div>

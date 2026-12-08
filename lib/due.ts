@@ -62,11 +62,16 @@ export function formatDueTime(dueTime: string | null | undefined): string | null
   const time = clock(dueTime)
   if (!time) return null
   const [h, m] = time.split(':').map(Number)
-  return new Date(Date.UTC(2000, 0, 1, h, m)).toLocaleTimeString('en-PH', {
+  // Wall-clock time with no timezone — formatToParts + fixed join so the
+  // output can't drift between server and client ICU versions.
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
     hour: 'numeric',
     minute: '2-digit',
-    timeZone: 'UTC',
-  })
+    hour12: true,
+  }).formatToParts(new Date(Date.UTC(2000, 0, 1, h, m)))
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+  return `${get('hour')}:${get('minute')} ${get('dayPeriod')}`
 }
 
 // "Due in 2h 15m" or "Overdue 45m" for a resolved deadline instant.
