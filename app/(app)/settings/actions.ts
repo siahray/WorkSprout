@@ -482,6 +482,7 @@ export async function updateAutomationPrefs(_prev: FormState, formData: FormData
     overdueReminders: formData.get('overdueReminders') === 'on',
     overdueReminderDays: reminderDays,
     callReminders: formData.get('callReminders') === 'on',
+    callReminder3d: formData.get('callReminder3d') === 'on',
     callReminderDay: formData.get('callReminderDay') === 'on',
     callReminderHour: formData.get('callReminderHour') === 'on',
     dailyBrief: formData.get('dailyBrief') === 'on',

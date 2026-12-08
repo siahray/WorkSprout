@@ -213,6 +213,16 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
               <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
                 <input
                   type="checkbox"
+                  name="callReminder3d"
+                  defaultChecked={prefs.callReminder3d}
+                  disabled={pending}
+                  className="h-4 w-4 accent-sprout"
+                />
+                3 Days Before
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+                <input
+                  type="checkbox"
                   name="callReminderDay"
                   defaultChecked={prefs.callReminderDay}
                   disabled={pending}

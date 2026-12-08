@@ -17,6 +17,7 @@ export type AutomationPrefs = {
   overdueReminders: boolean
   overdueReminderDays: number[]
   callReminders: boolean
+  callReminder3d: boolean
   callReminderDay: boolean
   callReminderHour: boolean
   dailyBrief: boolean
@@ -36,6 +37,7 @@ export const DEFAULT_AUTOMATION_PREFS: AutomationPrefs = {
   overdueReminders: true,
   overdueReminderDays: [3, 7, 14],
   callReminders: true,
+  callReminder3d: false,
   callReminderDay: true,
   callReminderHour: true,
   dailyBrief: true,
@@ -51,6 +53,7 @@ const BOOLEAN_KEYS = [
   'recurringInvoices',
   'overdueReminders',
   'callReminders',
+  'callReminder3d',
   'callReminderDay',
   'callReminderHour',
   'dailyBrief',

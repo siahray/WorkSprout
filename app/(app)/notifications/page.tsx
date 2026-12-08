@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ActionButton } from '@/components/ui/action-button'
 import { SubmitButton } from '@/components/ui/submit-button'
-import { markAllNotificationsRead, markNotificationRead } from './actions'
+import { markAllNotificationsRead, markNotificationRead, openNotification } from './actions'
 import { formatDateTime } from '@/lib/format'
 import { filterMutedNotifications, type NotificationPrefs } from '@/lib/notifications'
 import { btnGhost, btnSecondary, card, focus, meta } from '@/lib/ui'
@@ -87,12 +87,25 @@ export default async function NotificationsPage() {
             return (
               <div key={n.id} className="flex items-start gap-3 px-5 py-4">
                 {n.href ? (
-                  <Link
-                    href={n.href}
-                    className={`flex min-w-0 flex-1 items-start gap-3 rounded-control transition-colors hover:bg-canvas ${focus}`}
-                  >
-                    {content}
-                  </Link>
+                  unread ? (
+                    <form action={openNotification} className="min-w-0 flex-1">
+                      <input type="hidden" name="id" value={n.id} />
+                      <input type="hidden" name="href" value={n.href} />
+                      <button
+                        type="submit"
+                        className={`flex w-full min-w-0 items-start gap-3 rounded-control text-left transition-colors hover:bg-canvas ${focus}`}
+                      >
+                        {content}
+                      </button>
+                    </form>
+                  ) : (
+                    <Link
+                      href={n.href}
+                      className={`flex min-w-0 flex-1 items-start gap-3 rounded-control transition-colors hover:bg-canvas ${focus}`}
+                    >
+                      {content}
+                    </Link>
+                  )
                 ) : (
                   <div className="flex min-w-0 flex-1 items-start gap-3">{content}</div>
                 )}
