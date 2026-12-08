@@ -8,6 +8,7 @@ import { ActionButton } from '@/components/ui/action-button'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { markAllNotificationsRead, markNotificationRead } from './actions'
 import { formatDateTime } from '@/lib/format'
+import { filterMutedNotifications, type NotificationPrefs } from '@/lib/notifications'
 import { btnGhost, btnSecondary, card, focus, meta } from '@/lib/ui'
 
 export const metadata: Metadata = {
@@ -29,13 +30,17 @@ export default async function NotificationsPage() {
   const { data: claimsData } = await supabase.auth.getClaims()
   if (!claimsData?.claims) redirect('/login')
 
-  const { data } = await supabase
-    .from('notifications')
-    .select('id, kind, title, body, href, read_at, created_at')
-    .order('created_at', { ascending: false })
-    .limit(50)
+  const [{ data }, { data: profile }] = await Promise.all([
+    supabase
+      .from('notifications')
+      .select('id, kind, title, body, href, read_at, created_at')
+      .order('created_at', { ascending: false })
+      .limit(100),
+    supabase.from('profiles').select('notification_prefs').eq('id', claimsData.claims.sub).maybeSingle(),
+  ])
 
-  const notifications = (data ?? []) as NotificationRow[]
+  const prefs = (profile?.notification_prefs ?? {}) as NotificationPrefs
+  const notifications = filterMutedNotifications((data ?? []) as NotificationRow[], prefs).slice(0, 50)
   const hasUnread = notifications.some((n) => !n.read_at)
 
   return (
