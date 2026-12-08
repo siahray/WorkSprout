@@ -4,7 +4,6 @@ import { useActionState, useEffect, useId, useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { createRecurringInvoice, updateRecurringInvoice } from './actions'
-import { convertServiceRate } from '../rates/actions'
 import { money } from '@/lib/format'
 import { normalizeCurrency } from '@/lib/currency'
 import { describeRateLine, normalizeRateUnit } from '@/lib/service-rates'
@@ -26,10 +25,22 @@ export type RecurringDefaults = {
   projectId: string | null
   cadence: string
   nextRunOn: string
-  lines: { description: string; quantity: number; unit_rate: number }[]
+  lines: {
+    description: string
+    quantity: number
+    unit_rate: number
+    rate_id?: string
+    rate_currency?: string | null
+  }[]
 }
 
-type LineRow = { description: string; quantity: string; unit_rate: string }
+type LineRow = {
+  description: string
+  quantity: string
+  unit_rate: string
+  rateId?: string
+  rateCurrency?: string | null
+}
 
 const EMPTY_LINE: LineRow = { description: '', quantity: '1', unit_rate: '' }
 
@@ -61,13 +72,13 @@ export function RecurringForm({
           description: l.description,
           quantity: String(l.quantity),
           unit_rate: String(l.unit_rate),
+          rateId: l.rate_id,
+          rateCurrency: l.rate_currency ?? null,
         }))
       : [EMPTY_LINE],
   )
   const [clientId, setClientId] = useState(template?.clientId ?? '')
   const [ratePick, setRatePick] = useState('')
-  const [rateBusy, setRateBusy] = useState(false)
-  const [rateError, setRateError] = useState<string | null>(null)
 
   useEffect(() => {
     if (state.ok) onSuccess?.()
@@ -81,28 +92,21 @@ export function RecurringForm({
     clients.find((c) => c.id === clientId)?.currency,
   )
 
-  // Rate card lines bill in the client's currency — generated invoices take
-  // the client's currency, so a foreign rate converts through the FX cache.
+  // Rate lines store a reference, not a price — the draft job resolves the
+  // rate card's current price (FX-converted to the client's currency) each
+  // run. unit_rate/rate_currency are only the fallback if the rate is deleted.
   function insertRate(rate: RecurringRate) {
-    setRateError(null)
-    const push = (unitRate: number) => {
-      setLines((rows) => [
-        ...rows,
-        { description: describeRateLine(rate), quantity: '1', unit_rate: String(unitRate) },
-      ])
-      setRatePick('')
-    }
-    if (normalizeCurrency(rate.currency) === clientCurrency) {
-      push(Number(rate.unit_rate))
-      return
-    }
-    setRateBusy(true)
-    void convertServiceRate(rate.id, clientCurrency)
-      .then((result) => {
-        if (result.ok) push(result.unit_rate)
-        else setRateError(result.error)
-      })
-      .finally(() => setRateBusy(false))
+    setLines((rows) => [
+      ...rows,
+      {
+        description: describeRateLine(rate),
+        quantity: '1',
+        unit_rate: String(Number(rate.unit_rate)),
+        rateId: rate.id,
+        rateCurrency: normalizeCurrency(rate.currency),
+      },
+    ])
+    setRatePick('')
   }
 
   return (
@@ -118,6 +122,7 @@ export function RecurringForm({
               description: l.description.trim(),
               quantity: Number(l.quantity) || 0,
               unit_rate: Number(l.unit_rate) || 0,
+              ...(l.rateId ? { rate_id: l.rateId, rate_currency: l.rateCurrency ?? null } : {}),
             })),
         )}
       />
@@ -197,44 +202,60 @@ export function RecurringForm({
         <p className="mt-0.5 text-meta">What each generated invoice contains — same lines every run.</p>
         <div className="mt-2 space-y-2">
           {lines.map((line, index) => (
-            <div key={index} className="grid grid-cols-[1fr_5rem_7rem_auto] items-center gap-2">
-              <input
-                type="text"
-                value={line.description}
-                onChange={(e) => setLine(index, { description: e.target.value })}
-                placeholder="Retainer — December"
-                maxLength={200}
-                className={input}
-                aria-label={`Line ${index + 1} description`}
-              />
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={line.quantity}
-                onChange={(e) => setLine(index, { quantity: e.target.value })}
-                className={input}
-                aria-label={`Line ${index + 1} quantity`}
-              />
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                value={line.unit_rate}
-                onChange={(e) => setLine(index, { unit_rate: e.target.value })}
-                placeholder="Rate"
-                className={input}
-                aria-label={`Line ${index + 1} rate`}
-              />
-              <button
-                type="button"
-                onClick={() => setLines((rows) => rows.filter((_, i) => i !== index))}
-                disabled={lines.length === 1}
-                className={`${btnGhost} px-2! py-1! text-xs`}
-                aria-label={`Remove line ${index + 1}`}
-              >
-                Remove
-              </button>
+            <div key={index}>
+              <div className="grid grid-cols-[1fr_5rem_7rem_auto] items-center gap-2">
+                <input
+                  type="text"
+                  value={line.description}
+                  onChange={(e) => setLine(index, { description: e.target.value })}
+                  placeholder="Retainer — December"
+                  maxLength={200}
+                  disabled={Boolean(line.rateId)}
+                  title={line.rateId ? 'From your rate card — edit the rate to change it' : undefined}
+                  className={input}
+                  aria-label={`Line ${index + 1} description`}
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={line.quantity}
+                  onChange={(e) => setLine(index, { quantity: e.target.value })}
+                  className={input}
+                  aria-label={`Line ${index + 1} quantity`}
+                />
+                {line.rateId ? (
+                  <span className="px-1 text-xs text-ink-3" title="Price comes from the rate card at draft time">
+                    rate card
+                  </span>
+                ) : (
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={line.unit_rate}
+                    onChange={(e) => setLine(index, { unit_rate: e.target.value })}
+                    placeholder="Rate"
+                    className={input}
+                    aria-label={`Line ${index + 1} rate`}
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => setLines((rows) => rows.filter((_, i) => i !== index))}
+                  disabled={lines.length === 1}
+                  className={`${btnGhost} px-2! py-1! text-xs`}
+                  aria-label={`Remove line ${index + 1}`}
+                >
+                  Remove
+                </button>
+              </div>
+              {line.rateId && line.rateCurrency && (
+                <p className="mt-0.5 text-xs text-ink-3">
+                  Linked to your rate card — each draft bills the current price
+                  {line.rateCurrency !== clientCurrency ? ` (converts ${line.rateCurrency} → ${clientCurrency})` : ''}.
+                </p>
+              )}
             </div>
           ))}
         </div>
@@ -249,10 +270,7 @@ export function RecurringForm({
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <select
               value={ratePick}
-              onChange={(event) => {
-                setRatePick(event.target.value)
-                setRateError(null)
-              }}
+              onChange={(event) => setRatePick(event.target.value)}
               className={`${input} w-auto`}
               aria-label="Pick a rate from your rate card"
             >
@@ -270,20 +288,15 @@ export function RecurringForm({
                 const rate = rates.find((r) => r.id === ratePick)
                 if (rate) insertRate(rate)
               }}
-              disabled={!ratePick || rateBusy || !clientId}
+              disabled={!ratePick || !clientId}
               className={btnSecondary}
             >
-              {rateBusy ? 'Adding…' : 'Add rate'}
+              Add rate
             </button>
             <span className="text-xs text-ink-3">
-              Bills in {clientId ? clientCurrency : 'the client\u2019s currency'} — converts if the rate uses another.
+              Bills the rate card&rsquo;s current price in {clientId ? clientCurrency : 'the client currency'} — converts if the rate uses another.
             </span>
           </div>
-        )}
-        {rateError && (
-          <p role="alert" className={`${alertError} mt-2`}>
-            {rateError}
-          </p>
         )}
       </div>
 

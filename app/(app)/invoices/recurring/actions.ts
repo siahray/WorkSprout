@@ -3,7 +3,7 @@
 import { logError } from '@/lib/log'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { parseRecurringLines } from '@/lib/automations/recurring'
+import { parseRecurringLines } from '@/lib/recurring-lines'
 import { isUuid, optionalText, text, type FormState } from '@/lib/validation'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
