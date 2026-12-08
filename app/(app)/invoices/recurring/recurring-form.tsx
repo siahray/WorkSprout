@@ -4,7 +4,20 @@ import { useActionState, useEffect, useId, useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { createRecurringInvoice, updateRecurringInvoice } from './actions'
+import { convertServiceRate } from '../rates/actions'
+import { money } from '@/lib/format'
+import { normalizeCurrency } from '@/lib/currency'
+import { describeRateLine, normalizeRateUnit } from '@/lib/service-rates'
 import { alertError, alertOk, btnGhost, btnMango, btnSecondary, input, label } from '@/lib/ui'
+
+export type RecurringRate = {
+  id: string
+  name: string
+  unit: string
+  unit_rate: number | string
+  currency: string | null
+  inclusions?: unknown
+}
 
 export type RecurringDefaults = {
   id: string
@@ -24,12 +37,14 @@ export function RecurringForm({
   template,
   clients,
   projects,
+  rates = [],
   onSuccess,
   onCancel,
 }: {
   template?: RecurringDefaults
-  clients: { id: string; name: string }[]
+  clients: { id: string; name: string; currency?: string | null }[]
   projects: { id: string; name: string; clientId: string }[]
+  rates?: RecurringRate[]
   onSuccess?: () => void
   onCancel?: () => void
 }) {
@@ -50,6 +65,9 @@ export function RecurringForm({
       : [EMPTY_LINE],
   )
   const [clientId, setClientId] = useState(template?.clientId ?? '')
+  const [ratePick, setRatePick] = useState('')
+  const [rateBusy, setRateBusy] = useState(false)
+  const [rateError, setRateError] = useState<string | null>(null)
 
   useEffect(() => {
     if (state.ok) onSuccess?.()
@@ -59,6 +77,33 @@ export function RecurringForm({
     setLines((rows) => rows.map((row, i) => (i === index ? { ...row, ...patch } : row)))
 
   const clientProjects = projects.filter((p) => p.clientId === clientId)
+  const clientCurrency = normalizeCurrency(
+    clients.find((c) => c.id === clientId)?.currency,
+  )
+
+  // Rate card lines bill in the client's currency — generated invoices take
+  // the client's currency, so a foreign rate converts through the FX cache.
+  function insertRate(rate: RecurringRate) {
+    setRateError(null)
+    const push = (unitRate: number) => {
+      setLines((rows) => [
+        ...rows,
+        { description: describeRateLine(rate), quantity: '1', unit_rate: String(unitRate) },
+      ])
+      setRatePick('')
+    }
+    if (normalizeCurrency(rate.currency) === clientCurrency) {
+      push(Number(rate.unit_rate))
+      return
+    }
+    setRateBusy(true)
+    void convertServiceRate(rate.id, clientCurrency)
+      .then((result) => {
+        if (result.ok) push(result.unit_rate)
+        else setRateError(result.error)
+      })
+      .finally(() => setRateBusy(false))
+  }
 
   return (
     <form action={formAction} aria-busy={pending} className="space-y-4">
@@ -200,6 +245,46 @@ export function RecurringForm({
         >
           Add line
         </button>
+        {rates.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <select
+              value={ratePick}
+              onChange={(event) => {
+                setRatePick(event.target.value)
+                setRateError(null)
+              }}
+              className={`${input} w-auto`}
+              aria-label="Pick a rate from your rate card"
+            >
+              <option value="">From rate card…</option>
+              {rates.map((rate) => (
+                <option key={rate.id} value={rate.id}>
+                  {rate.name} — {money(rate.unit_rate, rate.currency ?? 'PHP')}
+                  {normalizeRateUnit(rate.unit) !== 'unit' ? ` / ${normalizeRateUnit(rate.unit)}` : ''}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => {
+                const rate = rates.find((r) => r.id === ratePick)
+                if (rate) insertRate(rate)
+              }}
+              disabled={!ratePick || rateBusy || !clientId}
+              className={btnSecondary}
+            >
+              {rateBusy ? 'Adding…' : 'Add rate'}
+            </button>
+            <span className="text-xs text-ink-3">
+              Bills in {clientId ? clientCurrency : 'the client\u2019s currency'} — converts if the rate uses another.
+            </span>
+          </div>
+        )}
+        {rateError && (
+          <p role="alert" className={`${alertError} mt-2`}>
+            {rateError}
+          </p>
+        )}
       </div>
 
       {state.error && (
