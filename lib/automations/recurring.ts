@@ -14,6 +14,7 @@ import { manilaToday } from '@/lib/jobs/overdue-invoices'
 import { advanceCadence, profileTaxes } from '@/lib/automations/shared'
 import { loadAutomationPrefs } from '@/lib/automation-prefs'
 import { normalizeCurrency } from '@/lib/currency'
+import { parseRecurringLines } from '@/lib/recurring-lines'
 import { describeRateLine } from '@/lib/service-rates'
 import { round2 } from '@/lib/tax'
 
@@ -30,8 +31,6 @@ type RecurringRow = {
 }
 
 const DUE_DAYS = 14
-
-import { parseRecurringLines } from '@/lib/recurring-lines'
 
 export const recurringInvoiceJob: Job = {
   kind: 'invoice.recurring',
