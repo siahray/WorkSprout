@@ -85,7 +85,11 @@ export function monthLabel(key: string): string {
 
 /** The Manila calendar day a PostgREST timestamp belongs to. */
 export function manilaDayOf(timestamp: string): string {
-  return new Date(timestamp).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+  const time = new Date(timestamp).getTime()
+  if (Number.isNaN(time)) return ''
+  // Manila is fixed UTC+8 — same deterministic math as manilaToday, for an
+  // arbitrary instant. en-CA output isn't guaranteed ISO across ICU versions.
+  return new Date(time + 8 * 60 * 60 * 1000).toISOString().slice(0, 10)
 }
 
 /** Start-of-day instant for an ISO day in Manila (fixed UTC+8, no DST). */

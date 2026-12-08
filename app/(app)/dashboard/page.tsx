@@ -97,9 +97,7 @@ export default async function DashboardPage() {
   const userId = claims.sub
   const todayIso = nowDateInput()
 
-  const now = new Date()
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-  const monthStartIso = monthStart.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+  const monthStartIso = `${todayIso.slice(0, 7)}-01`
 
   const [
     invoicesRes,

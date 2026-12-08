@@ -2,6 +2,7 @@
 // Asia/Manila, which is a fixed UTC+8 (no DST), so wall-clock math is simple.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { formatTime, manilaDayIso } from '@/lib/format'
 
 export type CallStatus = 'scheduled' | 'completed' | 'cancelled'
 
@@ -54,40 +55,44 @@ export function manilaToIso(date: string, time: string): string | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString()
 }
 
-// "Mon, Oct 14, 2026 · 2:00 PM – 2:30 PM PHT" (Manila time).
+// "Mon, Oct 14, 2026 · 2:00 PM – 2:30 PM PHT" (Manila time). Built from
+// formatToParts + fixed joins so server and client render identically —
+// toLocaleDateString's literal separators vary across ICU versions.
 export function callWhen(scheduledAt: string, durationMinutes: number): string {
   const start = new Date(scheduledAt)
   if (Number.isNaN(start.getTime())) return '—'
   const end = new Date(start.getTime() + Math.max(1, durationMinutes) * 60_000)
-  const date = start.toLocaleDateString('en-PH', {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     year: 'numeric',
-    timeZone: 'Asia/Manila',
-  })
-  const time = (value: Date) =>
-    value.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' })
-  return `${date} · ${time(start)} – ${time(end)} PHT`
+  }).formatToParts(start)
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+  const date = `${get('weekday')}, ${get('month')} ${get('day')}, ${get('year')}`
+  return `${date} · ${formatTime(start)} – ${formatTime(end)} PHT`
 }
 
 // The Manila calendar day (YYYY-MM-DD) a call falls on, for grouping by day.
 export function callManilaDate(scheduledAt: string): string {
   const date = new Date(scheduledAt)
   if (Number.isNaN(date.getTime())) return ''
-  return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+  return manilaDayIso(date)
 }
 
 // The Manila wall-clock time (HH:MM, 24h) for prefilling `<input type="time">`.
 export function callManilaTime(scheduledAt: string): string {
   const date = new Date(scheduledAt)
   if (Number.isNaN(date.getTime())) return '09:00'
-  return date.toLocaleTimeString('en-GB', {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
     hour: '2-digit',
     minute: '2-digit',
-    hour12: false,
-    timeZone: 'Asia/Manila',
-  })
+    hourCycle: 'h23',
+  }).formatToParts(date)
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? ''
+  return `${get('hour')}:${get('minute')}`
 }
 
 const BARE_URL_RE = /^[a-z0-9-]+(\.[a-z0-9-]+)+([/:?#]\S*)?$/i

@@ -6,6 +6,7 @@ import { InviteButton } from '@/app/admin/invite-button'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { btnDanger, focus, rowHover, tableHead, th } from '@/lib/ui'
+import { formatDate, formatDateTime } from '@/lib/format'
 import type { SignupRow } from '@/app/admin/types'
 
 const BULK_FORM = 'signups-bulk'
@@ -111,10 +112,7 @@ export function SignupsTable({
                   <td className="px-5 py-3.5 text-ink-2">{s.full_name ?? '—'}</td>
                   <td className="px-5 py-3.5 text-ink-2">{s.profession ?? '—'}</td>
                   <td className="px-5 py-3.5 tabular-nums text-ink-2">
-                    {new Date(s.created_at).toLocaleString('en-US', {
-                      dateStyle: 'medium',
-                      timeStyle: 'short',
-                    })}
+                    {formatDateTime(s.created_at)}
                   </td>
                   <td className="px-5 py-3.5">
                     {s.email ? (
@@ -122,8 +120,7 @@ export function SignupsTable({
                         <InviteButton email={s.email} invited={Boolean(s.invited_at)} />
                         {s.invited_at && (
                           <span className="text-xs text-ink-3">
-                            Invited{' '}
-                            {new Date(s.invited_at).toLocaleDateString('en-US', { dateStyle: 'medium' })}
+                            Invited {formatDate(s.invited_at)}
                           </span>
                         )}
                       </div>
