@@ -60,7 +60,7 @@ Legend: ✅ pass · ❌ fail · ⏭ skip (env missing)
 | 4.10 | Recurring invoice **[cron]** | `/invoices/recurring` → weekly template | On schedule a **draft** appears (`automation_period` dedupe — rerun can't double-draft); `next_run_on` advances |
 | 4.11 | Scheduled auto-draft **[cron]** | Billable time accrues; set cadence in Settings → Automation | On the user's schedule (daily/weekly/biweekly/monthly/off — default Friday weekly) drafts per-client invoice from unbilled time; `automation_period` dedupes retries |
 | 4.11b | Automation toggles **[cron]** | Settings → Automation → turn off e.g. daily brief or call reminders | Next cron run skips that automation for this user only; other users unaffected; re-enabling resumes normally |
-| 4.12 | Project-final draft **[cron]** | All tasks done + unbilled time | One draft per project ever; fixed-rate projects bill `fixed_rate` once |
+| 4.12 | Project-final draft **[cron]** | All tasks done (+ unbilled time for hourly projects) | One draft per project ever; fixed-rate projects bill `fixed_rate` once and their tracked time is never billed hourly |
 | 4.13 | Overdue reminders **[cron]** | Sent invoice unpaid 3/7/14 days | Client reminder email at each step (highest reached only); bell notification |
 
 ## 5. Expenses
