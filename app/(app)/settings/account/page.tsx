@@ -8,7 +8,7 @@ import { PasswordForm } from '../password-form'
 import { SettingsSubpage } from '../settings-shell'
 
 export const metadata: Metadata = {
-  title: 'Account & security · WorkSprout',
+  title: 'Account & Security · WorkSprout',
 }
 
 export default async function AccountSettingsPage() {
@@ -20,7 +20,7 @@ export default async function AccountSettingsPage() {
   return (
     <SettingsSubpage
       group="Account"
-      title="Email & security"
+      title="Email & Security"
       description="Manage your sign-in address, password, and account deletion."
     >
       <div className="space-y-6">
@@ -44,7 +44,7 @@ export default async function AccountSettingsPage() {
 
         <section className={`${card} space-y-5 border-danger/25 p-6`}>
           <div>
-            <h2 className="text-lg font-bold tracking-tight text-danger">Danger zone</h2>
+            <h2 className="text-lg font-bold tracking-tight text-danger">Danger Zone</h2>
             <p className="mt-1 text-sm text-ink-2">
               Permanently delete your account and everything in it.
             </p>

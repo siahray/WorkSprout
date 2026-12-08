@@ -43,7 +43,7 @@ export function EmailForm({ currentEmail }: { currentEmail: string }) {
       )}
       {state.ok && <p className={alertOk}>{state.ok}</p>}
 
-      <SubmitButton pendingText="Sending…">Change email</SubmitButton>
+      <SubmitButton pendingText="Sending…">Change Email</SubmitButton>
     </form>
   )
 }

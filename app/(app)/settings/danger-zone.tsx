@@ -35,7 +35,7 @@ export function DangerZone() {
       )}
 
       <SubmitButton pendingText="Deleting…" className={btnDanger}>
-        Delete my account
+        Delete my Account
       </SubmitButton>
     </form>
   )
