@@ -32,11 +32,35 @@ export default async function RatesPage() {
   const userId = claimsData?.claims?.sub
   if (!userId) redirect('/login')
 
-  const { data: ratesRes } = await supabase
-    .from('service_rates')
-    .select('id, name, unit, unit_rate, currency, inclusions, revisions_included, extra_revision_rate, created_at')
-    .order('created_at', { ascending: true })
+  const [{ data: ratesRes }, { data: projectLinks }, { data: templates }] = await Promise.all([
+    supabase
+      .from('service_rates')
+      .select('id, name, unit, unit_rate, currency, inclusions, revisions_included, extra_revision_rate, created_at')
+      .order('created_at', { ascending: true }),
+    supabase.from('projects').select('service_rate_id').not('service_rate_id', 'is', null),
+    supabase.from('recurring_invoices').select('lines'),
+  ])
   const rates = (ratesRes ?? []) as RateRow[]
+
+  // Where each rate is referenced — projects link by column, recurring
+  // templates embed rate_id inside their jsonb lines.
+  const projectUse = new Map<string, number>()
+  for (const row of projectLinks ?? []) {
+    const id = row.service_rate_id as string | null
+    if (id) projectUse.set(id, (projectUse.get(id) ?? 0) + 1)
+  }
+  const templateUse = new Map<string, number>()
+  for (const tpl of templates ?? []) {
+    const lines = Array.isArray(tpl.lines) ? tpl.lines : []
+    const seen = new Set<string>()
+    for (const line of lines) {
+      const rateId = (line as { rate_id?: unknown }).rate_id
+      if (typeof rateId === 'string' && !seen.has(rateId)) {
+        seen.add(rateId)
+        templateUse.set(rateId, (templateUse.get(rateId) ?? 0) + 1)
+      }
+    }
+  }
 
   return (
     <>
@@ -86,6 +110,14 @@ export default async function RatesPage() {
                           {rateInclusions(rate.inclusions).length > 3
                             ? ` +${rateInclusions(rate.inclusions).length - 3} more`
                             : ''}
+                        </p>
+                      )}
+                      {(projectUse.get(rate.id) ?? 0) + (templateUse.get(rate.id) ?? 0) > 0 && (
+                        <p className="mt-0.5 text-xs font-normal text-ink-3">
+                          Used by {projectUse.get(rate.id) ?? 0} project
+                          {(projectUse.get(rate.id) ?? 0) === 1 ? '' : 's'}
+                          {(templateUse.get(rate.id) ?? 0) > 0 &&
+                            ` · ${templateUse.get(rate.id)} recurring template${(templateUse.get(rate.id) ?? 0) === 1 ? '' : 's'}`}
                         </p>
                       )}
                       {rate.revisions_included != null && (
