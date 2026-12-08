@@ -4,6 +4,7 @@ import { useActionState, useState } from 'react'
 import { useFormStatus } from 'react-dom'
 import { approveInboxChip, dismissInboxChip } from '../actions'
 import { alertError, btnGhost, btnSecondary, card } from '@/lib/ui'
+import { formatDateTime } from '@/lib/format'
 import type { ProposedAction } from '@/lib/ai/triage'
 
 type Chip = ProposedAction & {
@@ -29,11 +30,7 @@ function chipDetail(chip: Chip): string | null {
   if (chip.kind === 'book_call') {
     const when = new Date(chip.scheduled_at)
     if (!Number.isNaN(when.getTime())) {
-      return when.toLocaleString('en-PH', {
-        timeZone: 'Asia/Manila',
-        dateStyle: 'medium',
-        timeStyle: 'short',
-      })
+      return formatDateTime(when)
     }
   }
   if (chip.kind === 'add_todo' && chip.due_date) return `due ${chip.due_date}`

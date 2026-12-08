@@ -1,6 +1,7 @@
 import type { Job } from '@/lib/jobs/runner'
 import { timerAutostopJob } from '@/lib/automations/timer-autostop'
 import { invoiceCadenceJob } from '@/lib/automations/invoice-cadence'
+import { invoiceIdleJob } from '@/lib/automations/invoice-idle'
 import { projectFinalJob } from '@/lib/automations/project-final'
 import { recurringInvoiceJob } from '@/lib/automations/recurring'
 import { callFollowupJob } from '@/lib/automations/call-followup'
@@ -10,6 +11,7 @@ import { callFollowupJob } from '@/lib/automations/call-followup'
 export const AUTOMATION_JOBS: Job[] = [
   timerAutostopJob,
   invoiceCadenceJob,
+  invoiceIdleJob,
   projectFinalJob,
   recurringInvoiceJob,
   callFollowupJob,

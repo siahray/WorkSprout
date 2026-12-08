@@ -20,6 +20,7 @@ import { Collapsible } from '@/components/ui/collapsible'
 import { PhaseCard } from '../phase-card'
 import { RevisionPanel, type RevisionCommentRow, type RevisionRow } from './revision-panel'
 import { decimalHours, formatDate, hoursFromMinutes, manilaToday, money } from '@/lib/format'
+import { rateInclusions } from '@/lib/service-rates'
 import { btnPrimary, btnSecondary, btnDanger, card, focus, tableHead, th, rowHover } from '@/lib/ui'
 import type { Attachment } from '@/lib/attachments'
 import {
@@ -195,7 +196,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   const { data: rawProject } = await supabase
     .from('projects')
-    .select('id, name, description, status, hourly_rate, fixed_rate, revisions_included, client:clients(id, name, currency)')
+    .select('id, name, description, status, hourly_rate, fixed_rate, revisions_included, inclusions, client:clients(id, name, currency)')
     .eq('id', id)
     .maybeSingle()
 
@@ -208,6 +209,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       hourly_rate: number | string | null
       fixed_rate: number | string | null
       revisions_included: number | null
+      inclusions: unknown
       client: { id: string; name: string; currency: string | null } | null
     }
     | null
@@ -340,13 +342,17 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const totalMinutes = entries.reduce((sum, e) => sum + (e.duration_minutes ?? 0), 0)
   const unbilled = entries.filter((e) => e.invoice_id === null && e.billable && e.end_time)
   const unbilledMinutes = unbilled.reduce((sum, e) => sum + (e.duration_minutes ?? 0), 0)
+  const projectInclusions = rateInclusions(project.inclusions)
   const hourlyRate = project.hourly_rate != null ? Number(project.hourly_rate) : null
   const fixedRate = project.fixed_rate != null ? Number(project.fixed_rate) : null
+  // A fixed fee is billed once; it is only outstanding while no live invoice
+  // covers the project. Tracked time is never part of the value.
+  const hasLiveInvoice = invoices.some((invoice) => invoice.status !== 'void')
   const unbilledValue =
     fixedRate != null
-      ? unbilled.length > 0
-        ? fixedRate
-        : 0
+      ? hasLiveInvoice
+        ? 0
+        : fixedRate
       : hourlyRate != null
         ? decimalHours(unbilledMinutes) * hourlyRate
         : null
@@ -436,6 +442,22 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             />
           </div>
         </section>
+
+        {projectInclusions.length > 0 && (
+          <section className={`${card} p-5`}>
+            <h2 className={`${display.className} text-lg font-bold tracking-tight`}>What&rsquo;s included</h2>
+            <ul className="mt-3 space-y-1.5 text-sm text-ink-2">
+              {projectInclusions.map((item, index) => (
+                <li key={index} className="flex gap-2.5">
+                  <span className="text-ink-3" aria-hidden>
+                    •
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <RevisionPanel
           projectId={id}

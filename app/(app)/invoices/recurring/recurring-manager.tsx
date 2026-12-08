@@ -6,7 +6,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { ConfirmSubmit } from '@/components/ui/confirm-submit'
-import { RecurringForm, type RecurringDefaults } from './recurring-form'
+import { RecurringForm, type RecurringDefaults, type RecurringRate } from './recurring-form'
 import { deleteRecurringInvoice, setRecurringStatus } from './actions'
 import { formatDate, money } from '@/lib/format'
 import {
@@ -59,10 +59,12 @@ export function RecurringManager({
   templates,
   clients,
   projects,
+  rates = [],
 }: {
   templates: Template[]
-  clients: { id: string; name: string }[]
+  clients: { id: string; name: string; currency?: string | null }[]
   projects: { id: string; name: string; clientId: string }[]
+  rates?: RecurringRate[]
 }) {
   const [editing, setEditing] = useState<Template | null | 'new'>(null)
 
@@ -115,6 +117,7 @@ export function RecurringManager({
             template={editing === 'new' ? undefined : editing}
             clients={clients}
             projects={projects}
+            rates={rates}
             onSuccess={() => setEditing(null)}
             onCancel={() => setEditing(null)}
           />

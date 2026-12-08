@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test'
 import { isoWeekKey, advanceCadence, bucketEntriesByProject, hourlyLines } from '../lib/automations/shared'
 import { autoStopDurationMinutes } from '../lib/automations/timer-autostop'
-import { parseRecurringLines } from '../lib/automations/recurring'
+import { parseRecurringLines } from '../lib/recurring-lines'
 
 test('isoWeekKey returns ISO week keys', () => {
   expect(isoWeekKey('2026-12-03')).toBe('2026-W49')
@@ -57,6 +57,24 @@ test('hourlyLines emits one line per project with decimal hours', () => {
   expect(linkedEntryIds).toEqual(['e1'])
 })
 
+test('hourlyLines skips fixed-price projects entirely', () => {
+  const buckets = bucketEntriesByProject([
+    {
+      id: 'e1',
+      duration_minutes: 90,
+      task: { project: { id: 'p1', name: 'Site', client_id: 'c1', hourly_rate: 500, fixed_rate: null } },
+    },
+    {
+      id: 'e2',
+      duration_minutes: 120,
+      task: { project: { id: 'p2', name: 'App', client_id: 'c1', hourly_rate: 500, fixed_rate: '10000' } },
+    },
+  ] as never)
+  const { items, linkedEntryIds } = hourlyLines(buckets)
+  expect(items).toEqual([{ description: 'Site — tracked time', quantity: 1.5, unit_rate: 500 }])
+  expect(linkedEntryIds).toEqual(['e1'])
+})
+
 test('autoStopDurationMinutes caps at 8h minus pauses', () => {
   const start = '2026-12-03T00:00:00Z'
   // No pauses → exactly 480 minutes.
@@ -83,4 +101,16 @@ test('parseRecurringLines validates template lines', () => {
   expect(parseRecurringLines([{ description: '', quantity: 1, unit_rate: 5 }])).toBeNull()
   expect(parseRecurringLines([{ description: 'X', quantity: -1, unit_rate: 5 }])).toBeNull()
   expect(parseRecurringLines('nope')).toBeNull()
+
+  // Rate-card references survive parsing, normalizing the currency; a malformed
+  // id rejects the whole template rather than billing a stale snapshot.
+  const rateId = '00000000-0000-0000-0000-000000000000'
+  expect(
+    parseRecurringLines([
+      { description: 'Retainer', quantity: 1, unit_rate: 500, rate_id: rateId, rate_currency: 'usd' },
+    ]),
+  ).toEqual([{ description: 'Retainer', quantity: 1, unit_rate: 500, rate_id: rateId, rate_currency: 'USD' }])
+  expect(
+    parseRecurringLines([{ description: 'X', quantity: 1, unit_rate: 5, rate_id: 'not-a-uuid' }]),
+  ).toBeNull()
 })

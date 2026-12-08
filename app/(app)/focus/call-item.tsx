@@ -4,15 +4,13 @@ import Link from 'next/link'
 import { useTransition } from 'react'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { callJoinUrl, callManilaDate, type CallListItem, type CallStatus } from '@/lib/call'
-import { formatDate } from '@/lib/format'
+import { formatDate, formatTime } from '@/lib/format'
 import { btnSecondary, focus } from '@/lib/ui'
 import { deleteCall, sendCallInvite, setCallStatus } from './actions'
 import { EditCallDialog } from './edit-call-dialog'
 
 function timeLabel(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' })
+  return formatTime(iso)
 }
 
 const STATUS_TONE: Record<CallStatus, string> = {

@@ -9,7 +9,7 @@ import { taxLines, type Tax } from '@/lib/tax'
 import { alertError, btnSecondary, card, focus, input } from '@/lib/ui'
 import { formatPercent, money, nowDateInput } from '@/lib/format'
 import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
-import { normalizeRateUnit } from '@/lib/service-rates'
+import { normalizeRateUnit, rateInclusions } from '@/lib/service-rates'
 import { convertServiceRate } from '../invoices/rates/actions'
 import { display } from '@/lib/fonts'
 
@@ -19,9 +19,16 @@ export type QuotationRate = {
   unit: string
   unit_rate: number | string
   currency: string | null
+  inclusions?: unknown
 }
 
-type Line = { id: string; description: string; quantity: string; unit_rate: string }
+type Line = {
+  id: string
+  description: string
+  quantity: string
+  unit_rate: string
+  inclusions: string[]
+}
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100
@@ -51,7 +58,7 @@ export function QuotationForm({
     currency: string
     notes: string | null
     terms: string | null
-    items: { description: string; quantity: number; unit_rate: number }[]
+    items: { description: string; quantity: number; unit_rate: number; inclusions?: string[] }[]
     taxes: Tax[]
   }
   initialClientId?: string
@@ -73,6 +80,7 @@ export function QuotationForm({
         description: i.description,
         quantity: String(i.quantity),
         unit_rate: String(i.unit_rate),
+        inclusions: i.inclusions ?? [],
       })) ?? [],
   )
   const [ratePick, setRatePick] = useState('')
@@ -100,6 +108,7 @@ export function QuotationForm({
         description: l.description.trim(),
         quantity: Number(l.quantity),
         unit_rate: Number(l.unit_rate) || 0,
+        inclusions: l.inclusions,
       })),
   )
 
@@ -111,7 +120,10 @@ export function QuotationForm({
   }
 
   function addLine() {
-    setLines((ls) => [...ls, { id: crypto.randomUUID(), description: '', quantity: '1', unit_rate: '' }])
+    setLines((ls) => [
+      ...ls,
+      { id: crypto.randomUUID(), description: '', quantity: '1', unit_rate: '', inclusions: [] },
+    ])
   }
 
   function updateLine(id: string, patch: Partial<Line>) {
@@ -133,6 +145,7 @@ export function QuotationForm({
           description: unit === 'unit' ? rate.name : `${rate.name} (per ${unit})`,
           quantity: '1',
           unit_rate: String(unitRate),
+          inclusions: rateInclusions(rate.inclusions),
         },
       ])
       setRatePick('')
@@ -196,7 +209,7 @@ export function QuotationForm({
         </div>
 
         <div className="grid gap-5 sm:grid-cols-3">
-          <Field label="Issue date" htmlFor="issue_date">
+          <Field label="Issue Date" htmlFor="issue_date">
             <input
               id="issue_date"
               name="issue_date"
@@ -206,7 +219,7 @@ export function QuotationForm({
               className={input}
             />
           </Field>
-          <Field label="Valid until" htmlFor="valid_until" hint="Optional">
+          <Field label="Valid Until" htmlFor="valid_until" hint="Optional">
             <input id="valid_until" name="valid_until" type="date" defaultValue={initial?.validUntil ?? ''} className={input} />
           </Field>
           <Field label="Currency" htmlFor="currency" hint="Defaults to the client's">
@@ -228,7 +241,7 @@ export function QuotationForm({
       </section>
 
       <section className={`${card} p-6`}>
-        <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Line items</h2>
+        <h2 className={`${display.className} text-lg font-bold tracking-tight`}>Line Items</h2>
         <p className="mt-1 text-sm text-ink-2">What you&rsquo;re proposing — packages, hours, deliverables.</p>
 
         <div className="mt-4 space-y-3">
@@ -237,8 +250,9 @@ export function QuotationForm({
             const r = Number(line.unit_rate)
             const amount = Number.isFinite(q) && Number.isFinite(r) ? round2(q * r) : 0
             return (
-              <div key={line.id} className="flex flex-wrap items-end gap-3">
-                <label className="min-w-0 flex-1">
+              <div key={line.id}>
+                <div className="flex flex-wrap items-end gap-3">
+                  <label className="min-w-0 flex-1">
                   <span className="sr-only">Description</span>
                   <input
                     value={line.description}
@@ -274,6 +288,16 @@ export function QuotationForm({
                 <button type="button" onClick={() => removeLine(line.id)} className={`${btnSecondary} px-3! py-2! text-sm`}>
                   Remove
                 </button>
+                </div>
+                {line.inclusions.length > 0 && (
+                  <ul className="mt-1.5 space-y-0.5 pl-4 text-xs text-ink-3">
+                    {line.inclusions.map((item, i) => (
+                      <li key={i} className="list-disc">
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                )}
               </div>
             )
           })}
@@ -374,7 +398,7 @@ export function QuotationForm({
         )}
 
         <div className="flex flex-wrap items-center gap-3">
-          <SubmitButton pendingText={initial ? 'Saving…' : 'Creating…'}>{initial ? 'Save changes' : 'Create Quotation'}</SubmitButton>
+          <SubmitButton pendingText={initial ? 'Saving…' : 'Creating…'}>{initial ? 'Save Changes' : 'Create Quotation'}</SubmitButton>
           <Link href={initial ? `/quotations/${initial.id}` : '/quotations'} className={`${btnSecondary} ${focus}`}>
             Cancel
           </Link>

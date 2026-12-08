@@ -6,17 +6,36 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { convertAmount } from '@/lib/fx'
 import { isCurrency, normalizeCurrency } from '@/lib/currency'
-import { normalizeRateUnit } from '@/lib/service-rates'
+import { parseInclusionsField, normalizeRateUnit } from '@/lib/service-rates'
 import { isUuid, money, optionalText, text, type FormState } from '@/lib/validation'
+
+function readRevisionsIncluded(raw: string): number | null | 'invalid' {
+  if (!raw) return null
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n < 0 || n > 100) return 'invalid'
+  return n
+}
+
+function readExtraRevisionRate(formData: FormData): { raw: string; value: number | null } {
+  const raw = text(formData, 'extra_revision_rate')
+  return { raw, value: raw ? money(formData, 'extra_revision_rate') : null }
+}
 
 function readRate(formData: FormData) {
   const unitRateRaw = text(formData, 'unit_rate')
+  const revisionsRaw = text(formData, 'revisions_included')
+  const extra = readExtraRevisionRate(formData)
   return {
     name: text(formData, 'name'),
     unit: text(formData, 'unit'),
     unitRateRaw,
     unitRate: unitRateRaw ? money(formData, 'unit_rate') : null,
     currency: optionalText(formData, 'currency'),
+    inclusions: parseInclusionsField(text(formData, 'inclusions')),
+    revisionsIncludedRaw: revisionsRaw,
+    revisionsIncluded: readRevisionsIncluded(revisionsRaw),
+    extraRevisionRaw: extra.raw,
+    extraRevisionRate: extra.value,
   }
 }
 
@@ -26,6 +45,12 @@ function validateRate(values: ReturnType<typeof readRate>): string | null {
   if (values.unitRate === null || values.unitRate <= 0) return 'Enter a rate greater than zero.'
   if (values.unitRateRaw && values.unitRate === null) return 'Enter a valid rate.'
   if (values.currency && !isCurrency(values.currency)) return 'Choose a valid currency.'
+  if (values.revisionsIncluded === 'invalid') {
+    return 'Enter a whole number of included revisions (0–100), or leave it blank.'
+  }
+  if (values.extraRevisionRaw && (values.extraRevisionRate === null || values.extraRevisionRate <= 0)) {
+    return 'Enter a valid extra revision price, or leave it blank.'
+  }
   return null
 }
 
@@ -45,6 +70,9 @@ export async function createServiceRate(_prev: FormState, formData: FormData): P
     unit: normalizeRateUnit(values.unit || 'unit'),
     unit_rate: values.unitRate,
     currency: normalizeCurrency(values.currency),
+    inclusions: values.inclusions,
+    revisions_included: values.revisionsIncluded === 'invalid' ? null : values.revisionsIncluded,
+    extra_revision_rate: values.extraRevisionRate,
   })
 
   if (error) {
@@ -71,6 +99,9 @@ export async function updateServiceRate(_prev: FormState, formData: FormData): P
       unit: normalizeRateUnit(values.unit || 'unit'),
       unit_rate: values.unitRate,
       currency: normalizeCurrency(values.currency),
+      inclusions: values.inclusions,
+      revisions_included: values.revisionsIncluded === 'invalid' ? null : values.revisionsIncluded,
+      extra_revision_rate: values.extraRevisionRate,
     })
     .eq('id', id)
 
@@ -111,6 +142,7 @@ export async function deleteServiceRate(_prev: FormState, formData: FormData): P
 export async function convertServiceRate(
   rateId: string,
   toCurrency: string,
+  amount?: number,
 ): Promise<{ ok: true; unit_rate: number } | { ok: false; error: string }> {
   if (!isUuid(rateId) || !isCurrency(toCurrency)) {
     return { ok: false, error: 'That rate could not be found.' }
@@ -126,11 +158,12 @@ export async function convertServiceRate(
 
   const target = normalizeCurrency(toCurrency)
   const source = normalizeCurrency(rate.currency)
+  const sourceAmount = amount != null && Number.isFinite(amount) && amount > 0 ? amount : Number(rate.unit_rate)
   if (source === target) {
-    return { ok: true, unit_rate: Number(rate.unit_rate) }
+    return { ok: true, unit_rate: sourceAmount }
   }
 
-  const converted = await convertAmount(supabase, Number(rate.unit_rate), source, target)
+  const converted = await convertAmount(supabase, sourceAmount, source, target)
   if (converted === null) {
     return { ok: false, error: 'No exchange rate is available for that currency pair right now.' }
   }

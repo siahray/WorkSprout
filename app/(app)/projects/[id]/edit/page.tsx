@@ -17,7 +17,7 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
 
   const { data: project } = await supabase
     .from('projects')
-    .select('id, client_id, name, description, status, hourly_rate, fixed_rate, service_rate_id, revisions_included')
+    .select('id, client_id, name, description, status, hourly_rate, fixed_rate, service_rate_id, revisions_included, inclusions')
     .eq('id', id)
     .maybeSingle()
 
@@ -33,7 +33,7 @@ export default async function EditProjectPage({ params }: { params: Promise<{ id
       .order('name', { ascending: true }),
     supabase
       .from('service_rates')
-      .select('id, name, unit, unit_rate, currency')
+      .select('id, name, unit, unit_rate, currency, inclusions, revisions_included')
       .order('created_at', { ascending: true }),
   ])
 

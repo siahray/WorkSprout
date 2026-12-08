@@ -10,14 +10,15 @@ import { Calendar, type CalendarCell } from './calendar'
 import { BatchTodoDialog, type DeliverableOption } from './batch-todo-dialog'
 import { FocusTabs } from './focus-tabs'
 import { TodoForm } from './todo-form'
-import { TodoItem, type TodoItemData } from './todo-item'
+import { type TodoItemData } from './todo-item'
+import { TodoView } from './todo-view'
 import { ClickGuard, DueDatePicker, DueTimePicker } from '../projects/due-date-picker'
 import { setPhaseDueDate, setTaskDueDate, setTaskDueTime } from '../projects/actions'
 import { TaskStatusSelect } from '../projects/task-controls'
 import { AddToTodayButton } from './add-to-today'
 import { CallForm } from './call-form'
 import { CallItem } from './call-item'
-import { callManilaDate, mapCallRow, type CallRow } from '@/lib/call'
+import { callManilaDate, callManilaTime, mapCallRow, type CallRow } from '@/lib/call'
 import { deadlineCountdown, deadlineState, dueAt, formatDueTime } from '@/lib/due'
 import { createTodo, deleteNote, deleteTodo, remindDueSoon, toggleTodo, updateNote } from './actions'
 import { DueSoonReminders } from './task-reminders'
@@ -251,16 +252,22 @@ export default async function FocusPage({
   const [y, m] = monthParts(monthIso)
   const monthStartIso = `${monthIso}-01`
   const monthEndIso = `${monthIso}-${pad(daysInMonth(y, m))}`
+  const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay()
+  const totalDays = lead + daysInMonth(y, m)
+  const trail = (7 - (totalDays % 7)) % 7
+  const gridStartIso = addDaysIso(monthStartIso, -lead)
+  const gridEndIso = addDaysIso(monthEndIso, trail)
   const historyStartIso = addDaysIso(todayIso, -366)
 
   const [monthRes, dayRes, historyRes, projectsRes, phasesRes, tasksRes, subtasksRes, clientsRes, callsRes, notesRes] =
     await Promise.all([
       supabase
         .from('todos')
-        .select('due_date, completed_at')
+        .select('id, title, due_date, completed_at')
         .eq('user_id', userId)
-        .gte('due_date', monthStartIso)
-        .lte('due_date', monthEndIso),
+        .gte('due_date', gridStartIso)
+        .lte('due_date', gridEndIso)
+        .order('created_at', { ascending: true }),
       supabase
         .from('todos')
         .select('id, title, completed_at, project:projects(id, name)')
@@ -310,49 +317,60 @@ export default async function FocusPage({
 
   const clients = (clientsRes.data ?? []) as { id: string; name: string }[]
   const calls = ((callsRes.data ?? []) as unknown as CallRow[]).map(mapCallRow)
-  const callDates = new Set<string>()
+  const callsByDate = new Map<string, { id: string; title: string; timeLabel: string }[]>()
   for (const call of calls) {
     if (call.status !== 'cancelled') {
       const date = callManilaDate(call.scheduledAt)
-      if (date) callDates.add(date)
+      if (date) {
+        const list = callsByDate.get(date) ?? []
+        list.push({
+          id: call.id,
+          title: call.title,
+          timeLabel: callManilaTime(call.scheduledAt),
+        })
+        callsByDate.set(date, list)
+      }
     }
   }
 
-  // --- Calendar grid (Sunday-first) with per-day to-do + call markers.
-  const cells: (CalendarCell | null)[] = []
-  const lead = new Date(Date.UTC(y, m - 1, 1)).getUTCDay()
-  for (let i = 0; i < lead; i += 1) cells.push(null)
-  for (let d = 1; d <= daysInMonth(y, m); d += 1) {
-    const iso = `${monthIso}-${pad(d)}`
+  const todosByDate = new Map<string, { id: string; title: string; done: boolean; overdue: boolean }[]>()
+  for (const row of (monthRes.data ?? []) as {
+    id: string
+    title: string
+    due_date: string
+    completed_at: string | null
+  }[]) {
+    const list = todosByDate.get(row.due_date) ?? []
+    const done = Boolean(row.completed_at)
+    list.push({
+      id: row.id,
+      title: row.title,
+      done,
+      overdue: !done && row.due_date < todayIso,
+    })
+    todosByDate.set(row.due_date, list)
+  }
+
+  // --- Calendar grid (Sunday-first) spanning full weeks of the month.
+  const cells: CalendarCell[] = []
+  const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  for (let cursor = gridStartIso; cursor <= gridEndIso; cursor = addDaysIso(cursor, 1)) {
+    const [, cm, cd] = cursor.split('-').map(Number)
     cells.push({
-      day: d,
-      iso,
-      href: `/focus?month=${monthIso}&day=${iso}`,
-      status: 'none',
-      hasCalls: callDates.has(iso),
-      deliverables: 0,
-      hasOverdue: false,
-      isToday: iso === todayIso,
-      isSelected: iso === dayIso,
+      day: cd,
+      monthShort: shortMonths[cm - 1] ?? '',
+      iso: cursor,
+      href: `/focus?month=${cursor.slice(0, 7)}&day=${cursor}`,
+      isCurrentMonth: cursor.slice(0, 7) === monthIso,
+      isToday: cursor === todayIso,
+      isSelected: cursor === dayIso,
+      todos: todosByDate.get(cursor) ?? [],
+      calls: callsByDate.get(cursor) ?? [],
+      deliverables: [],
     })
   }
 
   const tasks = (tasksRes.data ?? []) as DeliverableTask[]
-
-  // A day is won when everything due that day is done — both the day's to-dos
-  // and its project deliverables (tasks), which the Deliverables tab checks off.
-  const monthTodos = (monthRes.data ?? []) as { due_date: string; completed_at: string | null }[]
-  const monthStats = summarize([
-    ...monthTodos.map((row) => ({ due_date: row.due_date, done: Boolean(row.completed_at) })),
-    ...tasks
-      .filter((task) => task.due_date && task.due_date >= monthStartIso && task.due_date <= monthEndIso)
-      .map((task) => ({ due_date: task.due_date, done: task.status === 'done' })),
-  ])
-  for (const cell of cells) {
-    if (!cell) continue
-    const s = monthStats.get(cell.iso)
-    if (s) cell.status = s.total === s.done ? 'won' : 'partial'
-  }
 
   // --- Streaks from up to a year of history.
   const historyTodos = (historyRes.data ?? []) as { due_date: string; completed_at: string | null }[]
@@ -415,18 +433,22 @@ export default async function FocusPage({
   }
   const deliverableCount = tasks.length + subtasks.length
 
-  // Days with unfinished deliverables get an ink marker on the calendar.
-  const deliverableDates = new Map<string, number>()
+  // Populate per-day deliverables on the calendar grid.
+  const deliverablesByDate = new Map<string, { id: string; title: string; done: boolean; overdue: boolean }[]>()
   for (const task of tasks) {
-    if (!task.due_date || task.status === 'done') continue
-    deliverableDates.set(task.due_date, (deliverableDates.get(task.due_date) ?? 0) + 1)
+    if (!task.due_date) continue
+    const list = deliverablesByDate.get(task.due_date) ?? []
+    const done = task.status === 'done'
+    list.push({
+      id: task.id,
+      title: task.title,
+      done,
+      overdue: !done && task.due_date < todayIso,
+    })
+    deliverablesByDate.set(task.due_date, list)
   }
   for (const cell of cells) {
-    if (!cell) continue
-    cell.deliverables = deliverableDates.get(cell.iso) ?? 0
-    if (cell.iso < todayIso && (cell.deliverables > 0 || cell.status === 'partial')) {
-      cell.hasOverdue = true
-    }
+    cell.deliverables = deliverablesByDate.get(cell.iso) ?? []
   }
 
   const projectNames = new Map(projects.map((project) => [project.id, project.name]))
@@ -663,6 +685,7 @@ export default async function FocusPage({
             prevHref={prevHref}
             nextHref={nextHref}
             todayHref={dayIso !== todayIso || monthIso !== todayIso.slice(0, 7) ? '/focus' : undefined}
+            selectedDayIso={dayIso}
             actions={<BatchTodoDialog deliverables={unfinishedDeliverables} defaultDate={dayIso} />}
             cells={cells}
           />
@@ -706,27 +729,14 @@ export default async function FocusPage({
         }
         todoList={
           <>
-          <section>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className={`${display.className} text-base font-bold tracking-tight`}>
-                To-dos on {formatDate(dayIso)}
-              </h2>
-              <span className="rounded-full bg-sprout-wash px-2.5 py-0.5 text-xs font-semibold tabular-nums text-sprout-deep">
-                {dayDone}/{dayTotal}
-              </span>
-            </div>
-            {dayRows.length === 0 ? (
-              <div className={`${card} mt-3 px-5 py-8 text-center text-sm text-ink-3`}>
-                Nothing scheduled for this day. Add your first to-do beside the calendar.
-              </div>
-            ) : (
-              <ul className={`${card} mt-3 divide-y divide-line overflow-hidden`}>
-                {dayRows.map((todo) => (
-                  <TodoItem key={todo.id} todo={todo} toggleAction={toggleTodo} deleteAction={deleteTodo} />
-                ))}
-              </ul>
-            )}
-          </section>
+          <TodoView
+            dayLabel={formatDate(dayIso)}
+            todos={dayRows}
+            doneCount={dayDone}
+            totalCount={dayTotal}
+            toggleAction={toggleTodo}
+            deleteAction={deleteTodo}
+          />
 
           {dayDeliverables.length > 0 && (
             <section className="mt-6">
