@@ -52,15 +52,23 @@ const dots: Record<string, string> = {
   converted: 'bg-ink-4',
 }
 
+// Display labels where the raw status word reads wrong in context. 'sent' is
+// an invoice awaiting payment — "Sent" describes the transport, not the state
+// the freelancer or client cares about.
+const labels: Record<string, string> = {
+  sent: 'Waiting for payment',
+}
+
 export function StatusBadge({ status }: { status: string }) {
   const className = styles[status] ?? 'bg-canvas text-ink-2'
   const dot = dots[status] ?? 'bg-ink-4'
+  const label = labels[status] ?? status.replace(/_/g, ' ')
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-chip px-2 py-0.5 text-meta font-semibold capitalize ${className}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />
-      {status.replace(/_/g, ' ')}
+      {label}
     </span>
   )
 }

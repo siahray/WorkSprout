@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { login } from './actions'
 import { Logo } from '@/components/logo'
 import { LogoMark } from '@/components/logo-mark'
+import { BackLink } from '@/components/ui/back-link'
 import { display } from '@/lib/fonts'
 import { alertError, btnMango, focus, input, label } from '@/lib/ui'
 
@@ -25,12 +26,7 @@ export function LoginForm() {
         <Link href="/" className={`${focus} rounded-control`}>
           <Logo />
         </Link>
-        <Link
-          href="/"
-          className={`rounded-control px-2 py-1 text-sm font-medium text-ink-2 hover:text-ink ${focus}`}
-        >
-          ← Back
-        </Link>
+        <BackLink href="/" label="Back" />
       </div>
 
       <form action={formAction} aria-busy={pending} className="rounded-panel border border-line bg-panel p-8 shadow-overlay">

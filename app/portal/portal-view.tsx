@@ -4,6 +4,7 @@ import { startTransition, useActionState, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { LogoMark } from '@/components/logo-mark'
+import { BackLink } from '@/components/ui/back-link'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ProgressBar } from '@/components/ui/progress-bar'
@@ -141,9 +142,7 @@ function ProjectDetailView({
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <LogoMark size={40} className="shrink-0" />
-        <Link href={backHref} scroll className={`${btnSecondary} ${focus}`}>
-          ← Back
-        </Link>
+        <BackLink href={backHref} label="Back" />
       </div>
 
       <div className={`${card} p-6`}>

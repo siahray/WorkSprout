@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { DiscardBackLink } from '@/components/ui/discard-changes'
 import { EmptyState } from '@/components/ui/empty-state'
 import { InvoiceBuilder, type UnbilledGroup } from '../invoice-builder'
 import { coerceTaxes } from '@/lib/tax'
@@ -82,7 +83,11 @@ export default async function NewInvoicePage({
   if (clients.length === 0) {
     return (
       <>
-        <PageHeader title="New invoice" description="Bill tracked time and fixed fees to a client." />
+        <PageHeader
+          back={<DiscardBackLink href="/invoices" label="Invoices" />}
+          title="New invoice"
+          description="Bill tracked time and fixed fees to a client."
+        />
         <EmptyState
           title="Add a client first"
           description="Invoices are addressed to a client. Create one, then come back to bill your work."
@@ -122,7 +127,11 @@ const groups = new Map<string, UnbilledGroup>()
 
   return (
     <>
-      <PageHeader title="New invoice" description="Check the unbilled time, add any fixed fees, and save." />
+      <PageHeader
+        back={<DiscardBackLink href="/invoices" label="Invoices" />}
+        title="New invoice"
+        description="Check the unbilled time, add any fixed fees, and save."
+      />
       <InvoiceBuilder
         action={createInvoice}
         clients={clients}
