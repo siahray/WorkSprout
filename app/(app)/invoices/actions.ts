@@ -6,7 +6,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { claimFormSubmission, releaseFormClaim, storeFormResponse } from '@/lib/form-idempotency'
 import { attachmentPathsForParent, removeAttachmentObjects } from '@/lib/attachments-server'
-import { decimalHours, manilaToday } from '@/lib/format'
+import { decimalHours, formatDate, manilaToday, money as formatMoney } from '@/lib/format'
 import { coerceTaxes, extractLateFee, round2, taxTotal } from '@/lib/tax'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { claimError } from '@/lib/payment-methods'
@@ -376,6 +376,29 @@ export async function updateInvoice(_prev: FormState, formData: FormData): Promi
   redirect(`/invoices/${id}`)
 }
 
+// Posting to the client's portal announcement feed is what "the client sees a
+// new invoice" means — the portal already lists invoices, but an announcement
+// is the noticeable signal. Only fires on the draft→sent transition, so
+// re-sending an already-sent invoice never duplicates it.
+async function announceInvoiceSent(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  snapshot: Awaited<ReturnType<typeof fetchInvoiceSnapshot>>,
+  link: string | null,
+): Promise<void> {
+  if (!snapshot?.clientId) return
+  const { error } = await supabase.from('announcements').insert({
+    user_id: userId,
+    title: `Invoice ${snapshot.number} — ${formatMoney(snapshot.total, snapshot.currency)}`,
+    body:
+      `Invoice ${snapshot.number}${snapshot.projectName ? ` for ${snapshot.projectName}` : ''} is ready for payment.` +
+      (snapshot.dueDate ? ` Please pay by ${formatDate(snapshot.dueDate)}.` : '') +
+      (link ? `\n\nPay online: ${link}` : ''),
+    client_ids: [snapshot.clientId],
+  })
+  if (error) logError('invoice announcement failed', { error })
+}
+
 export async function sendInvoice(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = text(formData, 'id')
   if (!isUuid(id)) return { error: 'That invoice could not be found.' }
@@ -437,6 +460,7 @@ export async function sendInvoice(_prev: FormState, formData: FormData): Promise
     })
     .eq('id', id)
   if (updateError) logError('record invoice send failed', { error: updateError })
+  else if (row.status === 'draft') await announceInvoiceSent(supabase, userId, snapshot, link)
 
   revalidatePath(`/invoices/${id}`)
   revalidatePath('/invoices')
@@ -448,10 +472,27 @@ export async function markInvoiceSent(_prev: FormState, formData: FormData): Pro
   if (!isUuid(id)) return { error: 'That invoice could not be found.' }
 
   const supabase = await createClient()
-  const { error } = await supabase.from('invoices').update({ status: 'sent' }).eq('id', id).eq('status', 'draft')
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  // .select() tells us whether this call actually flipped draft→sent — only
+  // that transition posts the portal announcement.
+  const { data: flipped, error } = await supabase
+    .from('invoices')
+    .update({ status: 'sent' })
+    .eq('id', id)
+    .eq('status', 'draft')
+    .select('id, public_token')
   if (error) {
     logError('mark invoice sent failed', { error })
     return { error: 'Could not update the invoice — please try again.' }
+  }
+  if (flipped?.length) {
+    const snapshot = await fetchInvoiceSnapshot(supabase, id, userId)
+    const base = await siteUrl()
+    const token = (flipped[0] as { public_token?: string }).public_token
+    await announceInvoiceSent(supabase, userId, snapshot, base && token ? `${base}/i/${token}` : null)
   }
 
   revalidatePath(`/invoices/${id}`)
