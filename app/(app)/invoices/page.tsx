@@ -11,7 +11,7 @@ import { clampedPage, pageCount, pageRange, parsePage, listHref } from '@/lib/pa
 import { sanitizeSearch } from '@/lib/search'
 import { formatDate, manilaToday, money } from '@/lib/format'
 import { convertAmount, homeCurrency } from '@/lib/fx'
-import { btnPrimary, btnSecondary, card, focus, tableHead, th, rowHover } from '@/lib/ui'
+import { btnPrimary, btnSecondary, card, focus, menuItem, tableHead, th, rowHover } from '@/lib/ui'
 
 export const metadata: Metadata = {
   title: 'Invoices · WorkSprout',
@@ -34,7 +34,7 @@ const STATUS_FILTERS = [
   { key: 'all', label: 'All', activeClass: 'border-ink bg-ink text-white' },
   { key: 'overdue', label: 'Overdue', activeClass: 'border-danger/35 bg-danger-wash text-danger' },
   { key: 'draft', label: 'Draft', activeClass: 'border-ink bg-ink text-white' },
-  { key: 'sent', label: 'Sent', activeClass: 'border-mango/50 bg-mango-wash text-mango-deep' },
+  { key: 'sent', label: 'Waiting for payment', activeClass: 'border-mango/50 bg-mango-wash text-mango-deep' },
   { key: 'partial', label: 'Partial', activeClass: 'border-mango/50 bg-mango-wash text-mango-deep' },
   { key: 'paid', label: 'Paid', activeClass: 'border-sprout/40 bg-sprout-wash text-sprout-deep' },
   { key: 'void', label: 'Void', activeClass: 'border-ink bg-ink text-white' },
@@ -141,24 +141,28 @@ export default async function InvoicesPage({
       <PageHeader
         title="Invoices"
         description={hasOutstanding ? `${outstandingLabel} outstanding across your clients.` : 'Bill tracked time and fixed fees.'}
+        more={
+          <>
+            {total > 0 && (
+              <Link
+                href={listHref('/invoices/export', { q, status: statusFilter }, 1)}
+                className={menuItem}
+              >
+                Export CSV
+              </Link>
+            )}
+            <Link href="/invoices/payment-methods" className={menuItem}>
+              Payment Methods
+            </Link>
+            <Link href="/invoices/recurring" className={menuItem}>
+              Recurring
+            </Link>
+            <Link href="/invoices/rates" className={menuItem}>
+              Rates
+            </Link>
+          </>
+        }
       >
-        {total > 0 && (
-          <Link
-            href={listHref('/invoices/export', { q, status: statusFilter }, 1)}
-            className={`${btnSecondary} ${focus}`}
-          >
-            Export CSV
-          </Link>
-        )}
-        <Link href="/invoices/payment-methods" className={`${btnSecondary} ${focus}`}>
-          Payment Methods
-        </Link>
-        <Link href="/invoices/recurring" className={`${btnSecondary} ${focus}`}>
-          Recurring
-        </Link>
-        <Link href="/invoices/rates" className={`${btnSecondary} ${focus}`}>
-          Rates
-        </Link>
         <Link href="/invoices/new" className={`${btnPrimary} ${focus}`}>
           New Invoice
         </Link>

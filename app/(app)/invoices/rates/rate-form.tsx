@@ -25,7 +25,7 @@ export function RateForm({
   action,
   defaults = {},
   defaultCurrency = 'PHP',
-  submitLabel = 'Save rate',
+  submitLabel = 'Save Rate',
   cancelHref = '/invoices/rates',
 }: {
   action: (state: FormState, formData: FormData) => Promise<FormState>
@@ -46,7 +46,7 @@ export function RateForm({
           name="name"
           required
           defaultValue={defaults.name ?? ''}
-          placeholder="Landing page design"
+          placeholder="Landing Page Design"
           className={input}
         />
       </Field>
