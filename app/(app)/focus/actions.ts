@@ -224,9 +224,11 @@ async function noteLinks(
   supabase: Awaited<ReturnType<typeof createClient>>,
   projectId: string | null,
   clientId: string | null,
+  folderId: string | null,
 ): Promise<{ error?: string }> {
   if (projectId && !isUuid(projectId)) return { error: 'That project could not be found.' }
   if (clientId && !isUuid(clientId)) return { error: 'That client could not be found.' }
+  if (folderId && !isUuid(folderId)) return { error: 'That folder could not be found.' }
   if (projectId) {
     const { data } = await supabase.from('projects').select('id').eq('id', projectId).maybeSingle()
     if (!data) return { error: 'That project could not be found.' }
@@ -234,6 +236,10 @@ async function noteLinks(
   if (clientId) {
     const { data } = await supabase.from('clients').select('id').eq('id', clientId).maybeSingle()
     if (!data) return { error: 'That client could not be found.' }
+  }
+  if (folderId) {
+    const { data } = await supabase.from('note_folders').select('id').eq('id', folderId).maybeSingle()
+    if (!data) return { error: 'That folder could not be found.' }
   }
   return {}
 }
@@ -249,12 +255,13 @@ function noteFields(formData: FormData) {
   const day = optionalText(formData, 'day')
   const projectId = optionalText(formData, 'project_id')
   const clientId = optionalText(formData, 'client_id')
-  return { title, body, bodyHtml, day, projectId, clientId }
+  const folderId = optionalText(formData, 'folder_id')
+  return { title, body, bodyHtml, day, projectId, clientId, folderId }
 }
 
 export async function updateNote(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = text(formData, 'id')
-  const { title, body, bodyHtml, projectId, clientId } = noteFields(formData)
+  const { title, body, bodyHtml, projectId, clientId, folderId } = noteFields(formData)
   if (!isUuid(id)) return { error: 'That note could not be found.' }
   if (!body) return { error: 'Write something first.' }
   if (body.length > 10000) return { error: 'Keep the note under 10,000 characters.' }
@@ -265,7 +272,7 @@ export async function updateNote(_prev: FormState, formData: FormData): Promise<
   const { data } = await supabase.auth.getClaims()
   if (!data?.claims) return { error: 'Your session expired — sign in again.' }
 
-  const links = await noteLinks(supabase, projectId, clientId)
+  const links = await noteLinks(supabase, projectId, clientId, folderId)
   if (links.error) return { error: links.error }
 
   const { error } = await supabase
@@ -276,6 +283,9 @@ export async function updateNote(_prev: FormState, formData: FormData): Promise<
       body_html: bodyHtml || null,
       project_id: projectId ?? null,
       client_id: clientId ?? null,
+      // The Focus quick-edit form has no folder picker; leave folders alone
+      // there instead of clearing them on every edit.
+      ...(formData.has('folder_id') ? { folder_id: folderId ?? null } : {}),
     })
     .eq('id', id)
     .eq('user_id', data.claims.sub)
@@ -296,7 +306,7 @@ export type NoteSaveState = FormState & { noteId?: string; day?: string }
 // the same note without a round-trip to figure out which row it became.
 export async function saveNote(_prev: NoteSaveState, formData: FormData): Promise<NoteSaveState> {
   const id = optionalText(formData, 'id')
-  const { title, body, bodyHtml, day, projectId, clientId } = noteFields(formData)
+  const { title, body, bodyHtml, day, projectId, clientId, folderId } = noteFields(formData)
 
   if (id && !isUuid(id)) return { error: 'That note could not be found.' }
   if (!body) return { error: 'Write something first.' }
@@ -309,7 +319,7 @@ export async function saveNote(_prev: NoteSaveState, formData: FormData): Promis
   const { data } = await supabase.auth.getClaims()
   if (!data?.claims) return { error: 'Your session expired — sign in again.' }
 
-  const links = await noteLinks(supabase, projectId, clientId)
+  const links = await noteLinks(supabase, projectId, clientId, folderId)
   if (links.error) return { error: links.error }
 
   const fields = {
@@ -318,6 +328,7 @@ export async function saveNote(_prev: NoteSaveState, formData: FormData): Promis
     body_html: bodyHtml || null,
     project_id: projectId ?? null,
     client_id: clientId ?? null,
+    folder_id: folderId ?? null,
   }
 
   if (id) {
@@ -368,6 +379,51 @@ export async function deleteNote(_prev: FormState, formData: FormData): Promise<
   revalidatePath('/focus')
   revalidatePath('/focus/notes')
   return { ok: 'Note deleted.' }
+}
+
+// Folders are a light user-named grouping; deleting one keeps its notes and
+// just clears their folder link (FK is `on delete set null`).
+export async function createNoteFolder(_prev: FormState, formData: FormData): Promise<FormState> {
+  const name = text(formData, 'name')
+  if (!name) return { error: 'Name the folder first.' }
+  if (name.length > 60) return { error: 'Keep the folder name under 60 characters.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase
+    .from('note_folders')
+    .insert({ user_id: data.claims.sub, name })
+  if (error) {
+    logError('create note folder failed', { error })
+    return { error: 'Could not add the folder — please try again.' }
+  }
+
+  revalidatePath('/focus/notes')
+  return { ok: 'Folder added.' }
+}
+
+export async function deleteNoteFolder(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That folder could not be found.' }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase
+    .from('note_folders')
+    .delete()
+    .eq('id', id)
+    .eq('user_id', data.claims.sub)
+  if (error) {
+    logError('delete note folder failed', { error })
+    return { error: 'Could not delete the folder — please try again.' }
+  }
+
+  revalidatePath('/focus/notes')
+  return { ok: 'Folder deleted.' }
 }
 
 // --- Stand-ups ----------------------------------------------------------------

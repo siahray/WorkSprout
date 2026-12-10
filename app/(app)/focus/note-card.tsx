@@ -17,6 +17,7 @@ export type NoteData = {
   day: string | null
   project_id: string | null
   client_id: string | null
+  folder_id?: string | null
   projectName: string | null
   clientName: string | null
   updated_at: string
