@@ -1,8 +1,10 @@
 'use client'
 
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { SubmitButton } from '@/components/ui/submit-button'
 import { formatDate } from '@/lib/format'
 import { alertError, btnDanger, btnSecondary, card, focus, input } from '@/lib/ui'
 import type { FormState } from '@/lib/validation'
@@ -21,6 +23,7 @@ const TOOL_BUTTON = `inline-flex h-8 items-center justify-center rounded-control
 type FolderFilter =
   | { kind: 'all' }
   | { kind: 'dated' }
+  | { kind: 'folder'; id: string; label: string }
   | { kind: 'project'; id: string; label: string }
   | { kind: 'client'; id: string; label: string }
 
@@ -71,9 +74,11 @@ function groupNotesByTime(notes: NoteData[], nowMs: number): { label: string; it
 
 function SidebarSection({
   title,
+  action,
   children,
 }: {
   title: string
+  action?: React.ReactNode
   children: React.ReactNode
 }) {
   return (
@@ -95,17 +100,19 @@ function SidebarSection({
         >
           <path d="m6 9 6 6 6-6" />
         </svg>
-        {title}
+        <span className="min-w-0 flex-1 truncate">{title}</span>
+        {action}
       </summary>
       {children}
     </details>
   )
 }
 
-function FolderIcon({ kind }: { kind: 'all' | 'dated' | 'project' | 'client' }) {
+function FolderIcon({ kind }: { kind: 'all' | 'dated' | 'folder' | 'project' | 'client' }) {
   const paths: Record<typeof kind, string> = {
     all: 'M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z',
     dated: 'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+    folder: 'M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z',
     project: 'M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2Z',
     client: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z',
   }
@@ -131,11 +138,13 @@ function NoteEditorPane({
   note,
   defaultProjectId,
   defaultClientId,
+  defaultFolderId,
   saveAction,
   deleteAction,
   summarizeAction,
   projects,
   clients,
+  folders,
   showSidebar,
   onToggleSidebar,
   onBackMobile,
@@ -146,11 +155,13 @@ function NoteEditorPane({
   note: NoteData | null
   defaultProjectId: string
   defaultClientId: string
+  defaultFolderId: string
   saveAction: NoteSaveAction
   deleteAction: NoteAction
   summarizeAction?: NoteSummaryAction
   projects: { id: string; name: string }[]
   clients: { id: string; name: string }[]
+  folders: { id: string; name: string }[]
   showSidebar: boolean
   onToggleSidebar: () => void
   onBackMobile: () => void
@@ -164,6 +175,7 @@ function NoteEditorPane({
     day: string | null
     projectId: string
     clientId: string
+    folderId: string
   }) => void
 }) {
   const [title, setTitle] = useState(note?.title ?? '')
@@ -175,8 +187,10 @@ function NoteEditorPane({
   // A note started from a project/client folder opens already linked to it.
   const initialProjectId = note?.project_id ?? defaultProjectId
   const initialClientId = note?.client_id ?? defaultClientId
+  const initialFolderId = note?.folder_id ?? defaultFolderId
   const [projectId, setProjectId] = useState(initialProjectId)
   const [clientId, setClientId] = useState(initialClientId)
+  const [folderId, setFolderId] = useState(initialFolderId)
   // For a brand-new note the id only exists after the first autosave lands;
   // until then `noteId` is null and saves insert instead of update.
   const [noteId, setNoteId] = useState<string | null>(note?.id ?? null)
@@ -186,6 +200,7 @@ function NoteEditorPane({
     bodyHtml: initialHtml,
     projectId: initialProjectId,
     clientId: initialClientId,
+    folderId: initialFolderId,
   }))
   const bodyRef = useRef<HTMLDivElement>(null)
   const lastAttemptedRef = useRef<string | null>(null)
@@ -208,6 +223,7 @@ function NoteEditorPane({
           bodyHtml: String(formData.get('body_html') ?? ''),
           projectId: String(formData.get('project_id') ?? ''),
           clientId: String(formData.get('client_id') ?? ''),
+          folderId: String(formData.get('folder_id') ?? ''),
         })
         onSaved({
           id: result.noteId ?? null,
@@ -217,6 +233,7 @@ function NoteEditorPane({
           day: result.day ?? null,
           projectId: String(formData.get('project_id') ?? ''),
           clientId: String(formData.get('client_id') ?? ''),
+          folderId: String(formData.get('folder_id') ?? ''),
         })
       }
       return result
@@ -230,7 +247,8 @@ function NoteEditorPane({
     body !== baseline.body ||
     bodyHtml !== baseline.bodyHtml ||
     projectId !== baseline.projectId ||
-    clientId !== baseline.clientId
+    clientId !== baseline.clientId ||
+    folderId !== baseline.folderId
 
   // Report unsaved edits so the parent can confirm before switching notes —
   // the editor remounts on selection change and would drop them silently.
@@ -242,7 +260,7 @@ function NoteEditorPane({
   // changed since the last saved/attempted snapshot.
   useEffect(() => {
     if (!hasContent || !dirty || pending) return
-    const snapshot = JSON.stringify([title, body, bodyHtml, projectId, clientId])
+    const snapshot = JSON.stringify([title, body, bodyHtml, projectId, clientId, folderId])
     if (snapshot === lastAttemptedRef.current) return
 
     const timer = setTimeout(() => {
@@ -254,11 +272,12 @@ function NoteEditorPane({
       formData.set('body_html', bodyHtml)
       formData.set('project_id', projectId)
       formData.set('client_id', clientId)
+      formData.set('folder_id', folderId)
       // Dispatch in a transition so useActionState's isPending stays accurate.
       startTransition(() => formAction(formData))
     }, AUTOSAVE_MS)
     return () => clearTimeout(timer)
-  }, [hasContent, dirty, pending, noteId, title, body, bodyHtml, projectId, clientId, formAction])
+  }, [hasContent, dirty, pending, noteId, title, body, bodyHtml, projectId, clientId, folderId, formAction])
 
   // Pull the editable DOM back into state after any change (typing, toolbar,
   // paste). `body` is the plain-text copy used by previews and search.
@@ -533,6 +552,23 @@ function NoteEditorPane({
               ))}
             </select>
           )}
+
+          {folders.length > 0 && (
+            <select
+              name="folder_id"
+              value={folderId}
+              onChange={(e) => setFolderId(e.target.value)}
+              aria-label="Folder"
+              className="rounded-chip bg-canvas px-2 py-1 text-xs font-medium text-ink-2 focus:outline-none"
+            >
+              <option value="">No folder</option>
+              {folders.map((f) => (
+                <option key={f.id} value={f.id}>
+                  Folder: {f.name}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         <div className="relative mt-4 flex flex-1 flex-col">
@@ -623,19 +659,26 @@ export function NotesGallery({
   notes,
   projects,
   clients,
+  folders,
   saveAction,
   deleteAction,
+  createFolderAction,
+  deleteFolderAction,
   summarizeAction,
   nowMs,
 }: {
   notes: NoteData[]
   projects: { id: string; name: string }[]
   clients: { id: string; name: string }[]
+  folders: { id: string; name: string }[]
   saveAction: NoteSaveAction
   deleteAction: NoteAction
+  createFolderAction: NoteAction
+  deleteFolderAction: NoteAction
   summarizeAction?: NoteSummaryAction
   nowMs: number
 }) {
+  const router = useRouter()
   const [query, setQuery] = useState('')
   const [folder, setFolder] = useState<FolderFilter>({ kind: 'all' })
   const [selectedId, setSelectedId] = useState<string | 'new'>(() => notes[0]?.id ?? 'new')
@@ -643,6 +686,23 @@ export function NotesGallery({
   const [mobileView, setMobileView] = useState<'list' | 'editor'>('list')
   const [pendingSelectId, setPendingSelectId] = useState<string | 'new' | null>(null)
   const dirtyRef = useRef(false)
+
+  // Sidebar folder creation. The server revalidates the page, so refresh the
+  // route to pick up the new folder in the props.
+  const [addingFolder, setAddingFolder] = useState(false)
+  const [folderName, setFolderName] = useState('')
+  const [folderState, folderFormAction] = useActionState(
+    async (prev: FormState, formData: FormData) => {
+      const result = await createFolderAction(prev, formData)
+      if (result.ok) {
+        setFolderName('')
+        setAddingFolder(false)
+        router.refresh()
+      }
+      return result
+    },
+    {},
+  )
 
   // Autosaves don't revalidate the route, so the gallery keeps its own copy of
   // the list and merges each save locally. When the server props do refresh
@@ -662,6 +722,7 @@ export function NotesGallery({
     day: string | null
     projectId: string
     clientId: string
+    folderId: string
   }) {
     if (!saved.id) return
     setItems((prev) => {
@@ -675,6 +736,7 @@ export function NotesGallery({
         day: saved.day ?? existing?.day ?? null,
         project_id: saved.projectId || null,
         client_id: saved.clientId || null,
+        folder_id: saved.folderId || null,
         projectName: projects.find((p) => p.id === saved.projectId)?.name ?? null,
         clientName: clients.find((c) => c.id === saved.clientId)?.name ?? null,
         updated_at: new Date().toISOString(),
@@ -704,9 +766,18 @@ export function NotesGallery({
     return map
   }, [items])
 
+  const folderCounts = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const n of items) {
+      if (n.folder_id) map.set(n.folder_id, (map.get(n.folder_id) ?? 0) + 1)
+    }
+    return map
+  }, [items])
+
   const folderNotes = useMemo(() => {
     return items.filter((note) => {
       if (folder.kind === 'dated') return Boolean(note.day)
+      if (folder.kind === 'folder') return note.folder_id === folder.id
       if (folder.kind === 'project') return note.project_id === folder.id
       if (folder.kind === 'client') return note.client_id === folder.id
       return true
@@ -737,10 +808,11 @@ export function NotesGallery({
         ? 'Daily Notes'
         : folder.label
 
-  // New notes started inside a project/client folder inherit that link, so
-  // the folder gets the note without the user re-picking it in the editor.
+  // New notes started inside a folder inherit that link, so the folder gets the
+  // note without the user re-picking it in the editor.
   const folderProjectId = folder.kind === 'project' ? folder.id : ''
   const folderClientId = folder.kind === 'client' ? folder.id : ''
+  const newNoteFolderId = folder.kind === 'folder' ? folder.id : ''
 
   function pickFolder(next: FolderFilter) {
     setFolder(next)
@@ -779,7 +851,26 @@ export function NotesGallery({
             mobileView === 'editor' ? 'hidden lg:block' : 'block'
           }`}
         >
-          <SidebarSection title="Folders">
+          <SidebarSection
+            title="Folders"
+            action={
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setAddingFolder((open) => !open)
+                }}
+                aria-label={addingFolder ? 'Cancel new folder' : 'New folder'}
+                title={addingFolder ? 'Cancel new folder' : 'New folder'}
+                className={`inline-flex h-5 w-5 items-center justify-center rounded-control text-ink-3 transition-colors hover:bg-panel hover:text-ink ${focus}`}
+              >
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+              </button>
+            }
+          >
           <ul className="space-y-0.5">
             {(
               [
@@ -808,6 +899,79 @@ export function NotesGallery({
                 </li>
               )
             })}
+
+            {folders.map((f) => {
+              const active = folder.kind === 'folder' && folder.id === f.id
+              const count = folderCounts.get(f.id) ?? 0
+              return (
+                <li key={f.id} className="flex items-center gap-0.5">
+                  <button
+                    type="button"
+                    onClick={() => pickFolder({ kind: 'folder', id: f.id, label: f.name })}
+                    className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-sm transition-colors ${focus} ${
+                      active
+                        ? 'bg-ink font-semibold text-white'
+                        : 'text-ink-2 hover:bg-panel hover:text-ink'
+                    }`}
+                  >
+                    <FolderIcon kind="folder" />
+                    <span className="min-w-0 flex-1 truncate">{f.name}</span>
+                    <span className={`text-xs tabular-nums ${active ? 'text-white/75' : 'text-ink-3'}`}>
+                      {count}
+                    </span>
+                  </button>
+                  <ConfirmAction
+                    action={async (prev, formData) => {
+                      const result = await deleteFolderAction(prev, formData)
+                      if (result.ok) {
+                        if (folder.kind === 'folder' && folder.id === f.id) {
+                          setFolder({ kind: 'all' })
+                        }
+                        router.refresh()
+                      }
+                      return result
+                    }}
+                    id={f.id}
+                    confirmLabel="Delete"
+                    message={`Delete the "${f.name}" folder? Its notes stay in All Notes.`}
+                    className={`rounded-control p-1.5 text-ink-4 transition-colors hover:bg-danger-wash hover:text-danger ${focus}`}
+                    errorClassName="max-w-[80px] text-[11px] font-medium text-danger"
+                  >
+                    <span className="sr-only">Delete folder</span>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                    </svg>
+                  </ConfirmAction>
+                </li>
+              )
+            })}
+
+            {addingFolder && (
+              <li>
+                <form action={folderFormAction} className="flex items-center gap-1.5 px-1 pt-1">
+                  <input
+                    name="name"
+                    value={folderName}
+                    onChange={(e) => setFolderName(e.target.value)}
+                    maxLength={60}
+                    placeholder="Folder name"
+                    aria-label="New folder name"
+                    className={`${input} py-1! text-xs`}
+                  />
+                  <SubmitButton
+                    pendingText="…"
+                    className={`${btnSecondary} shrink-0 px-2! py-1! text-xs`}
+                  >
+                    Add
+                  </SubmitButton>
+                </form>
+                {folderState.error && (
+                  <p role="alert" className="mt-1 px-1 text-[11px] font-medium text-danger">
+                    {folderState.error}
+                  </p>
+                )}
+              </li>
+            )}
           </ul>
           </SidebarSection>
 
@@ -979,15 +1143,17 @@ export function NotesGallery({
       {/* Pane 3: Live note editor */}
       <div className={mobileView === 'list' ? 'hidden lg:block' : 'block'}>
         <NoteEditorPane
-          key={activeNote?.id ?? `new:${folderProjectId || folderClientId || 'all'}`}
+          key={activeNote?.id ?? `new:${folderProjectId || folderClientId || newNoteFolderId || 'all'}`}
           note={activeNote}
           defaultProjectId={folderProjectId}
           defaultClientId={folderClientId}
+          defaultFolderId={newNoteFolderId}
           saveAction={saveAction}
           deleteAction={deleteAction}
           summarizeAction={summarizeAction}
           projects={projects}
           clients={clients}
+          folders={folders}
           showSidebar={showSidebar}
           onToggleSidebar={() => setShowSidebar((v) => !v)}
           onBackMobile={() => setMobileView('list')}
