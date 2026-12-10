@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { attachmentPathsForParent, removeAttachmentObjects } from '@/lib/attachments-server'
+import { normalizeProjectLinkUrl } from '@/lib/project-links'
 import { isUuid, money, optionalText, text, type FormState } from '@/lib/validation'
 import { parseInclusionsField } from '@/lib/service-rates'
 
@@ -187,6 +188,54 @@ export async function deleteProject(_prev: FormState, formData: FormData): Promi
   redirect('/projects')
 }
 
+
+
+export async function addProjectLink(_prev: FormState, formData: FormData): Promise<FormState> {
+  const projectId = text(formData, 'project_id')
+  const url = normalizeProjectLinkUrl(text(formData, 'url'))
+  const label = optionalText(formData, 'label')?.slice(0, 120) ?? ''
+
+  if (!isUuid(projectId)) return { error: 'That project could not be found.' }
+  if (!url) return { error: 'Enter a valid http(s) link.' }
+
+  const supabase = await createClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase.from('project_links').insert({
+    user_id: userId,
+    project_id: projectId,
+    label,
+    url,
+  })
+
+  if (error) {
+    logError('add project link failed', { error })
+    return { error: 'Could not add the link — please try again.' }
+  }
+
+  revalidatePath(`/projects/${projectId}`)
+  return { ok: 'Link added — your client can see it in their portal.' }
+}
+
+export async function deleteProjectLink(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  const projectId = optionalText(formData, 'project_id')
+
+  if (!isUuid(id)) return { error: 'That link could not be found.' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.from('project_links').delete().eq('id', id)
+
+  if (error) {
+    logError('delete project link failed', { error })
+    return { error: 'Could not remove the link — please try again.' }
+  }
+
+  if (projectId && isUuid(projectId)) revalidatePath(`/projects/${projectId}`)
+  return { ok: 'Link removed.' }
+}
 export async function addPhase(_prev: FormState, formData: FormData): Promise<FormState> {
   const projectId = text(formData, 'project_id')
   const title = text(formData, 'title')

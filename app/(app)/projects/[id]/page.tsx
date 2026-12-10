@@ -16,6 +16,8 @@ import {
 } from '../task-controls'
 import { StartTimer, RunningTimerCard, type ActiveTimer, type ProjectOption } from '@/app/(app)/time/timer-controls'
 import { AttachmentSection } from '@/components/attachments/attachment-section'
+import { ProjectLinks } from './project-links'
+import type { ProjectLink } from '@/lib/project-links'
 import { Collapsible } from '@/components/ui/collapsible'
 import { PhaseCard } from '../phase-card'
 import { RevisionPanel, type RevisionCommentRow, type RevisionRow } from './revision-panel'
@@ -216,7 +218,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   if (!project) notFound()
 
-  const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes, revisionsRes] = await Promise.all([
+  const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes, revisionsRes, linksRes] =
+    await Promise.all([
     supabase
       .from('phases')
       .select('id, title, position, due_date')
@@ -257,6 +260,11 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       .select('id, note, status, created_at, closed_at')
       .eq('project_id', id)
       .order('created_at', { ascending: false }),
+    supabase
+      .from('project_links')
+      .select('id, label, url, created_at')
+      .eq('project_id', id)
+      .order('created_at', { ascending: true }),
   ])
 
   const phases = (phasesRes.data ?? []) as PhaseRow[]
@@ -265,6 +273,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const invoices = invoicesRes.data ?? []
   const attachments = (attachmentsRes.data ?? []) as Attachment[]
   const revisions = (revisionsRes.data ?? []) as RevisionRow[]
+  const projectLinks = (linksRes.data ?? []) as ProjectLink[]
   const revisionIds = revisions.map((r) => r.id)
   const commentsRes = revisionIds.length
     ? await supabase
@@ -576,6 +585,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           emptyText="No files attached yet."
         />
       </div>
+
+      <ProjectLinks projectId={id} links={projectLinks} />
 
       <section className="mt-8">
         <h2 className={`${display.className} mb-3 text-xl font-extrabold tracking-tight`}>Recent Time</h2>
