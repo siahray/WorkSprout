@@ -13,7 +13,7 @@ export function PageHeader({
   eyebrow,
   children,
 }: {
-  title: string
+  title: ReactNode
   description?: ReactNode
   eyebrow?: string
   children?: ReactNode

@@ -31,6 +31,9 @@ export type InsertDraftInvoiceInput = {
   linkedEntryIds?: string[]
   status?: 'draft' | 'sent'
   automationPeriod?: string | null
+  // 'downpayment' marks project deposit invoices; the DB enforces one live
+  // down payment per project via a partial unique index.
+  kind?: 'standard' | 'downpayment'
   // Billing currency. When omitted the client's currency is used, then PHP —
   // so automation paths bill in the client's currency with no extra wiring.
   currency?: string | null
@@ -105,6 +108,7 @@ export async function insertInvoiceDraft(
         total,
         notes: input.notes ?? null,
         automation_period: input.automationPeriod ?? null,
+        kind: input.kind ?? 'standard',
       })
       .select('id')
       .single()

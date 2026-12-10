@@ -16,6 +16,7 @@ import {
 } from '../task-controls'
 import { StartTimer, RunningTimerCard, type ActiveTimer, type ProjectOption } from '@/app/(app)/time/timer-controls'
 import { AttachmentSection } from '@/components/attachments/attachment-section'
+import { DownPaymentDialog } from './downpayment-dialog'
 import { Collapsible } from '@/components/ui/collapsible'
 import { PhaseCard } from '../phase-card'
 import { RevisionPanel, type RevisionCommentRow, type RevisionRow } from './revision-panel'
@@ -196,7 +197,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   const { data: rawProject } = await supabase
     .from('projects')
-    .select('id, name, description, status, hourly_rate, fixed_rate, revisions_included, inclusions, client:clients(id, name, currency)')
+    .select('id, name, description, status, hourly_rate, fixed_rate, revisions_included, inclusions, service_rate_id, client:clients(id, name, currency), service_rate:service_rates(unit, unit_rate)')
     .eq('id', id)
     .maybeSingle()
 
@@ -210,13 +211,16 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       fixed_rate: number | string | null
       revisions_included: number | null
       inclusions: unknown
+      service_rate_id: string | null
       client: { id: string; name: string; currency: string | null } | null
+      service_rate: { unit: string | null; unit_rate: number | string | null } | null
     }
     | null
 
   if (!project) notFound()
 
-  const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes, revisionsRes] = await Promise.all([
+  const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes, revisionsRes, downPaymentRes] =
+    await Promise.all([
     supabase
       .from('phases')
       .select('id, title, position, due_date')
@@ -257,6 +261,13 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       .select('id, note, status, created_at, closed_at')
       .eq('project_id', id)
       .order('created_at', { ascending: false }),
+    supabase
+      .from('invoices')
+      .select('id, number, status')
+      .eq('project_id', id)
+      .eq('kind', 'downpayment')
+      .neq('status', 'void')
+      .maybeSingle(),
   ])
 
   const phases = (phasesRes.data ?? []) as PhaseRow[]
@@ -265,6 +276,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const invoices = invoicesRes.data ?? []
   const attachments = (attachmentsRes.data ?? []) as Attachment[]
   const revisions = (revisionsRes.data ?? []) as RevisionRow[]
+  const downPayment = downPaymentRes.data as { id: string; number: string; status: string } | null
   const revisionIds = revisions.map((r) => r.id)
   const commentsRes = revisionIds.length
     ? await supabase
@@ -345,6 +357,11 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const projectInclusions = rateInclusions(project.inclusions)
   const hourlyRate = project.hourly_rate != null ? Number(project.hourly_rate) : null
   const fixedRate = project.fixed_rate != null ? Number(project.fixed_rate) : null
+  // Down payments are a percentage of a total price — fixed_rate first, then a
+  // linked flat-rate rate card entry (hourly rates have no total to split).
+  const rateCardBase =
+    project.service_rate && project.service_rate.unit !== 'hour' ? Number(project.service_rate.unit_rate) : null
+  const downPaymentBase = fixedRate != null && fixedRate > 0 ? fixedRate : rateCardBase
   // A fixed fee is billed once; it is only outstanding while no live invoice
   // covers the project. Tracked time is never part of the value.
   const hasLiveInvoice = invoices.some((invoice) => invoice.status !== 'void')
@@ -408,6 +425,26 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         >
           Save as Template
         </ConfirmAction>
+        {downPayment ? (
+          <Link
+            href={`/invoices/${downPayment.id}`}
+            className={`${btnSecondary} ${focus}`}
+            title="A down payment invoice already exists for this project"
+          >
+            Down payment · {downPayment.number}
+          </Link>
+        ) : (
+          downPaymentBase != null &&
+          downPaymentBase > 0 &&
+          project.client && (
+            <DownPaymentDialog
+              projectId={id}
+              projectName={project.name}
+              baseAmount={downPaymentBase}
+              currency={clientCurrency}
+            />
+          )
+        )}
         <Link href={`/invoices/new?project_id=${id}`} className={`${btnPrimary} ${focus}`}>
           New Invoice
         </Link>
