@@ -79,7 +79,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
         .eq('invoice_id', id)
         .order('created_at', { ascending: false }),
       supabase.from('profiles').select('taxes').eq('id', userId).maybeSingle(),
-      supabase.from('invoices').select('public_token').eq('id', id).eq('user_id', userId).maybeSingle(),
+      supabase.from('invoices').select('public_token, kind').eq('id', id).eq('user_id', userId).maybeSingle(),
       siteUrl(),
     ])
   const payments = (paymentsData ?? []) as PaymentRow[]
@@ -100,7 +100,16 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   return (
     <>
       <PageHeader
-        title={invoice.number}
+        title={
+          <span className="inline-flex items-center gap-2.5">
+            {invoice.number}
+            {tokenRow?.kind === 'downpayment' && (
+              <span className="rounded-chip border border-mango/30 bg-mango-wash px-2 py-0.5 align-middle text-xs font-semibold text-mango-deep">
+                Down payment
+              </span>
+            )}
+          </span>
+        }
         description={
           invoice.client?.name ? (
             invoice.clientId ? (
