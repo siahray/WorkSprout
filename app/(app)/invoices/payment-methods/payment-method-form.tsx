@@ -67,7 +67,7 @@ export function PaymentMethodForm({
             className={input}
           />
         </Field>
-        <Field label="Account name" htmlFor={fieldId('account_name')}>
+        <Field label="Account Name" htmlFor={fieldId('account_name')}>
           <input
             id={fieldId('account_name')}
             name="account_name"
@@ -78,7 +78,7 @@ export function PaymentMethodForm({
             className={input}
           />
         </Field>
-        <Field label="Account number" htmlFor={fieldId('account_number')}>
+        <Field label="Account Number" htmlFor={fieldId('account_number')}>
           <input
             id={fieldId('account_number')}
             name="account_number"
@@ -92,7 +92,7 @@ export function PaymentMethodForm({
       </div>
 
       <Field
-        label="QR code"
+        label="QR Code"
         htmlFor={fieldId('qr_code')}
         hint={method ? 'Leave blank to keep the current QR code.' : 'PNG, JPG or WebP, up to 5 MB.'}
       >
@@ -119,11 +119,11 @@ export function PaymentMethodForm({
             Cancel
           </button>
           <SubmitButton pendingText="Saving…" className={btnMango}>
-            Save changes
+            Save Changes
           </SubmitButton>
         </div>
       ) : (
-        <SubmitButton pendingText="Adding…">Add payment method</SubmitButton>
+        <SubmitButton pendingText="Adding…">Add Payment Method</SubmitButton>
       )}
     </form>
   )

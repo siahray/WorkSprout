@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useActionState, useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
+import { DiscardChangesLink } from '@/components/ui/discard-changes'
 import type { FormState } from '@/lib/validation'
 import { taxLines, type Tax } from '@/lib/tax'
 import { alertError, btnSecondary, card, focus, input } from '@/lib/ui'
@@ -399,9 +400,12 @@ export function QuotationForm({
 
         <div className="flex flex-wrap items-center gap-3">
           <SubmitButton pendingText={initial ? 'Saving…' : 'Creating…'}>{initial ? 'Save Changes' : 'Create Quotation'}</SubmitButton>
-          <Link href={initial ? `/quotations/${initial.id}` : '/quotations'} className={`${btnSecondary} ${focus}`}>
+          <DiscardChangesLink
+            href={initial ? `/quotations/${initial.id}` : '/quotations'}
+            className={`${btnSecondary} ${focus}`}
+          >
             Cancel
-          </Link>
+          </DiscardChangesLink>
         </div>
       </section>
     </form>
