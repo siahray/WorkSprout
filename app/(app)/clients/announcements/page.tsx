@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { BackLink } from '@/components/ui/back-link'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { AnnouncementForm } from './announcement-form'
@@ -46,30 +47,11 @@ export default async function AnnouncementsPage() {
   return (
     <div className="mx-auto max-w-5xl">
       <PageHeader
+        back={<BackLink href="/clients" label="Clients" />}
         eyebrow="Clients"
         title="Announcements"
         description="Broadcast updates to your clients — published announcements appear directly in their portal."
       >
-        <Link
-          href="/clients"
-          className={`group shrink-0 ${btnSecondary} px-3.5! py-2! text-sm ${focus}`}
-        >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-            className="text-ink-3 transition-transform group-hover:-translate-x-0.5 group-hover:text-ink"
-          >
-            <path d="m15 18-6-6 6-6" />
-          </svg>
-          Clients
-        </Link>
         {archivedCount > 0 && (
           <Link href="/clients/announcements/archive" className={`${btnSecondary} ${focus}`}>
             Archive ({archivedCount})

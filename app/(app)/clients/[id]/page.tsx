@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { BackLink } from '@/components/ui/back-link'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { formatDate, money } from '@/lib/format'
@@ -64,7 +65,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
 
   return (
     <>
-      <PageHeader title={client.name} description={client.company ?? undefined}>
+      <PageHeader back={<BackLink href="/clients" label="Clients" />} title={client.name} description={client.company ?? undefined}>
         {client.archived_at && <StatusBadge status="archived" />}
         <Link href={`/clients/${id}/edit`} className={`${btnSecondary} ${focus}`}>
           Edit
