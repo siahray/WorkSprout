@@ -50,6 +50,9 @@ export type PortalProject = {
   name: string
   status: string
   description: string | null
+  hourlyRate: number | null
+  fixedRate: number | null
+  currency: string
   links: PortalLink[]
   phases: PortalPhase[]
   unphasedTasks: PortalTask[]
@@ -83,6 +86,11 @@ function str(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
+function numOrNull(value: unknown): number | null {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : null
+}
+
 type PortalPayload = {
   client: { name: string; company: string | null }
   business: { business_name: string | null; full_name: string | null; email: string | null }
@@ -91,6 +99,9 @@ type PortalPayload = {
     name: string
     status: string
     description: string | null
+    hourly_rate?: unknown
+    fixed_rate?: unknown
+    currency?: string | null
     links?: { label?: string | null; url: string; created_at?: string | null }[]
     phases: { title: string; tasks: { title: string; status: string; due_date: string | null }[] }[]
     unphased_tasks: { title: string; status: string; due_date: string | null }[]
@@ -142,6 +153,9 @@ export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | nu
       name: pr.name,
       status: pr.status,
       description: str(pr.description),
+      hourlyRate: numOrNull(pr.hourly_rate),
+      fixedRate: numOrNull(pr.fixed_rate),
+      currency: str(pr.currency) ?? 'PHP',
       links: (pr.links ?? [])
         .filter((l) => typeof l.url === 'string' && /^https?:\/\//i.test(l.url))
         .map((l) => ({

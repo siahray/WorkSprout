@@ -53,6 +53,13 @@ function ProjectRow({ project, href }: { project: PortalProject; href: string })
         {delivery && (
           <span className="block text-xs text-ink-3">Delivery {formatDate(delivery)}</span>
         )}
+        {(project.fixedRate != null || project.hourlyRate != null) && (
+          <span className="block text-xs font-medium text-ink-2 tabular-nums">
+            {project.fixedRate != null && `${money(project.fixedRate, project.currency)} fixed`}
+            {project.fixedRate != null && project.hourlyRate != null && ' · '}
+            {project.hourlyRate != null && `${money(project.hourlyRate, project.currency)}/hr`}
+          </span>
+        )}
       </span>
       <span className="flex flex-wrap items-center justify-end gap-3">
         <span className="hidden text-xs text-ink-3 tabular-nums sm:inline">
@@ -155,6 +162,20 @@ function ProjectDetailView({
         <p className="mt-3 text-sm text-ink-3 tabular-nums">
           {doneTasks} / {totalTasks} tasks done
         </p>
+        {(project.fixedRate != null || project.hourlyRate != null) && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+            {project.fixedRate != null && (
+              <span className="rounded-chip border border-line bg-canvas px-2.5 py-1 font-semibold text-ink">
+                Fixed fee · {money(project.fixedRate, project.currency)}
+              </span>
+            )}
+            {project.hourlyRate != null && (
+              <span className="rounded-chip border border-line bg-canvas px-2.5 py-1 font-semibold text-ink">
+                {money(project.hourlyRate, project.currency)} / hour
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {project.links.length > 0 && (
