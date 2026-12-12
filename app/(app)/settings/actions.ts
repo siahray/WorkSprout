@@ -490,6 +490,8 @@ export async function updateAutomationPrefs(_prev: FormState, formData: FormData
     callFollowup: formData.get('callFollowup') === 'on',
     timerAutostop: formData.get('timerAutostop') === 'on',
     autostopHours: Number(formData.get('autostopHours')),
+    paymentBump: formData.get('paymentBump') === 'on',
+    paymentBumpDays: Number(formData.get('paymentBumpDays')),
   })
 
   const supabase = await createClient()

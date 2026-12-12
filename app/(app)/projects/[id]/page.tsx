@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { BackLink } from '@/components/ui/back-link'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import {
@@ -23,7 +24,7 @@ import { PhaseCard } from '../phase-card'
 import { RevisionPanel, type RevisionCommentRow, type RevisionRow } from './revision-panel'
 import { decimalHours, formatDate, hoursFromMinutes, manilaToday, money } from '@/lib/format'
 import { rateInclusions } from '@/lib/service-rates'
-import { btnPrimary, btnSecondary, btnDanger, card, focus, tableHead, th, rowHover } from '@/lib/ui'
+import { btnPrimary, btnDanger, card, focus, menuItem, tableHead, th, rowHover } from '@/lib/ui'
 import type { Attachment } from '@/lib/attachments'
 import {
   deletePhase,
@@ -380,6 +381,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   return (
     <>
       <PageHeader
+        back={<BackLink href="/projects" label="Projects" />}
         title={project.name}
         description={
           project.client ? (
@@ -388,35 +390,39 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
             </Link>
           ) : undefined
         }
+        more={
+          <>
+            <Link href={`/projects/${id}/edit`} className={menuItem}>
+              Edit
+            </Link>
+            <Link href={`/time?project=${id}`} className={menuItem}>
+              Track Time
+            </Link>
+            <ConfirmAction
+              action={duplicateProject}
+              id={id}
+              tone="confirm"
+              title="Duplicate project?"
+              confirmLabel="Duplicate"
+              message={`Create "${project.name} (copy)" with the same client, rates, phases, tasks, and subtasks? Progress resets — every task starts as to-do with no due date.`}
+              className={menuItem}
+            >
+              Duplicate
+            </ConfirmAction>
+            <ConfirmAction
+              action={saveProjectAsTemplate}
+              id={id}
+              tone="confirm"
+              title="Save as template?"
+              confirmLabel="Save template"
+              message={`Save "${project.name}" as a reusable template? It keeps the name, description, and rates — you can start new projects from it on the Projects page.`}
+              className={menuItem}
+            >
+              Save as Template
+            </ConfirmAction>
+          </>
+        }
       >
-        <Link href={`/projects/${id}/edit`} className={`${btnSecondary} ${focus}`}>
-          Edit
-        </Link>
-        <Link href={`/time?project=${id}`} className={`${btnSecondary} ${focus}`}>
-          Track Time
-        </Link>
-        <ConfirmAction
-          action={duplicateProject}
-          id={id}
-          tone="confirm"
-          title="Duplicate project?"
-          confirmLabel="Duplicate"
-          message={`Create "${project.name} (copy)" with the same client, rates, phases, tasks, and subtasks? Progress resets — every task starts as to-do with no due date.`}
-          className={`${btnSecondary} ${focus}`}
-        >
-          Duplicate
-        </ConfirmAction>
-        <ConfirmAction
-          action={saveProjectAsTemplate}
-          id={id}
-          tone="confirm"
-          title="Save as template?"
-          confirmLabel="Save template"
-          message={`Save "${project.name}" as a reusable template? It keeps the name, description, and rates — you can start new projects from it on the Projects page.`}
-          className={`${btnSecondary} ${focus}`}
-        >
-          Save as Template
-        </ConfirmAction>
         <Link href={`/invoices/new?project_id=${id}`} className={`${btnPrimary} ${focus}`}>
           New Invoice
         </Link>

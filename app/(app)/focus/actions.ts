@@ -98,7 +98,7 @@ export async function remindDueSoon(): Promise<void> {
   const tomorrow = manilaDate(new Date(now.getTime() + 86_400_000))
   const { data: rows, error } = await supabase
     .from('tasks')
-    .select('id, title, status, due_date, due_time')
+    .select('id, title, status, due_date, due_time, project_id, project:projects(name)')
     .lte('due_date', tomorrow)
     .neq('status', 'done')
   if (error) {
@@ -106,8 +106,21 @@ export async function remindDueSoon(): Promise<void> {
     return
   }
 
+  const mapped = ((rows ?? []) as {
+    id: string
+    title: string
+    status: string | null
+    due_date: string | null
+    due_time: string | null
+    project_id: string | null
+    project: { name: string | null } | { name: string | null }[] | null
+  }[]).map((row) => {
+    const project = Array.isArray(row.project) ? row.project[0] : row.project
+    return { ...row, project_name: project?.name ?? null }
+  })
+
   let inserted = false
-  for (const input of taskReminderInputs({ userId, rows: rows ?? [], now })) {
+  for (const input of taskReminderInputs({ userId, rows: mapped, now })) {
     const result = await createNotification(supabase, input)
     if (!result.ok) logError('task reminder failed', { kind: input.kind, error: result.error })
     else if (result.inserted) inserted = true
