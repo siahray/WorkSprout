@@ -4,12 +4,14 @@ import { startTransition, useActionState, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { LogoMark } from '@/components/logo-mark'
+import { BackLink } from '@/components/ui/back-link'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { formatDate, formatDateTime, money } from '@/lib/format'
 import { callJoinUrl, callWhen } from '@/lib/call'
 import { portalCalendarEvents, lastDeliverableDue } from '@/lib/portal-calendar'
+import { projectLinkLabel } from '@/lib/project-links'
 import { alertError, alertOk, btnMango, btnSecondary, card, focus, input, meta, rowHover, tableHead, th } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 import type { PortalProject, PortalSnapshot, PortalTask } from '@/lib/client-portal'
@@ -148,9 +150,7 @@ function ProjectDetailView({
     <div className="space-y-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <LogoMark size={40} className="shrink-0" />
-        <Link href={backHref} scroll className={`${btnSecondary} ${focus}`}>
-          ← Back
-        </Link>
+        <BackLink href={backHref} label="Back" />
       </div>
 
       <div className={`${card} p-6`}>
@@ -177,6 +177,33 @@ function ProjectDetailView({
           </div>
         )}
       </div>
+
+      {project.links.length > 0 && (
+        <section className={`${card} p-6`}>
+          <h2 className="text-lg font-bold tracking-tight">Shared links</h2>
+          <p className="mt-1 text-sm text-ink-2">Work your freelancer has shared for this project.</p>
+          <ul className="mt-4 divide-y divide-line">
+            {project.links.map((link, i) => (
+              <li key={i} className="flex items-center gap-3 py-2.5">
+                <a
+                  href={link.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`min-w-0 flex-1 truncate text-sm font-medium text-sprout-deep hover:underline ${focus}`}
+                >
+                  {projectLinkLabel(link.label, link.url)}
+                </a>
+                <span className="hidden max-w-56 truncate text-xs text-ink-3 sm:inline">{link.url}</span>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-ink-4">
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                  <path d="M15 3h6v6" />
+                  <path d="M10 14 21 3" />
+                </svg>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {project.phases.length === 0 && project.unphasedTasks.length === 0 ? (
         <div className={`${card} p-6 text-center text-sm text-ink-2`}>No tasks yet.</div>

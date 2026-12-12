@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { DiscardBackLink } from '@/components/ui/discard-changes'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ProjectForm } from '../project-form'
 import { createProject } from '../actions'
@@ -48,7 +49,11 @@ export default async function NewProjectPage({
   if (!clients || clients.length === 0) {
     return (
       <>
-        <PageHeader title="New Project" description="Projects group tasks, time, and invoices under a client." />
+        <PageHeader
+          back={<DiscardBackLink href="/projects" label="Projects" />}
+          title="New Project"
+          description="Projects group tasks, time, and invoices under a client."
+        />
         <EmptyState
           title="Add a client first"
           description="Every project belongs to a client. Create one, then come back to add the project."
@@ -62,6 +67,7 @@ export default async function NewProjectPage({
   return (
     <>
       <PageHeader
+        back={<DiscardBackLink href="/projects" label="Projects" />}
         title={template ? `New Project from “${template.name}”` : 'New Project'}
         description={
           template

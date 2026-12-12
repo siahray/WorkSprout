@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { RecurringManager } from './recurring-manager'
 
 export const metadata: Metadata = {
-  title: 'Recurring invoices · WorkSprout',
+  title: 'Recurring Invoices · WorkSprout',
 }
 
 type RecurringRow = {

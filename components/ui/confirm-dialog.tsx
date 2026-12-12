@@ -16,6 +16,7 @@ export function ConfirmDialog({
   pendingText,
   tone = 'destructive',
   confirmClassName,
+  confirmType = 'submit',
   onConfirm,
 }: {
   open: boolean
@@ -26,6 +27,7 @@ export function ConfirmDialog({
   pendingText?: string
   tone?: ConfirmTone
   confirmClassName?: string
+  confirmType?: 'submit' | 'button'
   onConfirm?: () => void
 }) {
   const titleId = useId()
@@ -91,7 +93,7 @@ export function ConfirmDialog({
             Cancel
           </button>
           <button
-            type="submit"
+            type={confirmType}
             disabled={pending}
             className={`${confirmClassName ?? (isConfirm ? btnSafeConfirm : btnDangerConfirm)} flex-1 disabled:opacity-60`}
             onClick={onConfirm}

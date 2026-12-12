@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { DiscardBackLink } from '@/components/ui/discard-changes'
 import { EmptyState } from '@/components/ui/empty-state'
 import { QuotationForm } from '../quotation-form'
 import { loadQuotationFormData } from '../form-data'
@@ -32,7 +33,11 @@ export default async function NewQuotationPage({
   if (clients.length === 0) {
     return (
       <>
-        <PageHeader title="New Quotation" description="Propose work and pricing to a client before you start." />
+        <PageHeader
+          back={<DiscardBackLink href="/quotations" label="Quotations" />}
+          title="New Quotation"
+          description="Propose work and pricing to a client before you start."
+        />
         <EmptyState
           title="Add a client first"
           description="Quotations are addressed to a client. Create one, then come back to send a proposal."
@@ -45,7 +50,11 @@ export default async function NewQuotationPage({
 
   return (
     <>
-      <PageHeader title="New Quotation" description="Line items, validity window, and terms — then share the link." />
+      <PageHeader
+        back={<DiscardBackLink href="/quotations" label="Quotations" />}
+        title="New Quotation"
+        description="Line items, validity window, and terms — then share the link."
+      />
       <QuotationForm
         action={createQuotation}
         clients={clients}

@@ -25,6 +25,8 @@ export type AutomationPrefs = {
   callFollowup: boolean
   timerAutostop: boolean
   autostopHours: number
+  paymentBump: boolean
+  paymentBumpDays: number
 }
 
 export const DEFAULT_AUTOMATION_PREFS: AutomationPrefs = {
@@ -45,6 +47,8 @@ export const DEFAULT_AUTOMATION_PREFS: AutomationPrefs = {
   callFollowup: true,
   timerAutostop: true,
   autostopHours: 8,
+  paymentBump: true,
+  paymentBumpDays: 1,
 }
 
 const BOOLEAN_KEYS = [
@@ -59,6 +63,7 @@ const BOOLEAN_KEYS = [
   'dailyBrief',
   'callFollowup',
   'timerAutostop',
+  'paymentBump',
 ] as const
 
 const AUTOSTOP_OPTIONS = [4, 8, 12, 24] as const
@@ -93,6 +98,9 @@ export function parseAutomationPrefs(raw: unknown): AutomationPrefs {
   if (autostop !== null && (AUTOSTOP_OPTIONS as readonly number[]).includes(autostop)) {
     prefs.autostopHours = autostop
   }
+
+  const bumpDays = intInRange(obj.paymentBumpDays, 1, 30)
+  if (bumpDays !== null) prefs.paymentBumpDays = bumpDays
 
   const idleHours = intInRange(obj.autoInvoiceIdleHours, 1, 168)
   if (idleHours !== null && (IDLE_HOUR_OPTIONS as readonly number[]).includes(idleHours)) {
