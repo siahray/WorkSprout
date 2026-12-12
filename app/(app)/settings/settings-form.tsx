@@ -44,6 +44,14 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
   const [lateFeeLabel, setLateFeeLabel] = useState(() => initialLateFee?.label ?? 'Late fee')
   const [lateFeeRate, setLateFeeRate] = useState(() => (initialLateFee ? String(initialLateFee.rate) : '5'))
 
+  // Controlled fields: React resets uncontrolled inputs after a form action,
+  // which flashed stale defaults before the revalidated props arrived.
+  const [fullName, setFullName] = useState(defaults.full_name ?? '')
+  const [businessName, setBusinessName] = useState(defaults.business_name ?? '')
+  const [businessPhone, setBusinessPhone] = useState(defaults.business_phone ?? '')
+  const [businessAddress, setBusinessAddress] = useState(defaults.business_address ?? '')
+  const [currency, setCurrency] = useState<string>(normalizeCurrency(defaults.currency))
+
   const taxesPayload = taxes
     .filter((tax) => tax.label.trim() !== '')
     .map((tax) => ({ label: tax.label.trim(), rate: Number(tax.rate) || 0 }))
@@ -76,21 +84,21 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Full Name" htmlFor="full_name">
-            <input id="full_name" name="full_name" defaultValue={defaults.full_name ?? ''} placeholder="Juan Dela Cruz" className={input} />
+            <input id="full_name" name="full_name" value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Juan Dela Cruz" className={input} />
           </Field>
           <Field label="Business Name" htmlFor="business_name" hint="Leave blank to use your name">
-            <input id="business_name" name="business_name" defaultValue={defaults.business_name ?? ''} placeholder="Studio Verde" className={input} />
+            <input id="business_name" name="business_name" value={businessName} onChange={(event) => setBusinessName(event.target.value)} placeholder="Studio Verde" className={input} />
           </Field>
         </div>
         <div className="grid gap-5 sm:grid-cols-2">
           <Field label="Business Phone" htmlFor="business_phone">
-            <input id="business_phone" name="business_phone" defaultValue={defaults.business_phone ?? ''} placeholder="+63 917 000 0000" className={input} />
+            <input id="business_phone" name="business_phone" value={businessPhone} onChange={(event) => setBusinessPhone(event.target.value)} placeholder="+63 917 000 0000" className={input} />
           </Field>
           <Field label="Address" htmlFor="business_address">
-            <textarea id="business_address" name="business_address" rows={2} defaultValue={defaults.business_address ?? ''} placeholder="Street, city, postal code" className={`${input} resize-y`} />
+            <textarea id="business_address" name="business_address" rows={2} value={businessAddress} onChange={(event) => setBusinessAddress(event.target.value)} placeholder="Street, city, postal code" className={`${input} resize-y`} />
           </Field>
           <Field label="Home Currency" htmlFor="currency" hint="Dashboard and report totals convert to this">
-            <select id="currency" name="currency" defaultValue={normalizeCurrency(defaults.currency)} className={input}>
+            <select id="currency" name="currency" value={currency} onChange={(event) => setCurrency(event.target.value)} className={input}>
               {CURRENCIES.map((code) => (
                 <option key={code} value={code}>
                   {code}
