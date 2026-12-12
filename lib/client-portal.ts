@@ -44,11 +44,13 @@ export type PortalRevision = {
   closedAt: string | null
   comments: PortalRevisionComment[]
 }
+export type PortalLink = { label: string; url: string; createdAt: string }
 export type PortalProject = {
   id: string
   name: string
   status: string
   description: string | null
+  links: PortalLink[]
   phases: PortalPhase[]
   unphasedTasks: PortalTask[]
   revisionsIncluded: number | null
@@ -89,6 +91,7 @@ type PortalPayload = {
     name: string
     status: string
     description: string | null
+    links?: { label?: string | null; url: string; created_at?: string | null }[]
     phases: { title: string; tasks: { title: string; status: string; due_date: string | null }[] }[]
     unphased_tasks: { title: string; status: string; due_date: string | null }[]
     revisions_included?: number | null
@@ -139,6 +142,13 @@ export function snapshotFromPortalPayload(payload: unknown): PortalSnapshot | nu
       name: pr.name,
       status: pr.status,
       description: str(pr.description),
+      links: (pr.links ?? [])
+        .filter((l) => typeof l.url === 'string' && /^https?:\/\//i.test(l.url))
+        .map((l) => ({
+          label: str(l.label) ?? '',
+          url: l.url,
+          createdAt: l.created_at ?? '',
+        })),
       phases: (pr.phases ?? []).map((ph) => ({
         title: ph.title,
         tasks: (ph.tasks ?? []).map((t) => ({ title: t.title, status: t.status, dueDate: t.due_date ?? null })),
