@@ -29,6 +29,7 @@ export function NavFooter({
       <form action={logout} className="mt-1">
         <ConfirmSubmit
           title="Sign out?"
+          tone="confirm"
           message="You'll need to sign in again to get back to your workspace."
           className={`inline-flex w-full items-center justify-center gap-2 rounded-control px-3 py-2 text-small font-medium text-white/45 transition-colors hover:bg-danger/75 hover:text-white ${focus}`}
         >

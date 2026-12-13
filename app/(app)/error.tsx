@@ -1,9 +1,9 @@
 'use client'
 
 import { useEffect } from 'react'
-import Link from 'next/link'
 import { display } from '@/lib/fonts'
-import { btnPrimary, btnSecondary, card, focus } from '@/lib/ui'
+import { BackLink } from '@/components/ui/back-link'
+import { btnPrimary, card, focus } from '@/lib/ui'
 
 /**
  * The workspace error boundary. A failed render should not look like a broken
@@ -35,9 +35,7 @@ export default function WorkspaceError({
         <button type="button" onClick={() => retry()} className={`${btnPrimary} ${focus}`}>
           Try again
         </button>
-        <Link href="/dashboard" className={`${btnSecondary} ${focus}`}>
-          Back to dashboard
-        </Link>
+        <BackLink href="/dashboard" label="Dashboard" />
       </div>
       {error.digest && <p className="mt-6 text-meta text-ink-4">Reference {error.digest}</p>}
     </div>

@@ -63,6 +63,7 @@ export default async function AdminConsoleLayout({ children }: { children: React
             <form action={logout} className="mt-3">
               <ConfirmSubmit
                 title="Sign out?"
+                tone="confirm"
                 message="You'll need to sign in again to get back to the admin console."
                 className={`inline-flex w-full items-center justify-center gap-2 rounded-control px-3 py-2 text-sm font-medium text-white/70 transition-colors hover:bg-white/5 hover:text-white ${focus}`}
               >
@@ -88,6 +89,7 @@ export default async function AdminConsoleLayout({ children }: { children: React
               <form action={logout} className="ml-auto">
                 <ConfirmSubmit
                   title="Sign out?"
+                  tone="confirm"
                   message="You'll need to sign in again to get back to the admin console."
                   className={`inline-flex items-center justify-center gap-2 rounded-control px-3 py-2 text-sm font-medium text-ink-2 transition-colors hover:bg-ink/5 hover:text-ink ${focus}`}
                 >

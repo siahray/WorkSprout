@@ -5,10 +5,11 @@ import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { updateAutomationPrefs } from '../actions'
 import { alertError, alertOk, card, focus, input } from '@/lib/ui'
-import { CADENCE_LABELS, INVOICE_CADENCES } from '@/lib/automations/cadence'
+import { CADENCE_LABELS, INVOICE_CADENCES, type InvoiceCadence } from '@/lib/automations/cadence'
 import { IDLE_HOUR_OPTIONS, type AutomationPrefs } from '@/lib/automation-prefs'
 
 const DUE_DAY_OPTIONS = [7, 14, 30]
+const BUMP_DAY_OPTIONS = [1, 2, 3, 5, 7]
 const BRIEF_HOUR_OPTIONS = [5, 6, 7, 8, 9, 10, 11, 12]
 const AUTOSTOP_OPTIONS = [4, 8, 12, 24]
 
@@ -75,7 +76,19 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
   const [dailyBrief, setDailyBrief] = useState(prefs.dailyBrief)
   const [callFollowup, setCallFollowup] = useState(prefs.callFollowup)
   const [timerAutostop, setTimerAutostop] = useState(prefs.timerAutostop)
+  const [paymentBump, setPaymentBump] = useState(prefs.paymentBump)
   const [autoInvoiceIdle, setAutoInvoiceIdle] = useState(prefs.autoInvoiceIdle)
+
+  // Controlled fields: React resets uncontrolled inputs after a form action,
+  // which flashed stale defaults before the revalidated props arrived.
+  const [invoiceCadence, setInvoiceCadence] = useState<InvoiceCadence>(prefs.invoiceCadence)
+  const [invoiceDueDays, setInvoiceDueDays] = useState(String(prefs.invoiceDueDays))
+  const [overdueReminderDays, setOverdueReminderDays] = useState(prefs.overdueReminderDays.join(', '))
+  const [callReminderDay, setCallReminderDay] = useState(prefs.callReminderDay)
+  const [callReminderHour, setCallReminderHour] = useState(prefs.callReminderHour)
+  const [dailyBriefHour, setDailyBriefHour] = useState(String(prefs.dailyBriefHour))
+  const [autostopHours, setAutostopHours] = useState(String(prefs.autostopHours))
+  const [paymentBumpDays, setPaymentBumpDays] = useState(String(prefs.paymentBumpDays))
 
   return (
     <form action={formAction} aria-busy={pending} className="space-y-6">
@@ -92,7 +105,8 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
             <select
               id="invoiceCadence"
               name="invoiceCadence"
-              defaultValue={prefs.invoiceCadence}
+              value={invoiceCadence}
+              onChange={(event) => setInvoiceCadence(event.target.value as InvoiceCadence)}
               disabled={pending}
               className={input}
             >
@@ -108,7 +122,8 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
             <select
               id="invoiceDueDays"
               name="invoiceDueDays"
-              defaultValue={String(prefs.invoiceDueDays)}
+              value={invoiceDueDays}
+              onChange={(event) => setInvoiceDueDays(event.target.value)}
               disabled={pending}
               className={input}
             >
@@ -193,7 +208,8 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
                 name="overdueReminderDays"
                 type="text"
                 inputMode="numeric"
-                defaultValue={prefs.overdueReminderDays.join(', ')}
+                value={overdueReminderDays}
+                onChange={(event) => setOverdueReminderDays(event.target.value)}
                 disabled={pending}
                 placeholder="3, 7, 14"
                 className={`${input} font-mono`}
@@ -224,7 +240,8 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
                 <input
                   type="checkbox"
                   name="callReminderDay"
-                  defaultChecked={prefs.callReminderDay}
+                  checked={callReminderDay}
+                  onChange={(event) => setCallReminderDay(event.target.checked)}
                   disabled={pending}
                   className="h-4 w-4 accent-sprout"
                 />
@@ -234,7 +251,8 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
                 <input
                   type="checkbox"
                   name="callReminderHour"
-                  defaultChecked={prefs.callReminderHour}
+                  checked={callReminderHour}
+                  onChange={(event) => setCallReminderHour(event.target.checked)}
                   disabled={pending}
                   className="h-4 w-4 accent-sprout"
                 />
@@ -255,7 +273,8 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
               <select
                 id="dailyBriefHour"
                 name="dailyBriefHour"
-                defaultValue={String(prefs.dailyBriefHour)}
+                value={dailyBriefHour}
+                onChange={(event) => setDailyBriefHour(event.target.value)}
                 disabled={pending}
                 className={input}
               >
@@ -276,6 +295,32 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
             onChange={setCallFollowup}
             disabled={pending}
           />
+
+          <ToggleRow
+            name="paymentBump"
+            title="Payment Bump"
+            hint="If a sent invoice is still unpaid, email your client a reminder and post a portal announcement — a nudge before it goes overdue."
+            checked={paymentBump}
+            onChange={setPaymentBump}
+            disabled={pending}
+          >
+            <Field label="Bump after" htmlFor="paymentBumpDays" className="max-w-xs">
+              <select
+                id="paymentBumpDays"
+                name="paymentBumpDays"
+                value={paymentBumpDays}
+                onChange={(event) => setPaymentBumpDays(event.target.value)}
+                disabled={pending}
+                className={input}
+              >
+                {BUMP_DAY_OPTIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {d} day{d === 1 ? '' : 's'} after sending
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </ToggleRow>
         </div>
       </section>
 
@@ -299,7 +344,8 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
             <select
               id="autostopHours"
               name="autostopHours"
-              defaultValue={String(prefs.autostopHours)}
+              value={autostopHours}
+              onChange={(event) => setAutostopHours(event.target.value)}
               disabled={pending}
               className={input}
             >

@@ -43,7 +43,7 @@ export function AddExpenseDialog({
       <Modal
         open={open}
         onOpenChange={setOpen}
-        title="Add expense"
+        title="Add Expense"
         description="Link a project to track its real profit margin."
         size="xl"
       >

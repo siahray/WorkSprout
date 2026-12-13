@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { BackLink } from '@/components/ui/back-link'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { PrintButton } from '@/components/ui/print-button'
 import { InvoiceDocument } from '@/components/invoice-document'
@@ -122,9 +123,6 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
           ) : undefined
         }
       >
-        <Link href="/invoices" className={`${btnSecondary} ${focus} print:hidden`}>
-          All invoices
-        </Link>
         <PrintButton />
         {invoice.baseStatus === 'draft' && (
           <Link href={`/invoices/${id}/edit`} className={`${btnSecondary} ${focus} print:hidden`}>
@@ -136,10 +134,12 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
             action={sendInvoice}
             id={id}
             title="Send invoice?"
+            tone="confirm"
             message={`Email invoice ${invoice.number} to ${invoice.client?.email}? It can't be unsent.`}
             pendingText="Sending…"
             className={`${btnPrimary} print:hidden`}
-            okClassName="text-xs font-medium text-sprout-deep"
+            okClassName="rounded-chip border border-sprout/25 bg-sprout-wash px-2.5 py-1 text-xs font-semibold text-sprout-deep"
+            floatingFeedback
           >
             Send invoice
           </ConfirmAction>
@@ -149,10 +149,12 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
               action={markInvoiceSent}
               id={id}
               title="Mark as sent?"
+              tone="confirm"
               message={`Mark invoice ${invoice.number} as sent? It will count as outstanding and start payment reminders.`}
               pendingText="Saving…"
               className={`${btnPrimary} print:hidden`}
-              okClassName="text-xs font-medium text-sprout-deep"
+              okClassName="rounded-chip border border-sprout/25 bg-sprout-wash px-2.5 py-1 text-xs font-semibold text-sprout-deep"
+              floatingFeedback
             >
               Mark as sent
             </ConfirmAction>

@@ -182,7 +182,7 @@ export default async function ExpensesPage({
             description={`Nothing here matches “${q}”. Try a different description, note, or category.`}
           >
             <Link href="/expenses" className={`mt-6 ${btnSecondary} ${focus}`}>
-              Clear search
+              Clear Search
             </Link>
           </EmptyState>
         ) : total === 0 ? (

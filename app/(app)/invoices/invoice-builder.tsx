@@ -7,6 +7,7 @@ import { SubmitButton } from '@/components/ui/submit-button'
 import type { FormState } from '@/lib/validation'
 import { taxLines, type Tax } from '@/lib/tax'
 import { alertError, btnSecondary, card, focus, input } from '@/lib/ui'
+import { DiscardChangesLink } from '@/components/ui/discard-changes'
 import { decimalHours, formatPercent, money, nowDateInput } from '@/lib/format'
 import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
 import { describeRateLine, extraRevisionUnitRate, normalizeRateUnit } from '@/lib/service-rates'
@@ -545,9 +546,9 @@ export function InvoiceBuilder({
 
         <div className="flex flex-wrap items-center gap-3">
           <SubmitButton pendingText="Creating…">Create Invoice</SubmitButton>
-          <Link href="/invoices" className={`${btnSecondary} ${focus}`}>
+          <DiscardChangesLink href="/invoices" className={`${btnSecondary} ${focus}`}>
             Cancel
-          </Link>
+          </DiscardChangesLink>
         </div>
       </section>
     </form>
