@@ -101,6 +101,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   return (
     <>
       <PageHeader
+        back={<BackLink href="/invoices" label="Invoices" />}
         title={
           <span className="inline-flex items-center gap-2.5">
             {invoice.number}

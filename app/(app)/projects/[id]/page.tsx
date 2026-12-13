@@ -18,12 +18,14 @@ import {
 import { StartTimer, RunningTimerCard, type ActiveTimer, type ProjectOption } from '@/app/(app)/time/timer-controls'
 import { AttachmentSection } from '@/components/attachments/attachment-section'
 import { DownPaymentDialog } from './downpayment-dialog'
+import { ProjectLinks } from './project-links'
+import type { ProjectLink } from '@/lib/project-links'
 import { Collapsible } from '@/components/ui/collapsible'
 import { PhaseCard } from '../phase-card'
 import { RevisionPanel, type RevisionCommentRow, type RevisionRow } from './revision-panel'
 import { decimalHours, formatDate, hoursFromMinutes, manilaToday, money } from '@/lib/format'
 import { rateInclusions } from '@/lib/service-rates'
-import { btnPrimary, btnDanger, card, focus, menuItem, tableHead, th, rowHover } from '@/lib/ui'
+import { btnPrimary, btnSecondary, btnDanger, card, focus, menuItem, tableHead, th, rowHover } from '@/lib/ui'
 import type { Attachment } from '@/lib/attachments'
 import {
   deletePhase,
@@ -220,7 +222,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   if (!project) notFound()
 
-  const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes, revisionsRes, downPaymentRes] =
+  const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes, revisionsRes, downPaymentRes, linksRes] =
     await Promise.all([
     supabase
       .from('phases')
@@ -269,6 +271,11 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       .eq('kind', 'downpayment')
       .neq('status', 'void')
       .maybeSingle(),
+    supabase
+      .from('project_links')
+      .select('id, label, url, created_at')
+      .eq('project_id', id)
+      .order('created_at', { ascending: true }),
   ])
 
   const phases = (phasesRes.data ?? []) as PhaseRow[]
@@ -278,6 +285,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const attachments = (attachmentsRes.data ?? []) as Attachment[]
   const revisions = (revisionsRes.data ?? []) as RevisionRow[]
   const downPayment = downPaymentRes.data as { id: string; number: string; status: string } | null
+  const projectLinks = (linksRes.data ?? []) as ProjectLink[]
   const revisionIds = revisions.map((r) => r.id)
   const commentsRes = revisionIds.length
     ? await supabase
