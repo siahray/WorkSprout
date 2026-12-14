@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { BackLink } from '@/components/ui/back-link'
 import { homeCurrency } from '@/lib/fx'
-import { btnSecondary, focus } from '@/lib/ui'
 import { isUuid } from '@/lib/validation'
 import { updateServiceRate } from '../../actions'
 import { RateForm, type RateDefaults } from '../../rate-form'
@@ -35,19 +34,17 @@ export default async function EditRatePage({ params }: { params: Promise<{ id: s
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
+        back={<BackLink href="/invoices/rates" label="Rate Card" />}
         eyebrow="Invoicing"
-        title="Edit rate"
+        title="Edit Rate"
         description="Update this rate card entry — invoices already sent keep their original amounts."
       >
-        <Link href="/invoices/rates" className={`${btnSecondary} ${focus}`}>
-          Rate card
-        </Link>
       </PageHeader>
       <RateForm
         action={updateServiceRate}
         defaults={rate as RateDefaults}
         defaultCurrency={home}
-        submitLabel="Save changes"
+        submitLabel="Save Changes"
       />
     </div>
   )

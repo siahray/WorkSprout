@@ -7,6 +7,7 @@ import {
 } from '../lib/jobs/overdue-invoices'
 import { callReminderKinds } from '../lib/jobs/call-reminders'
 import { manilaDayBounds, manilaHour } from '../lib/jobs/daily-brief'
+import { bumpReady } from '../lib/jobs/payment-bump'
 
 test('overdueStep returns null before the first rung', () => {
   expect(overdueStep(0)).toBeNull()
@@ -76,4 +77,23 @@ test('manilaDayBounds brackets one Manila day in UTC', () => {
   const { start, end } = manilaDayBounds('2026-12-04')
   expect(start).toBe('2026-12-03T16:00:00.000Z')
   expect(end).toBe('2026-12-04T16:00:00.000Z')
+})
+
+const DAY = 24 * 60 * 60 * 1000
+const SENT = Date.parse('2026-12-01T00:00:00Z')
+
+test('bumpReady waits until the configured days have passed', () => {
+  const base = { sentAt: SENT, dueDate: '2026-12-20', today: '2026-12-10', days: 3 }
+  expect(bumpReady({ ...base, now: SENT + 2 * DAY })).toBe(false)
+  expect(bumpReady({ ...base, now: SENT + 3 * DAY })).toBe(true)
+})
+
+test('bumpReady skips invoices with no sent date', () => {
+  expect(bumpReady({ sentAt: null, dueDate: null, today: '2026-12-10', days: 1, now: Date.now() })).toBe(false)
+})
+
+test('bumpReady leaves overdue invoices to the overdue ladder', () => {
+  const now = SENT + 10 * DAY
+  expect(bumpReady({ sentAt: SENT, dueDate: '2026-12-09', today: '2026-12-10', days: 1, now })).toBe(false)
+  expect(bumpReady({ sentAt: SENT, dueDate: '2026-12-10', today: '2026-12-10', days: 1, now })).toBe(true)
 })

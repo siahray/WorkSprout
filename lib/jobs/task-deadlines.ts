@@ -7,7 +7,13 @@ import { createNotification } from '@/lib/notifications'
 import { manilaDate } from '@/lib/due'
 import { taskReminderInputs, type TaskDeadlineRow } from '@/lib/task-reminders'
 
-type TaskRow = TaskDeadlineRow & { project: { user_id: string } | { user_id: string }[] | null }
+type TaskRow = TaskDeadlineRow & {
+  project_id: string | null
+  project:
+    | { user_id: string; name: string | null }
+    | { user_id: string; name: string | null }[]
+    | null
+}
 
 export const taskDeadlinesJob: Job = {
   kind: 'task.deadlines',
@@ -20,7 +26,7 @@ export const taskDeadlinesJob: Job = {
     // thing that can produce a reminder.
     const { data, error } = await admin
       .from('tasks')
-      .select('id, title, status, due_date, due_time, project:projects!inner(user_id)')
+      .select('id, title, status, due_date, due_time, project_id, project:projects!inner(user_id, name)')
       .lte('due_date', tomorrow)
       .neq('status', 'done')
     if (error) throw new Error(`load task deadlines: ${error.message}`)
@@ -31,7 +37,7 @@ export const taskDeadlinesJob: Job = {
       const userId = project?.user_id
       if (!userId) continue
       const list = byUser.get(userId) ?? []
-      list.push(row)
+      list.push({ ...row, project_name: project?.name ?? null })
       byUser.set(userId, list)
     }
 

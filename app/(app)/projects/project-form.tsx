@@ -1,10 +1,10 @@
 "use client"
 
-import Link from 'next/link'
 import { useActionState, useRef, useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { InclusionEditor } from '@/components/ui/inclusion-editor'
 import { SubmitButton } from '@/components/ui/submit-button'
+import { DiscardChangesLink } from '@/components/ui/discard-changes'
 import type { FormState } from '@/lib/validation'
 import { alertError, alertOk, btnGhost, btnSecondary, card, focus, input } from '@/lib/ui'
 import { money } from '@/lib/format'
@@ -243,9 +243,9 @@ export function ProjectForm({
 
       <div className="flex flex-wrap items-center gap-3 pt-1">
         <SubmitButton>{submitLabel}</SubmitButton>
-        <Link href={cancelHref} className={`${btnSecondary} ${focus}`}>
+        <DiscardChangesLink href={cancelHref} className={`${btnSecondary} ${focus}`}>
           Cancel
-        </Link>
+        </DiscardChangesLink>
       </div>
     </form>
   )

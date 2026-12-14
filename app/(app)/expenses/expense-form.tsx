@@ -161,12 +161,12 @@ export function ExpenseForm({
             Cancel
           </button>
           <SubmitButton pendingText={expense ? 'Saving…' : 'Adding…'} className={btnMango}>
-            {expense ? 'Save changes' : 'Add expense'}
+            {expense ? 'Save Changes' : 'Add Expense'}
           </SubmitButton>
         </div>
       ) : (
         <SubmitButton pendingText={expense ? 'Saving…' : 'Adding…'} className={btnMango}>
-          {expense ? 'Save changes' : 'Add expense'}
+          {expense ? 'Save Changes' : 'Add Expense'}
         </SubmitButton>
       )}
     </form>
