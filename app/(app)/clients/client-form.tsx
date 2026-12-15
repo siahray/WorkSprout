@@ -1,9 +1,9 @@
 'use client'
 
-import Link from 'next/link'
 import { useActionState } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
+import { DiscardChangesLink } from '@/components/ui/discard-changes'
 import type { FormState } from '@/lib/validation'
 import { alertError, alertOk, btnSecondary, card, focus, input } from '@/lib/ui'
 import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
@@ -127,9 +127,9 @@ export function ClientForm({
 
       <div className="flex flex-wrap items-center gap-3 pt-1">
         <SubmitButton>{submitLabel}</SubmitButton>
-        <Link href={cancelHref} className={`${btnSecondary} ${focus}`}>
+        <DiscardChangesLink href={cancelHref} className={`${btnSecondary} ${focus}`}>
           Cancel
-        </Link>
+        </DiscardChangesLink>
       </div>
     </form>
   )

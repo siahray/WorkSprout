@@ -33,7 +33,7 @@ export function InvoiceShareLink({ id, url }: { id: string; url: string }) {
         message="The current link stops working immediately — anyone holding it loses access. Send the invoice again to give the client the new URL."
         pendingText="Rotating…"
         className={`${btnGhost} px-3! py-1.5! text-xs text-danger hover:bg-danger-wash`}
-        okClassName="text-xs font-medium text-sprout-deep"
+        okClassName="rounded-chip border border-sprout/25 bg-sprout-wash px-2.5 py-1 text-xs font-semibold text-sprout-deep"
       >
         Rotate link
       </ConfirmAction>

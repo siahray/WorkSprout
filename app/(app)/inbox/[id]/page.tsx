@@ -1,12 +1,12 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { BackLink } from '@/components/ui/back-link'
 import { emailConfigured } from '@/lib/email'
 import { fileExtension, formatBytes } from '@/lib/attachments'
 import { formatDateTime } from '@/lib/format'
-import { btnGhost, card, meta } from '@/lib/ui'
+import { card, meta } from '@/lib/ui'
 import { markThreadRead } from '../actions'
 import { CreateClientCard } from './create-client-card'
 import { MarkThreadRead } from './mark-read'
@@ -125,6 +125,7 @@ export default async function InboxThreadPage({ params }: { params: Promise<{ id
     <>
       {thread.unread && <MarkThreadRead threadId={thread.id} onRead={markThreadRead} />}
       <PageHeader
+        back={<BackLink href="/inbox" label="Inbox" />}
         title={thread.subject}
         description={
           thread.clients?.[0]
@@ -132,9 +133,6 @@ export default async function InboxThreadPage({ params }: { params: Promise<{ id
             : 'Unknown sender — not linked to a client yet.'
         }
       >
-        <Link href="/inbox" className={`${btnGhost} px-3 py-1.5! text-sm`}>
-          ← Inbox
-        </Link>
       </PageHeader>
 
       {triagePayload && (

@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { joinBeta } from './actions'
 import { Logo } from '@/components/logo'
 import { LogoMark } from '@/components/logo-mark'
+import { BackLink } from '@/components/ui/back-link'
 import { display } from '@/lib/fonts'
 import { alertError, btnMango, focus, input, label } from '@/lib/ui'
 
@@ -37,12 +38,7 @@ export function JoinForm({ initialEmail, source }: { initialEmail: string; sourc
         <Link href="/" className={`${focus} rounded-control`}>
           <Logo />
         </Link>
-        <Link
-          href="/"
-          className={`rounded-control px-2 py-1 text-sm font-medium text-ink-2 hover:text-ink ${focus}`}
-        >
-          ← Back
-        </Link>
+        <BackLink href="/" label="Back" />
       </div>
 
       <form

@@ -1,5 +1,6 @@
 import type { Job } from '@/lib/jobs/runner'
 import { overdueInvoicesJob } from '@/lib/jobs/overdue-invoices'
+import { paymentBumpJob } from '@/lib/jobs/payment-bump'
 import { callRemindersJob } from '@/lib/jobs/call-reminders'
 import { dailyBriefJob } from '@/lib/jobs/daily-brief'
 import { taskDeadlinesJob } from '@/lib/jobs/task-deadlines'
@@ -10,6 +11,7 @@ import { webhookDeliveryJob } from '@/lib/webhooks/deliver'
 // automation_runs; order only matters for how a summary reads.
 export const JOBS: Job[] = [
   overdueInvoicesJob,
+  paymentBumpJob,
   callRemindersJob,
   taskDeadlinesJob,
   dailyBriefJob,

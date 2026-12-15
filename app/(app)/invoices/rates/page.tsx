@@ -3,15 +3,16 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { BackLink } from '@/components/ui/back-link'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { deleteServiceRate } from './actions'
 import { extraRevisionUnitRate, rateInclusions } from '@/lib/service-rates'
 import { formatDate, money } from '@/lib/format'
-import { btnPrimary, btnSecondary, btnGhost, card, focus, rowHover, tableHead, th } from '@/lib/ui'
+import { btnPrimary, btnGhost, card, focus, rowHover, tableHead, th } from '@/lib/ui'
 
 export const metadata: Metadata = {
-  title: 'Rate card · WorkSprout',
+  title: 'Rate Card · WorkSprout',
 }
 
 type RateRow = {
@@ -65,15 +66,13 @@ export default async function RatesPage() {
   return (
     <>
       <PageHeader
+        back={<BackLink href="/invoices" label="Invoices" />}
         eyebrow="Invoicing"
-        title="Rate card"
+        title="Rate Card"
         description="Your go-to services and prices. Pick them straight into an invoice instead of retyping."
       >
-        <Link href="/invoices" className={`${btnSecondary} ${focus}`}>
-          Invoices
-        </Link>
         <Link href="/invoices/rates/new" className={`${btnPrimary} ${focus}`}>
-          Add rate
+          Add Rate
         </Link>
       </PageHeader>
 

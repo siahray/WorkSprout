@@ -1,10 +1,9 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { BackLink } from '@/components/ui/back-link'
 import { homeCurrency } from '@/lib/fx'
-import { btnSecondary, focus } from '@/lib/ui'
 import { createServiceRate } from '../actions'
 import { RateForm } from '../rate-form'
 
@@ -23,13 +22,11 @@ export default async function NewRatePage() {
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
+        back={<BackLink href="/invoices/rates" label="Rate Card" />}
         eyebrow="Invoicing"
         title="Add a rate"
         description="Save a service you bill repeatedly so invoices fill in with one click."
       >
-        <Link href="/invoices/rates" className={`${btnSecondary} ${focus}`}>
-          Rate card
-        </Link>
       </PageHeader>
       <RateForm action={createServiceRate} defaultCurrency={home} submitLabel="Add rate" />
     </div>

@@ -55,7 +55,7 @@ export function EditCallDialog({
               message="The current /c/ link stops working immediately. Send a new invite so the client gets the fresh URL."
               pendingText="Rotating…"
               className={`${btnSecondary} px-3! py-1.5! text-xs`}
-              okClassName="text-xs font-medium text-sprout-deep"
+              okClassName="rounded-chip border border-sprout/25 bg-sprout-wash px-2.5 py-1 text-xs font-semibold text-sprout-deep"
             >
               Rotate public link
             </ConfirmAction>
