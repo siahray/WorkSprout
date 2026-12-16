@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { formatDate, nowDateInput } from '@/lib/format'
+import { formatDate, money, nowDateInput } from '@/lib/format'
 import { PageHeader } from '@/components/ui/page-header'
 import { btnSecondary, card, focus } from '@/lib/ui'
 import { display } from '@/lib/fonts'
@@ -259,7 +259,7 @@ export default async function FocusPage({
   const gridEndIso = addDaysIso(monthEndIso, trail)
   const historyStartIso = addDaysIso(todayIso, -366)
 
-  const [monthRes, dayRes, historyRes, projectsRes, phasesRes, tasksRes, subtasksRes, clientsRes, callsRes, notesRes] =
+  const [monthRes, dayRes, historyRes, projectsRes, phasesRes, tasksRes, subtasksRes, clientsRes, callsRes, notesRes, invoicesRes] =
     await Promise.all([
       supabase
         .from('todos')
@@ -313,6 +313,14 @@ export default async function FocusPage({
         )
         .order('updated_at', { ascending: false })
         .limit(200),
+      // Open invoices only — the Billing card surfaces what needs a nudge.
+      supabase
+        .from('invoice_balances')
+        .select('id, number, status, client_name, due_date, balance, currency')
+        .not('status', 'in', '("paid","void")')
+        .gt('balance', 0)
+        .order('due_date', { ascending: true, nullsFirst: false })
+        .limit(50),
     ])
 
   const clients = (clientsRes.data ?? []) as { id: string; name: string }[]
@@ -476,6 +484,28 @@ export default async function FocusPage({
     updated_at: row.updated_at,
   }))
   const dayNotes = notes.filter((note) => note.day === dayIso)
+
+  // Billing card: overdue sent invoices first, then drafts still waiting to
+  // go out — the money items a daily plan shouldn't make you hunt for.
+  type BillingRow = {
+    id: string
+    number: string
+    status: string
+    client_name: string | null
+    due_date: string | null
+    balance: number | string
+    currency: string | null
+  }
+  const billingRows = ((invoicesRes.data ?? []) as BillingRow[])
+    .map((row) => ({
+      ...row,
+      overdue:
+        row.status !== 'draft' &&
+        row.due_date != null &&
+        row.due_date < todayIso,
+    }))
+    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
+    .slice(0, 6)
   const phaseTitles = new Map(phases.map((phase) => [phase.id, phase.title]))
   const taskById = new Map(tasks.map((task) => [task.id, task]))
   // To-do titles get a "Phase · Task" prefix so same-named tasks stay
@@ -841,6 +871,51 @@ export default async function FocusPage({
               </ul>
             )}
           </section>
+
+          {billingRows.length > 0 && (
+            <section className="mt-6">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className={`${display.className} text-base font-bold tracking-tight`}>Billing</h2>
+                <Link href="/invoices" className={`text-xs font-semibold text-sprout-deep hover:underline ${focus}`}>
+                  All invoices →
+                </Link>
+              </div>
+              <ul className={`${card} mt-3 divide-y divide-line overflow-hidden`}>
+                {billingRows.map((row) => (
+                  <li key={row.id}>
+                    <Link
+                      href={`/invoices/${row.id}`}
+                      className={`flex items-center justify-between gap-3 px-5 py-3 hover:bg-canvas/60 ${focus}`}
+                    >
+                      <span className="min-w-0">
+                        <span className="block truncate text-sm font-medium text-ink">
+                          {row.number}
+                          {row.client_name ? <span className="font-normal text-ink-3"> · {row.client_name}</span> : null}
+                        </span>
+                        <span className="block text-xs text-ink-3">
+                          {row.status === 'draft'
+                            ? 'Draft — ready to send'
+                            : row.due_date
+                              ? `Due ${formatDate(row.due_date)}`
+                              : 'Sent — awaiting payment'}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-2.5">
+                        {row.overdue && (
+                          <span className="rounded-chip bg-danger-wash px-2 py-0.5 text-[11px] font-semibold text-danger">
+                            Overdue
+                          </span>
+                        )}
+                        <span className="text-sm font-semibold tabular-nums text-ink">
+                          {money(row.balance, row.currency ?? 'PHP')}
+                        </span>
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           </>
         }
         deliverablesList={
