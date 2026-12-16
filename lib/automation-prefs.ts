@@ -14,6 +14,7 @@ export type AutomationPrefs = {
   autoInvoiceIdleHours: number
   projectFinalInvoice: boolean
   recurringInvoices: boolean
+  autoSendRecurring: boolean
   overdueReminders: boolean
   overdueReminderDays: number[]
   callReminders: boolean
@@ -27,6 +28,10 @@ export type AutomationPrefs = {
   autostopHours: number
   paymentBump: boolean
   paymentBumpDays: number
+  quoteFollowup: boolean
+  quoteFollowupDays: number
+  quoteAutoProject: boolean
+  progressBilling: boolean
 }
 
 export const DEFAULT_AUTOMATION_PREFS: AutomationPrefs = {
@@ -36,6 +41,7 @@ export const DEFAULT_AUTOMATION_PREFS: AutomationPrefs = {
   autoInvoiceIdleHours: 24,
   projectFinalInvoice: true,
   recurringInvoices: true,
+  autoSendRecurring: true,
   overdueReminders: true,
   overdueReminderDays: [3, 7, 14],
   callReminders: true,
@@ -49,12 +55,17 @@ export const DEFAULT_AUTOMATION_PREFS: AutomationPrefs = {
   autostopHours: 8,
   paymentBump: true,
   paymentBumpDays: 1,
+  quoteFollowup: true,
+  quoteFollowupDays: 5,
+  quoteAutoProject: true,
+  progressBilling: true,
 }
 
 const BOOLEAN_KEYS = [
   'autoInvoiceIdle',
   'projectFinalInvoice',
   'recurringInvoices',
+  'autoSendRecurring',
   'overdueReminders',
   'callReminders',
   'callReminder3d',
@@ -64,6 +75,9 @@ const BOOLEAN_KEYS = [
   'callFollowup',
   'timerAutostop',
   'paymentBump',
+  'quoteFollowup',
+  'quoteAutoProject',
+  'progressBilling',
 ] as const
 
 const AUTOSTOP_OPTIONS = [4, 8, 12, 24] as const
@@ -101,6 +115,9 @@ export function parseAutomationPrefs(raw: unknown): AutomationPrefs {
 
   const bumpDays = intInRange(obj.paymentBumpDays, 1, 30)
   if (bumpDays !== null) prefs.paymentBumpDays = bumpDays
+
+  const followupDays = intInRange(obj.quoteFollowupDays, 1, 30)
+  if (followupDays !== null) prefs.quoteFollowupDays = followupDays
 
   const idleHours = intInRange(obj.autoInvoiceIdleHours, 1, 168)
   if (idleHours !== null && (IDLE_HOUR_OPTIONS as readonly number[]).includes(idleHours)) {

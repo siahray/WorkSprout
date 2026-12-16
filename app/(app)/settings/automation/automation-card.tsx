@@ -71,6 +71,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
 
   const [projectFinalInvoice, setProjectFinalInvoice] = useState(prefs.projectFinalInvoice)
   const [recurringInvoices, setRecurringInvoices] = useState(prefs.recurringInvoices)
+  const [autoSendRecurring, setAutoSendRecurring] = useState(prefs.autoSendRecurring)
   const [overdueReminders, setOverdueReminders] = useState(prefs.overdueReminders)
   const [callReminders, setCallReminders] = useState(prefs.callReminders)
   const [dailyBrief, setDailyBrief] = useState(prefs.dailyBrief)
@@ -78,6 +79,9 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
   const [timerAutostop, setTimerAutostop] = useState(prefs.timerAutostop)
   const [paymentBump, setPaymentBump] = useState(prefs.paymentBump)
   const [autoInvoiceIdle, setAutoInvoiceIdle] = useState(prefs.autoInvoiceIdle)
+  const [progressBilling, setProgressBilling] = useState(prefs.progressBilling)
+  const [quoteFollowup, setQuoteFollowup] = useState(prefs.quoteFollowup)
+  const [quoteAutoProject, setQuoteAutoProject] = useState(prefs.quoteAutoProject)
 
   // Controlled fields: React resets uncontrolled inputs after a form action,
   // which flashed stale defaults before the revalidated props arrived.
@@ -89,6 +93,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
   const [dailyBriefHour, setDailyBriefHour] = useState(String(prefs.dailyBriefHour))
   const [autostopHours, setAutostopHours] = useState(String(prefs.autostopHours))
   const [paymentBumpDays, setPaymentBumpDays] = useState(String(prefs.paymentBumpDays))
+  const [quoteFollowupDays, setQuoteFollowupDays] = useState(String(prefs.quoteFollowupDays))
 
   return (
     <form action={formAction} aria-busy={pending} className="space-y-6">
@@ -96,7 +101,7 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
         <div>
           <h2 className="text-base font-bold tracking-tight text-ink">Invoice Drafts</h2>
           <p className="mt-0.5 text-sm text-ink-3">
-            Everything lands as a draft for your review — nothing is sent automatically.
+            Drafts land for your review first — only templates you mark auto-send email the client directly.
           </p>
         </div>
 
@@ -175,6 +180,77 @@ export function AutomationCard({ prefs }: { prefs: AutomationPrefs }) {
             hint="Draft invoices from your recurring templates when their schedule comes due."
             checked={recurringInvoices}
             onChange={setRecurringInvoices}
+            disabled={pending}
+          >
+            <label className="flex cursor-pointer items-start justify-between gap-4">
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-ink">Email drafts automatically</span>
+                <span className="mt-0.5 block text-xs text-ink-3">
+                  Send each draft to the client right away — only for templates with auto-send turned on.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                name="autoSendRecurring"
+                checked={autoSendRecurring}
+                onChange={(event) => setAutoSendRecurring(event.target.checked)}
+                disabled={pending || !recurringInvoices}
+                className="mt-1 h-4 w-4 shrink-0 accent-sprout"
+              />
+            </label>
+          </ToggleRow>
+          <ToggleRow
+            name="progressBilling"
+            title="Phase Progress Drafts"
+            hint="On fixed-price projects, draft an invoice for an equal share of the fee each time a phase's tasks are all done. Capped at the remaining balance — never over-bills."
+            checked={progressBilling}
+            onChange={setProgressBilling}
+            disabled={pending}
+          />
+        </div>
+      </section>
+
+      <section className={`${card} space-y-5 p-6`}>
+        <div>
+          <h2 className="text-base font-bold tracking-tight text-ink">Quotations</h2>
+          <p className="mt-0.5 text-sm text-ink-3">
+            Follow-ups and hand-offs once a quotation goes out.
+          </p>
+        </div>
+
+        <div className="divide-y divide-line">
+          <ToggleRow
+            name="quoteFollowup"
+            title="Follow-up Reminders"
+            hint="Email the client a nudge when a sent quotation has no answer after the chosen number of days. Fires once per quotation; expired quotes are skipped."
+            checked={quoteFollowup}
+            onChange={setQuoteFollowup}
+            disabled={pending}
+          >
+            <Field label="Nudge after" htmlFor="quoteFollowupDays" className="max-w-xs">
+              <select
+                id="quoteFollowupDays"
+                name="quoteFollowupDays"
+                value={quoteFollowupDays}
+                onChange={(event) => setQuoteFollowupDays(event.target.value)}
+                disabled={pending}
+                className={input}
+              >
+                {[2, 3, 5, 7, 10, 14].map((d) => (
+                  <option key={d} value={d}>
+                    {d} days
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </ToggleRow>
+
+          <ToggleRow
+            name="quoteAutoProject"
+            title="Create Project on Accept"
+            hint="When a quotation is marked accepted and has no project, create one automatically so time, tasks and invoices have a home."
+            checked={quoteAutoProject}
+            onChange={setQuoteAutoProject}
             disabled={pending}
           />
         </div>

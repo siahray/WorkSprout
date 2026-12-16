@@ -499,6 +499,7 @@ export async function updateAutomationPrefs(_prev: FormState, formData: FormData
     autoInvoiceIdleHours: Number(formData.get('autoInvoiceIdleHours')),
     projectFinalInvoice: formData.get('projectFinalInvoice') === 'on',
     recurringInvoices: formData.get('recurringInvoices') === 'on',
+    autoSendRecurring: formData.get('autoSendRecurring') === 'on',
     overdueReminders: formData.get('overdueReminders') === 'on',
     overdueReminderDays: reminderDays,
     callReminders: formData.get('callReminders') === 'on',
@@ -512,6 +513,10 @@ export async function updateAutomationPrefs(_prev: FormState, formData: FormData
     autostopHours: Number(formData.get('autostopHours')),
     paymentBump: formData.get('paymentBump') === 'on',
     paymentBumpDays: Number(formData.get('paymentBumpDays')),
+    quoteFollowup: formData.get('quoteFollowup') === 'on',
+    quoteFollowupDays: Number(formData.get('quoteFollowupDays')),
+    quoteAutoProject: formData.get('quoteAutoProject') === 'on',
+    progressBilling: formData.get('progressBilling') === 'on',
   })
 
   const supabase = await createClient()
