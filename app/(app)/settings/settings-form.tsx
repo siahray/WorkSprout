@@ -97,7 +97,11 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
           <Field label="Address" htmlFor="business_address">
             <textarea id="business_address" name="business_address" rows={2} value={businessAddress} onChange={(event) => setBusinessAddress(event.target.value)} placeholder="Street, city, postal code" className={`${input} resize-y`} />
           </Field>
-          <Field label="Home Currency" htmlFor="currency" hint="Dashboard and report totals convert to this">
+          <Field
+            label="Home Currency"
+            htmlFor="currency"
+            hint="Totals convert to this — and changing it re-prices every record still in the old currency at today's exchange rate"
+          >
             <select id="currency" name="currency" value={currency} onChange={(event) => setCurrency(event.target.value)} className={input}>
               {CURRENCIES.map((code) => (
                 <option key={code} value={code}>

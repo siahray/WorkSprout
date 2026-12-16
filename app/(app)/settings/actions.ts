@@ -15,7 +15,8 @@ import { isInvoiceCadence } from '@/lib/automations/cadence'
 import { parseAutomationPrefs } from '@/lib/automation-prefs'
 import { round2, type Tax } from '@/lib/tax'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
-import { isCurrency } from '@/lib/currency'
+import { isCurrency, normalizeCurrency } from '@/lib/currency'
+import { redenominateCurrency } from '@/lib/currency-migration'
 import { NOTIFICATION_GROUPS } from '@/lib/notifications'
 
 export async function updateProfile(_prev: FormState, formData: FormData): Promise<FormState> {
@@ -69,6 +70,25 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
   const { data } = await supabase.auth.getClaims()
   const userId = data?.claims?.sub
   if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  // A home-currency change re-denominates every record still in the old
+  // currency at today's rate — clients, projects, rate card, invoices,
+  // quotations, expenses, recurring templates. Runs before the profile
+  // update so a failure leaves the old currency in place and a re-save
+  // retries the remaining rows (the conversion only touches `from` rows).
+  if (currency) {
+    const target = normalizeCurrency(currency)
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('currency')
+      .eq('id', userId)
+      .maybeSingle()
+    const current = normalizeCurrency(profile?.currency)
+    if (target !== current) {
+      const result = await redenominateCurrency(supabase, userId, current, target)
+      if (!result.ok) return { error: result.error }
+    }
+  }
 
   const { error } = await supabase
     .from('profiles')
