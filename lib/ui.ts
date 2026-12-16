@@ -37,8 +37,10 @@ export const btnPrimary = `${button} bg-ink text-white hover:bg-ink-deep`
 export const btnMango = `${button} bg-mango text-ink hover:bg-mango-strong`
 export const btnSecondary = `${button} border border-line-strong bg-panel text-ink hover:border-ink-4 hover:bg-canvas`
 export const btnGhost = `inline-flex items-center justify-center gap-2 rounded-control px-3 py-2 text-small font-medium text-ink-2 transition-colors hover:bg-canvas hover:text-ink disabled:cursor-not-allowed disabled:opacity-55 ${focus}`
+/** A row inside a HeaderMenu panel. */
+export const menuItem = `flex w-full items-center gap-2 whitespace-nowrap rounded-control px-2.5 py-2 text-left text-small font-medium text-ink-2 transition-colors hover:bg-canvas hover:text-ink ${focus}`
 export const btnDanger = `${button} border border-danger/25 bg-panel text-danger hover:bg-danger-wash`
-export const btnDangerConfirm = `${button} border border-danger/25 bg-danger-wash text-danger hover:bg-danger/15`
+export const btnDangerConfirm = `${button} border border-danger/30 bg-danger-wash text-danger hover:bg-danger/15`
 export const btnSafeConfirm = `${button} border border-sprout/30 bg-sprout-wash text-sprout-deep hover:bg-sprout/20`
 
 /* Tables read as a ledger: quiet sentence-case headers, hairline row rules,

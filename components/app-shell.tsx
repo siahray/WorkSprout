@@ -53,6 +53,8 @@ export function AppShell({
         >
           <header className="sticky top-0 z-20 border-b border-line bg-canvas/80 backdrop-blur-md print:hidden">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 sm:flex-nowrap sm:px-8 lg:px-12">
+              {/* Desktop back control, filled by PageHeader. */}
+              <div id="app-header-back" className="hidden shrink-0 items-center lg:flex" />
               <Link href="/dashboard" className={`shrink-0 lg:hidden ${focus}`} aria-label="WorkSprout dashboard">
                 <Logo size={28} />
               </Link>

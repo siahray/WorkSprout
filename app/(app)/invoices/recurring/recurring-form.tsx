@@ -172,7 +172,7 @@ export function RecurringForm({
             <option value="monthly">Monthly</option>
           </select>
         </Field>
-        <Field label="First run date" htmlFor={fieldId('next_run_on')} hint="A draft is created on this date, then each cadence.">
+        <Field label="First Run Date" htmlFor={fieldId('next_run_on')} hint="A draft is created on this date, then each cadence.">
           <input
             id={fieldId('next_run_on')}
             name="next_run_on"
@@ -287,7 +287,7 @@ export function RecurringForm({
           onClick={() => setLines((rows) => [...rows, EMPTY_LINE])}
           className={`mt-2 ${btnGhost} px-2! py-1! text-xs`}
         >
-          Add line
+          Add Line
         </button>
         {rates.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -314,7 +314,7 @@ export function RecurringForm({
               disabled={!ratePick || !clientId}
               className={btnSecondary}
             >
-              Add rate
+              Add Rate
             </button>
             <span className="text-xs text-ink-3">
               Bills the rate card&rsquo;s current price in {clientId ? clientCurrency : 'the client currency'} — converts if the rate uses another.
@@ -336,12 +336,12 @@ export function RecurringForm({
             Cancel
           </button>
           <SubmitButton pendingText="Saving…" className={btnMango}>
-            Save changes
+            Save Changes
           </SubmitButton>
         </div>
       ) : (
         <SubmitButton pendingText="Saving…" className={btnMango}>
-          Save template
+          Save Template
         </SubmitButton>
       )}
     </form>

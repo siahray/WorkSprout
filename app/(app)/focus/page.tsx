@@ -12,6 +12,7 @@ import { FocusTabs } from './focus-tabs'
 import { TodoForm } from './todo-form'
 import { type TodoItemData } from './todo-item'
 import { TodoView } from './todo-view'
+import { DeliverablesView, type DeliverableBoardItem } from './deliverables-view'
 import { ClickGuard, DueDatePicker, DueTimePicker } from '../projects/due-date-picker'
 import { setPhaseDueDate, setTaskDueDate, setTaskDueTime } from '../projects/actions'
 import { TaskStatusSelect } from '../projects/task-controls'
@@ -507,6 +508,27 @@ export default async function FocusPage({
     .sort((a, b) => Number(b.overdue) - Number(a.overdue) || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999'))
     .slice(0, 6)
   const phaseTitles = new Map(phases.map((phase) => [phase.id, phase.title]))
+  const deliverableBoardItems: DeliverableBoardItem[] = tasks.map((task) => {
+    const dueState = deadlineState({
+      dueDate: task.due_date,
+      dueTime: task.due_time,
+      done: task.status === 'done',
+      now,
+      today: todayIso,
+    })
+    const timeLabel = formatDueTime(task.due_time)
+    const dueText = task.due_date ? relativeDay(task.due_date, todayIso) || formatDate(task.due_date) : null
+    return {
+      id: task.id,
+      title: task.title,
+      status: task.status ?? 'todo',
+      projectId: task.project_id,
+      projectName: projectNames.get(task.project_id) ?? 'Project',
+      phaseTitle: task.phase_id ? (phaseTitles.get(task.phase_id) ?? null) : null,
+      dueLabel: dueText ? `${dueText}${timeLabel ? ` ${timeLabel}` : ''}` : null,
+      overdue: dueState === 'overdue' || dueState === 'overdue-recent',
+    }
+  })
   const taskById = new Map(tasks.map((task) => [task.id, task]))
   // To-do titles get a "Phase · Task" prefix so same-named tasks stay
   // distinguishable; unphased work falls back to the project name.
@@ -924,7 +946,13 @@ export default async function FocusPage({
               No project deliverables yet. Add tasks inside a project and they will show up here.
             </div>
           ) : (
-            <div className="space-y-6">
+            <DeliverablesView
+              totalCount={tasks.length}
+              openCount={tasks.filter((t) => t.status !== 'done').length}
+              todayIso={todayIso}
+              boardItems={deliverableBoardItems}
+              listView={
+                <div className="space-y-6">
               {upcomingDeliverables.length > 0 && (
                 <section>
                   <div className="flex items-center justify-between gap-2">
@@ -1129,7 +1157,9 @@ export default async function FocusPage({
                   </details>
                 )
               })}
-            </div>
+                </div>
+              }
+            />
           )
         }
         callSidebar={callSidebar}

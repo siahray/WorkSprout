@@ -5,6 +5,12 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { attachmentPathsForParent, removeAttachmentObjects } from '@/lib/attachments-server'
+import { normalizeProjectLinkUrl } from '@/lib/project-links'
+import { insertInvoiceDraft } from '@/lib/invoice-draft'
+import { claimFormSubmission, releaseFormClaim, storeFormResponse } from '@/lib/form-idempotency'
+import { coerceTaxes, round2 } from '@/lib/tax'
+import { manilaToday } from '@/lib/format'
+import { parseAutomationPrefs } from '@/lib/automation-prefs'
 import { isUuid, money, optionalText, text, type FormState } from '@/lib/validation'
 import { parseInclusionsField } from '@/lib/service-rates'
 
@@ -187,6 +193,54 @@ export async function deleteProject(_prev: FormState, formData: FormData): Promi
   redirect('/projects')
 }
 
+
+
+export async function addProjectLink(_prev: FormState, formData: FormData): Promise<FormState> {
+  const projectId = text(formData, 'project_id')
+  const url = normalizeProjectLinkUrl(text(formData, 'url'))
+  const label = optionalText(formData, 'label')?.slice(0, 120) ?? ''
+
+  if (!isUuid(projectId)) return { error: 'That project could not be found.' }
+  if (!url) return { error: 'Enter a valid http(s) link.' }
+
+  const supabase = await createClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase.from('project_links').insert({
+    user_id: userId,
+    project_id: projectId,
+    label,
+    url,
+  })
+
+  if (error) {
+    logError('add project link failed', { error })
+    return { error: 'Could not add the link — please try again.' }
+  }
+
+  revalidatePath(`/projects/${projectId}`)
+  return { ok: 'Link added — your client can see it in their portal.' }
+}
+
+export async function deleteProjectLink(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  const projectId = optionalText(formData, 'project_id')
+
+  if (!isUuid(id)) return { error: 'That link could not be found.' }
+
+  const supabase = await createClient()
+  const { error } = await supabase.from('project_links').delete().eq('id', id)
+
+  if (error) {
+    logError('delete project link failed', { error })
+    return { error: 'Could not remove the link — please try again.' }
+  }
+
+  if (projectId && isUuid(projectId)) revalidatePath(`/projects/${projectId}`)
+  return { ok: 'Link removed.' }
+}
 export async function addPhase(_prev: FormState, formData: FormData): Promise<FormState> {
   const projectId = text(formData, 'project_id')
   const title = text(formData, 'title')
@@ -932,4 +986,125 @@ export async function deleteProjectRevision(_prev: FormState, formData: FormData
   if (projectId && isUuid(projectId)) revalidatePath(`/projects/${projectId}`)
   revalidatePath('/portal')
   return { ok: 'Revision removed.' }
+}
+
+const DOWN_PAYMENT_PERCENTS = [25, 50, 75] as const
+
+// Ask the client for a deposit before work starts. Creates a draft invoice
+// for the chosen percentage of the project's price — the freelancer reviews
+// and sends it through the normal invoice flow, so taxes, currency, payment
+// links, and the portal all behave exactly like a hand-built invoice.
+export async function requestDownPayment(_prev: FormState, formData: FormData): Promise<FormState> {
+  const projectId = text(formData, 'project_id')
+  const percent = Number(text(formData, 'percent'))
+  const submissionKey = text(formData, 'submission_key')
+
+  if (!isUuid(projectId)) return { error: 'That project could not be found.' }
+  if (!DOWN_PAYMENT_PERCENTS.includes(percent as (typeof DOWN_PAYMENT_PERCENTS)[number])) {
+    return { error: 'Choose a down payment of 25%, 50%, or 75%.' }
+  }
+
+  const supabase = await createClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { data: project } = await supabase
+    .from('projects')
+    .select('id, name, client_id, fixed_rate, service_rate_id, client:clients(id, archived_at)')
+    .eq('id', projectId)
+    .maybeSingle()
+
+  const client = project?.client as unknown as { id: string; archived_at: string | null } | null
+  if (!project || !client) return { error: 'That project could not be found.' }
+  if (client.archived_at) return { error: 'That client is archived — restore them first.' }
+
+  // One live down payment per project — the partial unique index backstops
+  // this check against races; voiding the invoice frees the slot.
+  const { data: existingDownPayment } = await supabase
+    .from('invoices')
+    .select('id')
+    .eq('project_id', projectId)
+    .eq('kind', 'downpayment')
+    .neq('status', 'void')
+    .maybeSingle()
+  if (existingDownPayment) {
+    return { error: 'A down payment invoice already exists for this project — void it first to request another.' }
+  }
+
+  // Base = the project's fixed price. Hourly projects have no total to take a
+  // percentage of; a linked flat-rate rate card entry is the fallback (same
+  // raw number the project form would have written into fixed_rate).
+  let base = project.fixed_rate != null ? Number(project.fixed_rate) : null
+  if ((base == null || base <= 0) && project.service_rate_id) {
+    const { data: rate } = await supabase
+      .from('service_rates')
+      .select('unit, unit_rate')
+      .eq('id', project.service_rate_id)
+      .maybeSingle()
+    if (rate && rate.unit !== 'hour') base = Number(rate.unit_rate)
+  }
+  if (base == null || !(base > 0)) {
+    return {
+      error: 'Set a fixed amount on this project (or link a flat-rate package) before requesting a down payment.',
+    }
+  }
+
+  const amount = round2((base * percent) / 100)
+  if (amount <= 0) return { error: 'That down payment rounds to zero — check the project rate.' }
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('taxes, automation_prefs')
+    .eq('id', userId)
+    .maybeSingle()
+  const taxes = coerceTaxes(profile?.taxes)
+  const dueDays = parseAutomationPrefs(profile?.automation_prefs).invoiceDueDays
+  const issueDate = manilaToday()
+  const dueDate = new Date(Date.parse(`${issueDate}T00:00:00Z`) + dueDays * 24 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10)
+
+  const claim = await claimFormSubmission(supabase, userId, submissionKey)
+  if (claim.kind === 'in_progress') {
+    return { error: 'That invoice is still being saved — give it a moment, then reload.' }
+  }
+  if (claim.kind === 'replay') {
+    const replayed = claim.response as { invoiceId?: string }
+    if (replayed?.invoiceId) {
+      revalidatePath('/invoices')
+      redirect(`/invoices/${replayed.invoiceId}`)
+    }
+    return { error: 'That invoice was already created — reload the page to see it.' }
+  }
+
+  const draft = await insertInvoiceDraft(supabase, {
+    userId,
+    clientId: client.id,
+    projectId,
+    issueDate,
+    dueDate,
+    notes: `Down payment (${percent}%) requested for "${project.name}".`,
+    taxes,
+    items: [
+      {
+        description: `Down payment (${percent}%) — ${project.name}`,
+        quantity: 1,
+        unit_rate: amount,
+      },
+    ],
+    kind: 'downpayment',
+  })
+
+  if (!draft.ok) {
+    await releaseFormClaim(supabase, userId, submissionKey)
+    return { error: draft.error }
+  }
+
+  await storeFormResponse(supabase, userId, submissionKey, { invoiceId: draft.id })
+
+  revalidatePath('/invoices')
+  revalidatePath(`/projects/${projectId}`)
+  revalidatePath('/dashboard')
+  redirect(`/invoices/${draft.id}`)
 }

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { BackLink } from '@/components/ui/back-link'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { QuotationDocument } from '@/components/quotation-document'
 import { fetchQuotationSnapshot } from '@/lib/quotation'
@@ -45,6 +46,7 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
   return (
     <>
       <PageHeader
+        back={<BackLink href="/quotations" label="Quotations" />}
         title={quote.number}
         description={
           quote.client?.name ? (

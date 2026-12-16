@@ -134,7 +134,7 @@ export function CallItem({
             message={`Email the invite for “${call.title}” to ${call.clientEmail}? They get a calendar link — it can't be unsent.`}
             pendingText="Sending…"
             className={`${btnSecondary} px-2.5! py-1.5! text-xs`}
-            okClassName="text-xs font-medium text-sprout-deep"
+            okClassName="rounded-chip border border-sprout/25 bg-sprout-wash px-2.5 py-1 text-xs font-semibold text-sprout-deep"
           >
             Send invite
           </ConfirmAction>

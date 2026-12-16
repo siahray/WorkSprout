@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { BackLink } from '@/components/ui/back-link'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import {
@@ -16,6 +17,9 @@ import {
 } from '../task-controls'
 import { StartTimer, RunningTimerCard, type ActiveTimer, type ProjectOption } from '@/app/(app)/time/timer-controls'
 import { AttachmentSection } from '@/components/attachments/attachment-section'
+import { DownPaymentDialog } from './downpayment-dialog'
+import { ProjectLinks } from './project-links'
+import type { ProjectLink } from '@/lib/project-links'
 import { Collapsible } from '@/components/ui/collapsible'
 import { PhaseCard } from '../phase-card'
 import { RevisionPanel, type RevisionCommentRow, type RevisionRow } from './revision-panel'
@@ -23,7 +27,7 @@ import { decimalHours, formatDate, hoursFromMinutes, manilaToday, money } from '
 import { convertAmount, homeCurrency } from '@/lib/fx'
 import { normalizeCurrency } from '@/lib/currency'
 import { rateInclusions } from '@/lib/service-rates'
-import { btnPrimary, btnSecondary, btnDanger, card, focus, tableHead, th, rowHover } from '@/lib/ui'
+import { btnPrimary, btnSecondary, btnDanger, card, focus, menuItem, tableHead, th, rowHover } from '@/lib/ui'
 import type { Attachment } from '@/lib/attachments'
 import {
   deletePhase,
@@ -198,7 +202,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   const { data: rawProject } = await supabase
     .from('projects')
-    .select('id, name, description, status, hourly_rate, fixed_rate, revisions_included, inclusions, client:clients(id, name, currency)')
+    .select('id, name, description, status, hourly_rate, fixed_rate, revisions_included, inclusions, service_rate_id, client:clients(id, name, currency), service_rate:service_rates(unit, unit_rate)')
     .eq('id', id)
     .maybeSingle()
 
@@ -212,13 +216,16 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       fixed_rate: number | string | null
       revisions_included: number | null
       inclusions: unknown
+      service_rate_id: string | null
       client: { id: string; name: string; currency: string | null } | null
+      service_rate: { unit: string | null; unit_rate: number | string | null } | null
     }
     | null
 
   if (!project) notFound()
 
-  const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes, revisionsRes] = await Promise.all([
+  const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes, revisionsRes, downPaymentRes, linksRes] =
+    await Promise.all([
     supabase
       .from('phases')
       .select('id, title, position, due_date')
@@ -259,6 +266,18 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
       .select('id, note, status, created_at, closed_at')
       .eq('project_id', id)
       .order('created_at', { ascending: false }),
+    supabase
+      .from('invoices')
+      .select('id, number, status')
+      .eq('project_id', id)
+      .eq('kind', 'downpayment')
+      .neq('status', 'void')
+      .maybeSingle(),
+    supabase
+      .from('project_links')
+      .select('id, label, url, created_at')
+      .eq('project_id', id)
+      .order('created_at', { ascending: true }),
   ])
 
   const phases = (phasesRes.data ?? []) as PhaseRow[]
@@ -267,6 +286,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const invoices = invoicesRes.data ?? []
   const attachments = (attachmentsRes.data ?? []) as Attachment[]
   const revisions = (revisionsRes.data ?? []) as RevisionRow[]
+  const downPayment = downPaymentRes.data as { id: string; number: string; status: string } | null
+  const projectLinks = (linksRes.data ?? []) as ProjectLink[]
   const revisionIds = revisions.map((r) => r.id)
   const commentsRes = revisionIds.length
     ? await supabase
@@ -347,6 +368,11 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const projectInclusions = rateInclusions(project.inclusions)
   const hourlyRate = project.hourly_rate != null ? Number(project.hourly_rate) : null
   const fixedRate = project.fixed_rate != null ? Number(project.fixed_rate) : null
+  // Down payments are a percentage of a total price — fixed_rate first, then a
+  // linked flat-rate rate card entry (hourly rates have no total to split).
+  const rateCardBase =
+    project.service_rate && project.service_rate.unit !== 'hour' ? Number(project.service_rate.unit_rate) : null
+  const downPaymentBase = fixedRate != null && fixedRate > 0 ? fixedRate : rateCardBase
   // A fixed fee is billed once; it is only outstanding while no live invoice
   // covers the project. Tracked time is never part of the value.
   const hasLiveInvoice = invoices.some((invoice) => invoice.status !== 'void')
@@ -383,6 +409,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   return (
     <>
       <PageHeader
+        back={<BackLink href="/projects" label="Projects" />}
         title={project.name}
         description={
           project.client ? (
@@ -390,6 +417,38 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
               {project.client.name}
             </Link>
           ) : undefined
+        }
+        more={
+          <>
+            <Link href={`/projects/${id}/edit`} className={menuItem}>
+              Edit
+            </Link>
+            <Link href={`/time?project=${id}`} className={menuItem}>
+              Track Time
+            </Link>
+            <ConfirmAction
+              action={duplicateProject}
+              id={id}
+              tone="confirm"
+              title="Duplicate project?"
+              confirmLabel="Duplicate"
+              message={`Create "${project.name} (copy)" with the same client, rates, phases, tasks, and subtasks? Progress resets — every task starts as to-do with no due date.`}
+              className={menuItem}
+            >
+              Duplicate
+            </ConfirmAction>
+            <ConfirmAction
+              action={saveProjectAsTemplate}
+              id={id}
+              tone="confirm"
+              title="Save as template?"
+              confirmLabel="Save template"
+              message={`Save "${project.name}" as a reusable template? It keeps the name, description, and rates — you can start new projects from it on the Projects page.`}
+              className={menuItem}
+            >
+              Save as Template
+            </ConfirmAction>
+          </>
         }
       >
         <Link href={`/projects/${id}/edit`} className={`${btnSecondary} ${focus}`}>
@@ -601,6 +660,8 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           emptyText="No files attached yet."
         />
       </div>
+
+      <ProjectLinks projectId={id} links={projectLinks} />
 
       <section className="mt-8">
         <h2 className={`${display.className} mb-3 text-xl font-extrabold tracking-tight`}>Recent Time</h2>
