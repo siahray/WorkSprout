@@ -32,6 +32,7 @@ import {
   sendInvoice,
   voidInvoice,
 } from '../actions'
+import { createRecurringFromInvoice } from '../recurring/actions'
 import { display } from '@/lib/fonts'
 
 export const metadata: Metadata = {
@@ -398,6 +399,19 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
           <section className={`${card} p-5`}>
             <h2 className="text-sm font-semibold text-ink-2">Actions</h2>
             <div className="mt-3 flex flex-wrap items-center gap-2">
+              {invoice.status !== 'void' && (
+                <ConfirmAction
+                  action={createRecurringFromInvoice}
+                  id={id}
+                  tone="confirm"
+                  title="Make this recurring?"
+                  confirmLabel="Create template"
+                  message={`Create a monthly recurring template from ${invoice.number}'s lines? It first drafts on tomorrow's date, then each month — edit or pause it under Invoices → Recurring.`}
+                  className={btnSecondary}
+                >
+                  Make recurring
+                </ConfirmAction>
+              )}
               {canVoid && (
                 <ConfirmAction
                   action={voidInvoice}

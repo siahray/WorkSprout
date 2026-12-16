@@ -11,6 +11,7 @@ import { convertAmount, homeCurrency } from '@/lib/fx'
 import { normalizeCurrency } from '@/lib/currency'
 import { btnDanger, btnGhost, btnMango, btnPrimary, btnSecondary, card, focus } from '@/lib/ui'
 import { convertQuotationToInvoice, deleteQuotation, setQuotationStatus } from '../actions'
+import { createRecurringFromQuotation } from '../../invoices/recurring/actions'
 import { isUuid } from '@/lib/validation'
 
 export const metadata: Metadata = {
@@ -185,6 +186,19 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
           <section className={`${card} p-5`}>
             <h2 className="text-sm font-semibold text-ink-2">Actions</h2>
             <div className="mt-3 flex flex-col gap-2">
+              {(quote.status === 'accepted' || quote.status === 'converted') && (
+                <ConfirmAction
+                  action={createRecurringFromQuotation}
+                  id={id}
+                  tone="confirm"
+                  title="Make this recurring?"
+                  confirmLabel="Create template"
+                  message={`Create a monthly recurring template from ${quote.number}'s lines? It first drafts tomorrow, then each month — edit or pause it under Invoices → Recurring.`}
+                  className={`${btnSecondary} w-full justify-center ${focus}`}
+                >
+                  Make recurring
+                </ConfirmAction>
+              )}
               {quote.status === 'accepted' && !quote.invoiceId && (
                 <ConfirmAction
                   action={convertQuotationToInvoice}

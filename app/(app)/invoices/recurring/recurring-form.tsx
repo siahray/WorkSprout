@@ -1,6 +1,7 @@
 'use client'
 
 import { useActionState, useEffect, useId, useState } from 'react'
+import Link from 'next/link'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { createRecurringInvoice, updateRecurringInvoice } from './actions'
@@ -32,6 +33,7 @@ export type RecurringDefaults = {
     rate_id?: string
     rate_currency?: string | null
   }[]
+  autoSend?: boolean
 }
 
 type LineRow = {
@@ -196,6 +198,27 @@ export function RecurringForm({
           </select>
         </Field>
       </div>
+
+      <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line bg-canvas/60 px-4 py-3">
+        <input
+          type="checkbox"
+          name="auto_send"
+          defaultChecked={template?.autoSend ?? false}
+          className="mt-0.5 h-4 w-4 shrink-0 accent-sprout"
+        />
+        <span>
+          <span className="block text-sm font-medium text-ink">Email each draft automatically</span>
+          <span className="mt-0.5 block text-xs text-ink-3">
+            Skip the review step — each scheduled invoice is emailed to the client as soon as it&rsquo;s
+            created. Requires email sending to be configured and the client to have an email address;
+            otherwise it stays a draft. Also needs &ldquo;Email drafts automatically&rdquo; in{' '}
+            <Link href="/settings/automation" className="font-medium text-sprout-deep underline-offset-2 hover:underline">
+              automation settings
+            </Link>
+            .
+          </span>
+        </span>
+      </label>
 
       <div>
         <p className={label}>Lines</p>

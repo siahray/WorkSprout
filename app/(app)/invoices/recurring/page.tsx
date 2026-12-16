@@ -16,6 +16,7 @@ type RecurringRow = {
   lines: { description: string; quantity: number; unit_rate: number }[]
   next_run_on: string
   status: string
+  auto_send: boolean
 }
 
 export default async function RecurringPage() {
@@ -27,7 +28,7 @@ export default async function RecurringPage() {
   const [{ data: templates }, { data: clients }, { data: projects }, { data: rates }] = await Promise.all([
     supabase
       .from('recurring_invoices')
-      .select('id, label, client_id, project_id, cadence, lines, next_run_on, status')
+      .select('id, label, client_id, project_id, cadence, lines, next_run_on, status, auto_send')
       .eq('user_id', userId)
       .order('next_run_on', { ascending: true }),
     supabase.from('clients').select('id, name, currency').is('archived_at', null).order('name'),
@@ -53,6 +54,7 @@ export default async function RecurringPage() {
         nextRunOn: t.next_run_on,
         lines: t.lines,
         status: t.status,
+        autoSend: t.auto_send,
         clientName: clientById.get(t.client_id)?.name ?? '—',
         clientCurrency: clientById.get(t.client_id)?.currency ?? 'PHP',
       }))}
