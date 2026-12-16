@@ -4,6 +4,7 @@ import { invoiceCadenceJob } from '@/lib/automations/invoice-cadence'
 import { invoiceIdleJob } from '@/lib/automations/invoice-idle'
 import { projectFinalJob } from '@/lib/automations/project-final'
 import { recurringInvoiceJob } from '@/lib/automations/recurring'
+import { progressBillingJob } from '@/lib/automations/progress-billing'
 import { callFollowupJob } from '@/lib/automations/call-followup'
 
 // Phase 3 automations. Every one writes drafts/notifications only — never
@@ -14,5 +15,6 @@ export const AUTOMATION_JOBS: Job[] = [
   invoiceIdleJob,
   projectFinalJob,
   recurringInvoiceJob,
+  progressBillingJob,
   callFollowupJob,
 ]
