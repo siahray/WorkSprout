@@ -18,18 +18,25 @@ function esc(value: string): string {
     .replace(/"/g, '&quot;')
 }
 
+// Title-case without mangling names that are already capitalized ("Acme Corp",
+// "INV-0007") — only the first letter of each word is raised.
+function titleCase(value: string): string {
+  return value.replace(/(^|\s)(\S)/g, (_m, space: string, ch: string) => space + ch.toUpperCase())
+}
+
 export type InvoiceEmail = { subject: string; html: string; text: string }
 
 export function renderInvoiceEmail(
   inv: InvoiceSnapshot,
   link: string | null,
   pdfAttached: boolean,
+  portalLink: string | null = null,
 ): InvoiceEmail {
   const businessName = inv.business.name
   const firstName = (inv.client?.name ?? '').trim().split(/\s+/)[0] || 'there'
   const amountDue = inv.balance > 0 ? inv.balance : inv.total
   const dueLine = inv.dueDate ? `Due ${formatDate(inv.dueDate)}` : 'Due on receipt'
-  const subject = `Invoice ${inv.number} from ${businessName}`
+  const subject = titleCase(`Invoice ${inv.number} from ${businessName}`)
 
   const rows = inv.items
     .map(
@@ -60,11 +67,17 @@ export function renderInvoiceEmail(
         </tr>`
       : ''
 
-  const button = link
+  // Primary action is the client hub (portal) when the client has one — it
+  // deep-links straight into their portal via ?code=. The invoice pay page
+  // stays as the secondary action.
+  const hubHref = portalLink ?? link
+  const hubLabel = portalLink ? 'Open Client Hub' : 'View Invoice'
+  const button = hubHref
     ? `
       <tr>
         <td style="padding:4px 32px 28px;">
-          <a href="${esc(link)}" style="display:inline-block;background:${SPROUT};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 26px;border-radius:10px;">View invoice</a>
+          <a href="${esc(hubHref)}" style="display:inline-block;background:${SPROUT};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:13px 26px;border-radius:10px;">${hubLabel}</a>
+          ${link && portalLink ? `<a href="${esc(link)}" style="display:inline-block;margin-left:10px;background:transparent;color:${SPROUT_DARK};text-decoration:none;font-weight:600;font-size:15px;padding:13px 26px;border-radius:10px;border:1px solid ${SPROUT};">View Invoice</a>` : ''}
           ${pdfAttached ? `<p style="margin:14px 0 0;color:#5b6b66;font-size:13px;">A PDF copy is attached to this email.</p>` : ''}
         </td>
       </tr>`
@@ -134,6 +147,7 @@ export function renderInvoiceEmail(
     `Hi ${firstName},`,
     '',
     `${businessName} has sent you invoice ${inv.number} for ${money(amountDue, inv.currency)}. ${dueLine}.`,
+    portalLink ? `Open your client hub: ${portalLink}` : '',
     link ? `View it online: ${link}` : '',
     pdfAttached ? 'A PDF copy is attached.' : '',
     '',

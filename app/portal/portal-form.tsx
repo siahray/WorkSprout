@@ -1,8 +1,8 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useEffect, useRef } from 'react'
 import Link from 'next/link'
-import { forgetPortalCode, lookupPortalCode } from './actions'
+import { forgetPortalCode, lookupPortalCode, rememberPortalCode } from './actions'
 import { PortalView } from './portal-view'
 import { AuthShell } from '@/components/auth-shell'
 import { Logo } from '@/components/logo'
@@ -20,11 +20,30 @@ const FEATURES = [
   { title: 'Upcoming Calls', body: 'The next time you are talking, right up front.' },
 ]
 
-export function PortalForm({ initialSnapshot }: { initialSnapshot?: PortalSnapshot | null }) {
+export function PortalForm({
+  initialSnapshot,
+  rememberCode,
+  initialError,
+  initialCode,
+}: {
+  initialSnapshot?: PortalSnapshot | null
+  rememberCode?: string
+  initialError?: string
+  initialCode?: string
+}) {
   const [state, action, pending] = useActionState(
     lookupPortalCode,
-    initialSnapshot ? { data: initialSnapshot } : {},
+    initialSnapshot ? { data: initialSnapshot } : initialError ? { error: initialError } : {},
   )
+  const remembered = useRef(false)
+
+  // ?code= deep link already produced initialSnapshot server-side — just
+  // persist the verified code so a reload reopens the same portal.
+  useEffect(() => {
+    if (!rememberCode || remembered.current) return
+    remembered.current = true
+    void rememberPortalCode(rememberCode)
+  }, [rememberCode])
 
   async function resetPortal() {
     await forgetPortalCode()
@@ -73,6 +92,7 @@ export function PortalForm({ initialSnapshot }: { initialSnapshot?: PortalSnapsh
               autoFocus
               autoComplete="off"
               placeholder="XXXX-XXXX"
+              defaultValue={initialCode}
               disabled={pending}
               className={`mt-1.5 text-center font-mono uppercase tracking-widest ${input}`}
             />

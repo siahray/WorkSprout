@@ -425,6 +425,20 @@ export async function sendInvoice(_prev: FormState, formData: FormData): Promise
   const base = await siteUrl()
   const link = base ? `${base}/i/${row.public_token}` : null
 
+  // The client hub deep-links into the portal when the client has one enabled
+  // — the ?code= param runs the same lookup as typing the code by hand.
+  let portalLink: string | null = null
+  if (base && snapshot.clientId) {
+    const { data: portalClient } = await supabase
+      .from('clients')
+      .select('portal_code, portal_enabled')
+      .eq('id', snapshot.clientId)
+      .maybeSingle()
+    if (portalClient?.portal_enabled && portalClient.portal_code) {
+      portalLink = `${base}/portal?code=${portalClient.portal_code}`
+    }
+  }
+
   let pdfBase64: string
   try {
     const bytes = await buildInvoicePdf(snapshot)
@@ -434,7 +448,7 @@ export async function sendInvoice(_prev: FormState, formData: FormData): Promise
     return { error: 'Could not prepare the PDF — please try again.' }
   }
 
-  const { subject, html, text: body } = renderInvoiceEmail(snapshot, link, true)
+  const { subject, html, text: body } = renderInvoiceEmail(snapshot, link, true, portalLink)
   const result = await sendEmail({
     to,
     subject,

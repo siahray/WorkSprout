@@ -19,6 +19,17 @@ async function lookupByCode(code: string): Promise<PortalSnapshot | null> {
   return snapshotFromPortalPayload(data)
 }
 
+async function setPortalCookie(code: string) {
+  const store = await cookies()
+  store.set(PORTAL_COOKIE, code, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/portal',
+    maxAge: PORTAL_COOKIE_MAX_AGE,
+  })
+}
+
 export async function lookupPortalCode(_prev: PortalLookupState, formData: FormData): Promise<PortalLookupState> {
   if (!allow(`portal:${clientKey(await headers())}`, 30, 10 * 60_000)) {
     return { error: 'Too many attempts — wait a few minutes and try again.' }
@@ -30,16 +41,17 @@ export async function lookupPortalCode(_prev: PortalLookupState, formData: FormD
   const snapshot = await lookupByCode(code)
   if (!snapshot) return { error: 'That code was not recognized. Check it and try again.' }
 
-  const store = await cookies()
-  store.set(PORTAL_COOKIE, code, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/portal',
-    maxAge: PORTAL_COOKIE_MAX_AGE,
-  })
+  await setPortalCookie(code)
 
   return { data: snapshot }
+}
+
+// ?code= deep links are looked up server-side in page.tsx; this only persists
+// the verified code so a reload reopens the same portal.
+export async function rememberPortalCode(code: string): Promise<void> {
+  const normalized = normalizePortalCode(code)
+  if (normalized.length !== 9) return
+  await setPortalCookie(normalized)
 }
 
 export type RevisionCommentState = { error?: string; ok?: string }
