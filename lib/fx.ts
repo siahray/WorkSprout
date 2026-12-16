@@ -15,6 +15,10 @@ import { createAdminClient, adminClientConfigured } from '@/lib/supabase/admin'
 import { normalizeCurrency, type Currency } from '@/lib/currency'
 
 const FX_API = process.env.FX_API_URL ?? 'https://api.frankfurter.dev/v1/latest'
+// Fallback provider for currencies the ECB doesn't publish (AED, SAR, VND…).
+// Free, no key; used only when the primary source has no rate for the pair.
+const FX_FALLBACK_API =
+  process.env.FX_FALLBACK_API_URL ?? 'https://open.er-api.com/v6/latest'
 const FETCH_TIMEOUT_MS = 6_000
 
 // The workspace's home currency — what dashboard/report totals are shown in.
@@ -47,6 +51,16 @@ async function cachedRate(
   return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? rate : null
 }
 
+// GET a pair rate from an FX endpoint. Both providers return a `rates` map;
+// the fallback is only called when the primary has no rate for the pair.
+async function fetchPairRate(url: string, quote: Currency): Promise<number | null> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
+  if (!res.ok) return null
+  const body = (await res.json()) as { rates?: Record<string, number> }
+  const raw = body.rates?.[quote]
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : null
+}
+
 // Fetch one pair from the provider and cache it under today. Returns null on
 // any failure — callers treat a missing rate as "cannot convert", never as 1.
 async function fetchAndCacheRate(
@@ -58,13 +72,8 @@ async function fetchAndCacheRate(
 
   let rate: number | null = null
   try {
-    const url = `${FX_API}?base=${base}&symbols=${quote}`
-    const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
-    if (res.ok) {
-      const body = (await res.json()) as { rates?: Record<string, number> }
-      const raw = body.rates?.[quote]
-      if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) rate = raw
-    }
+    rate = await fetchPairRate(`${FX_API}?base=${base}&symbols=${quote}`, quote)
+    if (rate === null) rate = await fetchPairRate(`${FX_FALLBACK_API}/${base}`, quote)
   } catch (error) {
     logError('fx rate fetch failed', { error, base, quote })
     return null
@@ -146,20 +155,18 @@ export async function bucketInHome(
   return Math.round(total * 100) / 100
 }
 
-// Display string for a set of money parts: the single-currency sum, the
-// home-converted total, or honest per-currency labels as a last resort.
+// Display string for a set of money parts: amounts keep their own currency
+// symbol — "₱1,000 + $50" — never FX-converted for display. Conversion to the
+// home currency is for computations (reports, margin), not labels; callers
+// that need a single home figure use bucketInHome/convertAmount directly.
 export async function moneyLabel(
-  supabase: SupabaseClient,
+  _supabase: SupabaseClient,
   parts: MoneyPart[],
   home: string,
 ): Promise<string> {
   const bucket = bucketByCurrency(parts)
-  if (bucket.size === 0) return money(0, home)
-  if (bucket.size === 1) {
-    const [currency, amount] = [...bucket.entries()][0]
-    return money(Math.round(amount * 100) / 100, currency)
-  }
-  const homeTotal = await bucketInHome(supabase, bucket, home)
-  if (homeTotal !== null) return money(homeTotal, home)
-  return [...bucket.entries()].map(([currency, amount]) => money(Math.round(amount * 100) / 100, currency)).join(' + ')
+  if (bucket.size === 0) return money(0, normalizeCurrency(home))
+  return [...bucket.entries()]
+    .map(([currency, amount]) => money(Math.round(amount * 100) / 100, currency))
+    .join(' + ')
 }

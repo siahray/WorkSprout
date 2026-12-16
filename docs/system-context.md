@@ -21,7 +21,12 @@ for the work and the money, without the enterprise bloat.
 
 **Market assumptions (deliberate, not incidental):**
 
-- **Single currency: PHP.** `lib/format.ts`; no multi-currency.
+- **Multi-currency billing, PHP-first.** Each workspace has a home currency
+  (`profiles.currency`), each client/invoice/quotation/expense/rate carries its
+  own (`lib/currency.ts`, 20 ISO codes). Mixed-currency totals aggregate via
+  `lib/fx.ts` — Frankfurter (ECB) rates with an open.er-api.com fallback for
+  non-ECB currencies, cached daily in `fx_rates` — and fall back to honest
+  per-currency labels when no rate exists.
 - **Timezone: Asia/Manila.** Timer days, cron windows, invoice cadence, and
   "today" all resolve to Manila.
 - One freelancer account owns its data. Clients do not have accounts; they get
@@ -278,7 +283,7 @@ Full checklist and verification commands: `docs/security-checklist.md`.
 - Rate limiting is per-instance in memory, not distributed.
 - No MFA or session management; admin access is one password away.
 - No client contacts model, which blocks real CRM sync.
-- No multi-currency, teams, or client logins by design.
+- No teams or client logins by design (multi-currency landed — see §1).
 - Confirm the beta-hardening migrations (`20261210120000` through
   `20261213120000`) are applied to production, and run
   `scripts/encrypt-fields.ts` once to backfill plaintext. Verify against the
