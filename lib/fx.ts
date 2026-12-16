@@ -5,8 +5,13 @@ import 'server-only'
 // (Manila day, base, quote) in fx_rates so a busy day costs one upstream call
 // per currency pair, shared across all users.
 //
-// rate semantics: units of `quote` per 1 unit of `base` — the same direction
-// Frankfurter returns for `?base=X&symbols=Y`.
+// rate semantics: units of `quote` per 1 unit of `base`.
+//
+// Providers are fetched WITHOUT the currency pair in the URL: each returns a
+// `rates` map against a fixed pivot (EUR for Frankfurter, USD for the
+// fallback) and the pair rate is derived by division. No request URL ever
+// contains user-influenced data — the currencies only index into the
+// response — which keeps the SSRF surface at zero.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { manilaToday, money } from '@/lib/format'
@@ -16,7 +21,8 @@ import { normalizeCurrency, type Currency } from '@/lib/currency'
 
 const FX_API = process.env.FX_API_URL ?? 'https://api.frankfurter.dev/v1/latest'
 // Fallback provider for currencies the ECB doesn't publish (AED, SAR, VND…).
-// Free, no key; used only when the primary source has no rate for the pair.
+// Free, no key; base path only — the USD pivot is appended below. Used only
+// when the primary source has no rate for the pair.
 const FX_FALLBACK_API =
   process.env.FX_FALLBACK_API_URL ?? 'https://open.er-api.com/v6/latest'
 const FETCH_TIMEOUT_MS = 6_000
@@ -51,17 +57,28 @@ async function cachedRate(
   return typeof rate === 'number' && Number.isFinite(rate) && rate > 0 ? rate : null
 }
 
-// GET a pair rate from an FX endpoint. Both providers return a `rates` map;
-// the fallback is only called when the primary has no rate for the pair.
-async function fetchPairRate(url: string, quote: Currency): Promise<number | null> {
+// Derive `from → to` (units of `to` per 1 `from`) from a provider's pivot
+// rates: pivot→X is `rates[X]` (1 for the pivot itself), so the pair rate is
+// pivot→to divided by pivot→from. Returns null when either leg is missing.
+async function fetchCrossRate(
+  url: string,
+  pivot: string,
+  from: Currency,
+  to: Currency,
+): Promise<number | null> {
   const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) })
   if (!res.ok) return null
   const body = (await res.json()) as { rates?: Record<string, number> }
-  const raw = body.rates?.[quote]
-  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : null
+  const rates = body.rates ?? {}
+  const toPerPivot = to === pivot ? 1 : rates[to]
+  const fromPerPivot = from === pivot ? 1 : rates[from]
+  if (typeof toPerPivot !== 'number' || typeof fromPerPivot !== 'number') return null
+  if (!(toPerPivot > 0) || !(fromPerPivot > 0)) return null
+  const rate = toPerPivot / fromPerPivot
+  return Number.isFinite(rate) && rate > 0 ? rate : null
 }
 
-// Fetch one pair from the provider and cache it under today. Returns null on
+// Fetch one pair from the providers and cache it under today. Returns null on
 // any failure — callers treat a missing rate as "cannot convert", never as 1.
 async function fetchAndCacheRate(
   supabase: SupabaseClient,
@@ -72,8 +89,8 @@ async function fetchAndCacheRate(
 
   let rate: number | null = null
   try {
-    rate = await fetchPairRate(`${FX_API}?base=${base}&symbols=${quote}`, quote)
-    if (rate === null) rate = await fetchPairRate(`${FX_FALLBACK_API}/${base}`, quote)
+    rate = await fetchCrossRate(FX_API, 'EUR', base, quote)
+    if (rate === null) rate = await fetchCrossRate(`${FX_FALLBACK_API}/USD`, 'USD', base, quote)
   } catch (error) {
     logError('fx rate fetch failed', { error, base, quote })
     return null
