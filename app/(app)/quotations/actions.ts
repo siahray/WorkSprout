@@ -8,8 +8,13 @@ import { coerceTaxes, round2, taxTotal, type Tax } from '@/lib/tax'
 import { isCurrency, normalizeCurrency } from '@/lib/currency'
 import { insertInvoiceDraft } from '@/lib/invoice-draft'
 import { fetchQuotationSnapshot } from '@/lib/quotation'
-import { isUuid, optionalText, text, type FormState } from '@/lib/validation'
+import { buildQuotationPdf } from '@/lib/quotation-pdf'
+import { renderQuotationEmail } from '@/lib/quotation-email'
+import { emailConfigured, sendEmail } from '@/lib/email'
+import { siteUrl } from '@/lib/site'
+import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
 import { rateInclusions } from '@/lib/service-rates'
+import { loadAutomationPrefs } from '@/lib/automation-prefs'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const NUMBER_ATTEMPTS = 5
@@ -284,9 +289,143 @@ export async function setQuotationStatus(_prev: FormState, formData: FormData): 
     }
   }
 
+  // An accepted quote with no project gets one automatically (pref-gated) —
+  // the work needs a home before phases, time and invoices attach to it.
+  if (status === 'accepted') {
+    const { data: claimsData } = await supabase.auth.getClaims()
+    const userId = claimsData?.claims?.sub
+    if (userId) await createProjectForAcceptedQuote(supabase, userId, id)
+  }
+
   revalidatePath('/quotations')
   revalidatePath(`/quotations/${id}`)
   return { ok: `Quotation marked as ${status}.` }
+}
+
+// Best-effort: a failure here never fails the status change — the quote is
+// already accepted, and the project can be created by hand.
+async function createProjectForAcceptedQuote(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  quoteId: string,
+): Promise<void> {
+  try {
+    const prefs = await loadAutomationPrefs(supabase, [userId])
+    if (prefs.get(userId)?.quoteAutoProject === false) return
+
+    const { data: quote } = await supabase
+      .from('quotations')
+      .select('client_id, project_id, number, notes')
+      .eq('id', quoteId)
+      .maybeSingle()
+    if (!quote || quote.project_id) return
+
+    const { data: client } = await supabase
+      .from('clients')
+      .select('name')
+      .eq('id', quote.client_id as string)
+      .maybeSingle()
+
+    const { data: project, error } = await supabase
+      .from('projects')
+      .insert({
+        user_id: userId,
+        client_id: quote.client_id,
+        name: `${(client?.name as string | undefined) ?? 'Client'} — ${quote.number as string}`,
+        description: (quote.notes as string | null) ?? null,
+        status: 'active',
+      })
+      .select('id')
+      .single()
+    if (error || !project) {
+      logError('create project from quotation failed', { error })
+      return
+    }
+
+    const { error: linkError } = await supabase
+      .from('quotations')
+      .update({ project_id: project.id })
+      .eq('id', quoteId)
+    if (linkError) logError('link quotation to new project failed', { error: linkError })
+  } catch (error) {
+    logError('create project from quotation failed', { error })
+  }
+}
+
+// Email the quotation to the client — PDF attached, portal hub button when the
+// client has a portal. Drafts flip to 'sent' on success; already-sent quotes
+// can be re-sent (the email just goes out again, status untouched).
+export async function sendQuotation(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That quotation could not be found.' }
+
+  const supabase = await createClient()
+  const { data: claimsData } = await supabase.auth.getClaims()
+  const userId = claimsData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  if (!emailConfigured()) {
+    return { error: 'Email is not set up yet — add RESEND_API_KEY and EMAIL_FROM to enable sending.' }
+  }
+
+  const quote = await fetchQuotationSnapshot(supabase, id, userId)
+  if (!quote) return { error: 'That quotation could not be found.' }
+  if (quote.status === 'converted' || quote.status === 'declined') {
+    return { error: 'Only draft or sent quotations can be emailed.' }
+  }
+
+  const to = quote.client?.email?.trim()
+  if (!to || !isEmail(to)) {
+    return { error: 'Add a valid email address to this client before sending.' }
+  }
+
+  const base = await siteUrl()
+  let portalLink: string | null = null
+  if (base && quote.clientId) {
+    const { data: portalClient } = await supabase
+      .from('clients')
+      .select('portal_code, portal_enabled')
+      .eq('id', quote.clientId)
+      .maybeSingle()
+    if (portalClient?.portal_enabled && portalClient.portal_code) {
+      portalLink = `${base}/portal?code=${portalClient.portal_code}`
+    }
+  }
+
+  let pdfBase64: string
+  try {
+    const bytes = await buildQuotationPdf(quote)
+    pdfBase64 = Buffer.from(bytes).toString('base64')
+  } catch (error) {
+    logError('render quotation pdf failed', { error })
+    return { error: 'Could not prepare the PDF — please try again.' }
+  }
+
+  const { subject, html, text: body } = renderQuotationEmail(quote, portalLink, true)
+  const result = await sendEmail({
+    to,
+    subject,
+    html,
+    text: body,
+    replyTo: quote.business.email ?? undefined,
+    attachments: [{ filename: `${quote.number}.pdf`, content: pdfBase64 }],
+  })
+  if (!result.ok) return { error: result.error }
+
+  // Only the draft→sent transition writes sent_at — a resend keeps the
+  // original timestamp.
+  if (quote.status === 'draft') {
+    const { error: updateError } = await supabase
+      .from('quotations')
+      .update({ status: 'sent', sent_at: new Date().toISOString() })
+      .eq('id', id)
+      .eq('status', 'draft')
+    if (updateError) logError('record quotation send failed', { error: updateError })
+  }
+
+  revalidatePath('/quotations')
+  revalidatePath(`/quotations/${id}`)
+  return { ok: `Quotation emailed to ${to}.` }
 }
 
 // Accepted quote → invoice draft. The invoice gets its own number and the

@@ -10,7 +10,7 @@ import { formatDate, formatDateTime, money } from '@/lib/format'
 import { convertAmount, homeCurrency } from '@/lib/fx'
 import { normalizeCurrency } from '@/lib/currency'
 import { btnDanger, btnGhost, btnMango, btnPrimary, btnSecondary, card, focus } from '@/lib/ui'
-import { convertQuotationToInvoice, deleteQuotation, setQuotationStatus } from '../actions'
+import { convertQuotationToInvoice, deleteQuotation, sendQuotation, setQuotationStatus } from '../actions'
 import { createRecurringFromQuotation } from '../../invoices/recurring/actions'
 import { isUuid } from '@/lib/validation'
 
@@ -63,7 +63,21 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
             Edit
           </Link>
         )}
-        {isDraft && (
+        {isDraft && hasEmail && (
+          <ConfirmAction
+            action={sendQuotation}
+            id={id}
+            tone="confirm"
+            title="Send quotation?"
+            confirmLabel="Send quotation"
+            message={`Email quotation ${quote.number} to ${quote.client?.email}? A PDF copy is attached — it can't be unsent.`}
+            pendingText="Sending…"
+            className={`${btnPrimary} ${focus}`}
+          >
+            Send Quotation
+          </ConfirmAction>
+        )}
+        {isDraft && !hasEmail && (
           <ConfirmAction
             action={setQuotationStatus}
             id={id}
@@ -88,6 +102,20 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
             Waiting on {quote.client?.name ?? 'the client'}&rsquo;s answer.
             {quote.sentAt ? ` Sent ${formatDateTime(quote.sentAt)}.` : ''}
           </p>
+          {hasEmail && (
+            <ConfirmAction
+              action={sendQuotation}
+              id={id}
+              tone="confirm"
+              title="Resend quotation?"
+              confirmLabel="Resend"
+              message={`Email quotation ${quote.number} to ${quote.client?.email} again? A fresh PDF copy is attached.`}
+              pendingText="Sending…"
+              className={`${btnSecondary} px-3! py-1.5! text-xs`}
+            >
+              Resend
+            </ConfirmAction>
+          )}
           <ConfirmAction
             action={setQuotationStatus}
             id={id}
