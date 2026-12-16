@@ -42,10 +42,6 @@ function sanitize(input: string): string {
   return out.replace(/[^\x20-\x7e\xa0-\xff]/g, '').replace(/[ \t]+/g, ' ').trim()
 }
 
-function capitalize(value: string): string {
-  return value.charAt(0).toUpperCase() + value.slice(1)
-}
-
 export async function buildInvoicePdf(inv: InvoiceSnapshot): Promise<Uint8Array> {
   const invMoney = (value: number) => money(value, inv.currency)
   const doc = await PDFDocument.create()
@@ -98,7 +94,6 @@ export async function buildInvoicePdf(inv: InvoiceSnapshot): Promise<Uint8Array>
   )
   const meta: [string, string][] = [
     ['Invoice', inv.number],
-    ['Status', capitalize(inv.status)],
     ['Issued', formatDate(inv.issueDate)],
     ['Due', inv.dueDate ? formatDate(inv.dueDate) : '-'],
   ]
@@ -112,7 +107,7 @@ export async function buildInvoicePdf(inv: InvoiceSnapshot): Promise<Uint8Array>
   let metaY = y
   for (const [label, value] of meta) {
     const valueFont = label === 'Invoice' ? bold : regular
-    const valueColor = label === 'Status' ? SPROUT : INK
+    const valueColor = INK
     drawRight(page, value, CONTENT_RIGHT, metaY - 10, valueFont, 9.5, valueColor)
     const valueWidth = valueFont.widthOfTextAtSize(sanitize(value), 9.5)
     drawRight(page, label, CONTENT_RIGHT - valueWidth - 8, metaY - 10, regular, 9, MUTED)
