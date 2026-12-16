@@ -15,6 +15,8 @@ import { formatDate, formatDateTime, formatPercent, manilaToday, money } from '@
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
 import { siteUrl } from '@/lib/site'
 import { extractLateFee, round2 } from '@/lib/tax'
+import { convertAmount, homeCurrency } from '@/lib/fx'
+import { normalizeCurrency } from '@/lib/currency'
 import { decryptField } from '@/lib/field-crypto'
 import { paymentMethodCategoryLabel } from '@/lib/payment-methods'
 import type { Attachment } from '@/lib/attachments'
@@ -86,6 +88,19 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
   const attachments = (attachmentsData ?? []) as Attachment[]
   const claims = (claimsRows ?? []) as unknown as ClaimRow[]
   const shareUrl = tokenRow?.public_token && base ? `${base}/i/${tokenRow.public_token}` : null
+
+  // Home-currency equivalents so a foreign-currency invoice still shows what
+  // it's worth to the freelancer. Shown only when the currencies differ and a
+  // rate exists — same-currency or unrated pairs render nothing extra.
+  const home = await homeCurrency(supabase, userId)
+  const docCurrency = normalizeCurrency(invoice.currency)
+  const [totalHome, balanceHome] =
+    home !== docCurrency
+      ? await Promise.all([
+          convertAmount(supabase, invoice.total, docCurrency, home),
+          convertAmount(supabase, invoice.balance, docCurrency, home),
+        ])
+      : [null, null]
 
   const canVoid = invoice.baseStatus !== 'void' && invoice.status !== 'paid'
   const hasEmail = Boolean(invoice.client?.email)
@@ -193,6 +208,11 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                 <dd className={`${display.className} tabular-nums`}>{money(invoice.balance, invoice.currency)}</dd>
               </div>
             </dl>
+            {totalHome !== null && balanceHome !== null && (
+              <p className="mt-2 text-xs text-ink-3">
+                ≈ {money(totalHome, home)} total · {money(balanceHome, home)} balance in {home}
+              </p>
+            )}
             {invoice.sentAt && (
               <p className="mt-3 border-t border-line pt-3 text-xs text-ink-3">
                 Last sent {formatDateTime(invoice.sentAt)}

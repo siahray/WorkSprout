@@ -11,7 +11,8 @@ import { coerceTaxes, extractLateFee, round2, taxTotal } from '@/lib/tax'
 import { emailConfigured, sendEmail } from '@/lib/email'
 import { claimError } from '@/lib/payment-methods'
 import { insertInvoiceDraft } from '@/lib/invoice-draft'
-import { isCurrency } from '@/lib/currency'
+import { isCurrency, normalizeCurrency } from '@/lib/currency'
+import { fxRate } from '@/lib/fx'
 import { isFixedRateProject } from '@/lib/fixed-rate'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
 import { renderInvoiceEmail } from '@/lib/invoice-email'
@@ -64,18 +65,34 @@ export async function createInvoice(_prev: FormState, formData: FormData): Promi
   const userId = data?.claims?.sub
   if (!userId) return { error: 'Your session expired — sign in again.' }
 
-  const { data: client } = await supabase.from('clients').select('id, archived_at').eq('id', clientId).maybeSingle()
+  const { data: client } = await supabase.from('clients').select('id, archived_at, currency').eq('id', clientId).maybeSingle()
   if (!client) return { error: 'That client could not be found.' }
   // The picker hides archived clients; this catches stale tabs and crafted
   // requests. Billing an archived client's existing draft is fine — that goes
   // through updateInvoice, which allows the client the invoice already has.
   if (client.archived_at) return { error: 'That client is archived — restore them first.' }
 
+  // Project hourly rates are denominated in the client's currency. When the
+  // invoice bills in a different currency, time lines convert through the FX
+  // cache — the same conversion the form showed — so stored amounts agree.
+  const clientCurrency = normalizeCurrency(client.currency)
+  const invoiceCurrency = normalizeCurrency(currency ?? client.currency)
+
   const { data: profile } = await supabase.from('profiles').select('taxes').eq('id', userId).maybeSingle()
   const taxes = coerceTaxes(profile?.taxes)
 
   // --- Time lines: recompute from the real entries so amounts cannot be spoofed.
   const timeLines = lines.filter((l): l is TimeLine => l.kind === 'time')
+
+  let timeFxRate: number | null = null
+  if (clientCurrency !== invoiceCurrency && timeLines.length > 0) {
+    timeFxRate = await fxRate(supabase, clientCurrency, invoiceCurrency)
+    if (timeFxRate === null) {
+      return {
+        error: `No exchange rate is available for ${clientCurrency} → ${invoiceCurrency} — bill in ${clientCurrency} or try again later.`,
+      }
+    }
+  }
   const allEntryIds = timeLines.flatMap((l) =>
     Array.isArray(l.entry_ids) ? l.entry_ids.filter((id): id is string => typeof id === 'string' && isUuid(id)) : []
   )
@@ -129,7 +146,7 @@ export async function createInvoice(_prev: FormState, formData: FormData): Promi
     items.push({
       description: line.description,
       quantity,
-      unit_rate: round2(line.rate),
+      unit_rate: round2(line.rate * (timeFxRate ?? 1)),
     })
     linkedEntryIds.push(...line.entryIds)
   }

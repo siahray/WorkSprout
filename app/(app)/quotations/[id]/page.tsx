@@ -7,6 +7,8 @@ import { ConfirmAction } from '@/components/ui/confirm-action'
 import { QuotationDocument } from '@/components/quotation-document'
 import { fetchQuotationSnapshot } from '@/lib/quotation'
 import { formatDate, formatDateTime, money } from '@/lib/format'
+import { convertAmount, homeCurrency } from '@/lib/fx'
+import { normalizeCurrency } from '@/lib/currency'
 import { btnDanger, btnGhost, btnMango, btnPrimary, btnSecondary, card, focus } from '@/lib/ui'
 import { convertQuotationToInvoice, deleteQuotation, setQuotationStatus } from '../actions'
 import { isUuid } from '@/lib/validation'
@@ -30,6 +32,14 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
   const canEdit = quote.status === 'draft' || quote.status === 'sent'
   const isDraft = quote.status === 'draft'
   const isSent = quote.status === 'sent'
+  const hasEmail = Boolean(quote.client?.email)
+
+  // Home-currency equivalent for foreign-currency quotes — same rule as the
+  // invoice page: only when currencies differ and a rate exists.
+  const home = await homeCurrency(supabase, userId)
+  const docCurrency = normalizeCurrency(quote.currency)
+  const totalHome =
+    home !== docCurrency ? await convertAmount(supabase, quote.total, docCurrency, home) : null
 
   return (
     <>
@@ -127,6 +137,9 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
                 </div>
               )}
             </dl>
+            {totalHome !== null && (
+              <p className="mt-2 text-xs text-ink-3">≈ {money(totalHome, home)} in {home}</p>
+            )}
             {quote.status === 'sent' && quote.sentAt && (
               <p className="mt-3 border-t border-line pt-3 text-xs text-ink-3">
                 Marked sent {formatDateTime(quote.sentAt)}

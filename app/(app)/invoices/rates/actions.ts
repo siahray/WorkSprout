@@ -4,7 +4,7 @@ import { logError } from '@/lib/log'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { convertAmount } from '@/lib/fx'
+import { convertAmount, fxRate } from '@/lib/fx'
 import { isCurrency, normalizeCurrency } from '@/lib/currency'
 import { parseInclusionsField, normalizeRateUnit } from '@/lib/service-rates'
 import { isUuid, money, optionalText, text, type FormState } from '@/lib/validation'
@@ -168,4 +168,29 @@ export async function convertServiceRate(
     return { ok: false, error: 'No exchange rate is available for that currency pair right now.' }
   }
   return { ok: true, unit_rate: converted }
+}
+
+// Convert a batch of amounts between currencies with a single rate lookup —
+// used when a form's currency changes and every existing line must follow.
+export async function convertAmounts(
+  from: string,
+  to: string,
+  amounts: number[],
+): Promise<{ ok: true; amounts: number[] } | { ok: false; error: string }> {
+  if (!isCurrency(from) || !isCurrency(to)) {
+    return { ok: false, error: 'Choose a valid currency.' }
+  }
+  const source = normalizeCurrency(from)
+  const target = normalizeCurrency(to)
+  if (source === target) return { ok: true, amounts }
+  if (amounts.length === 0 || amounts.some((a) => !Number.isFinite(a))) {
+    return { ok: false, error: 'Those amounts could not be read.' }
+  }
+
+  const supabase = await createClient()
+  const rate = await fxRate(supabase, source, target)
+  if (rate === null) {
+    return { ok: false, error: `No exchange rate is available for ${source} → ${target} right now.` }
+  }
+  return { ok: true, amounts: amounts.map((a) => Math.round(a * rate * 100) / 100) }
 }
