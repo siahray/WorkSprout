@@ -24,6 +24,8 @@ import { Collapsible } from '@/components/ui/collapsible'
 import { PhaseCard } from '../phase-card'
 import { RevisionPanel, type RevisionCommentRow, type RevisionRow } from './revision-panel'
 import { decimalHours, formatDate, hoursFromMinutes, manilaToday, money } from '@/lib/format'
+import { convertAmount, homeCurrency } from '@/lib/fx'
+import { normalizeCurrency } from '@/lib/currency'
 import { rateInclusions } from '@/lib/service-rates'
 import { btnPrimary, btnSecondary, btnDanger, card, focus, menuItem, tableHead, th, rowHover } from '@/lib/ui'
 import type { Attachment } from '@/lib/attachments'
@@ -385,6 +387,16 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   const tasksDone = tasks.filter((t) => t.status === 'done').length
   const clientCurrency = project.client?.currency ?? 'PHP'
 
+  // Home-currency equivalent of the unbilled value, so foreign-client work
+  // still shows what it's worth to the freelancer. Only rendered when the
+  // currencies differ and a rate exists.
+  const home = await homeCurrency(supabase, claimsData.claims.sub as string)
+  const docCurrency = normalizeCurrency(clientCurrency)
+  const unbilledHome =
+    unbilledValue != null && home !== docCurrency
+      ? await convertAmount(supabase, unbilledValue, docCurrency, home)
+      : null
+
   const unbilledHint = [
     hourlyRate != null ? `At ${money(hourlyRate, clientCurrency)}/hr` : null,
     fixedRate != null ? `Fixed ${money(fixedRate, clientCurrency)}` : null,
@@ -467,25 +479,13 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         >
           Save as Template
         </ConfirmAction>
-        {downPayment ? (
+        {project.client && (
           <Link
-            href={`/invoices/${downPayment.id}`}
+            href={`/quotations/new?client_id=${project.client.id}&project_id=${id}`}
             className={`${btnSecondary} ${focus}`}
-            title="A down payment invoice already exists for this project"
           >
-            Down payment · {downPayment.number}
+            New Quotation
           </Link>
-        ) : (
-          downPaymentBase != null &&
-          downPaymentBase > 0 &&
-          project.client && (
-            <DownPaymentDialog
-              projectId={id}
-              projectName={project.name}
-              baseAmount={downPaymentBase}
-              currency={clientCurrency}
-            />
-          )
         )}
         <Link href={`/invoices/new?project_id=${id}`} className={`${btnPrimary} ${focus}`}>
           New Invoice
@@ -501,8 +501,13 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
           label="Unbilled Value"
           value={unbilledValue != null ? money(unbilledValue, clientCurrency) : '—'}
           hint={
-            unbilledHint ||
-            (hourlyRate == null && fixedRate == null ? 'No rate set on this project.' : undefined)
+            [
+              unbilledHint ||
+                (hourlyRate == null && fixedRate == null ? 'No rate set on this project.' : null),
+              unbilledHome != null ? `≈ ${money(unbilledHome, home)}` : null,
+            ]
+              .filter(Boolean)
+              .join(' · ') || undefined
           }
         />
         <Stat label="Tasks Done" value={`${tasksDone}/${tasks.length}`} />

@@ -9,6 +9,7 @@ import { taxLines, type Tax } from '@/lib/tax'
 import { alertError, btnSecondary, card, focus, input } from '@/lib/ui'
 import { formatPercent, money } from '@/lib/format'
 import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
+import { convertAmounts } from '../../rates/actions'
 import { display } from '@/lib/fonts'
 import type { FormState } from '@/lib/validation'
 
@@ -44,6 +45,8 @@ export function InvoiceEditor({
 }) {
   const [state, formAction, pending] = useActionState(updateInvoice, {} as FormState)
   const [currency, setCurrency] = useState(() => normalizeCurrency(invoice.currency))
+  const [currencyBusy, setCurrencyBusy] = useState(false)
+  const [currencyError, setCurrencyError] = useState<string | null>(null)
   const fmt = (value: number | string | null | undefined) => money(value, currency)
 
   const [lines, setLines] = useState<Line[]>(() =>
@@ -65,6 +68,39 @@ export function InvoiceEditor({
 
   function removeLine(id: string) {
     setLines((prev) => prev.filter((line) => line.id !== id))
+  }
+
+  // Lines are denominated in `currency`; switching reprices them all through
+  // the FX cache. No rate → the switch is refused rather than mixing currencies.
+  async function applyCurrency(next: string) {
+    const target = normalizeCurrency(next)
+    if (target === currency) {
+      setCurrency(target)
+      return
+    }
+    const hasLines = lines.some((line) => line.unit_rate.trim() !== '')
+    if (!hasLines) {
+      setCurrency(target)
+      return
+    }
+    const amounts = lines.map((line) => {
+      const rate = line.unit_rate.trim() === '' ? NaN : Number(line.unit_rate)
+      return Number.isFinite(rate) ? rate : 0
+    })
+    setCurrencyBusy(true)
+    const result = await convertAmounts(currency, target, amounts)
+    setCurrencyBusy(false)
+    if (!result.ok) {
+      setCurrencyError(result.error)
+      return
+    }
+    setLines((ls) =>
+      ls.map((line, i) =>
+        line.unit_rate.trim() === '' ? line : { ...line, unit_rate: String(result.amounts[i]) },
+      ),
+    )
+    setCurrency(target)
+    setCurrencyError(null)
   }
 
   const subtotal = round2(
@@ -136,12 +172,13 @@ export function InvoiceEditor({
           <Field label="Due date" htmlFor="due_date" hint="Optional">
             <input id="due_date" name="due_date" type="date" defaultValue={invoice.dueDate ?? ''} className={input} />
           </Field>
-          <Field label="Currency" htmlFor="currency">
+          <Field label="Currency" htmlFor="currency" hint="Switching reprices every line">
             <select
               id="currency"
               name="currency"
               value={currency}
-              onChange={(event) => setCurrency(normalizeCurrency(event.target.value))}
+              onChange={(event) => void applyCurrency(event.target.value)}
+              disabled={currencyBusy}
               className={input}
             >
               {CURRENCIES.map((code) => (
@@ -249,6 +286,11 @@ export function InvoiceEditor({
           </div>
         </dl>
 
+        {currencyError && (
+          <p role="alert" className={alertError}>
+            {currencyError}
+          </p>
+        )}
         {state.error && (
           <p role="alert" className={alertError}>
             {state.error}

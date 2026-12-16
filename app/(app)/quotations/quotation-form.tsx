@@ -11,7 +11,7 @@ import { alertError, btnSecondary, card, focus, input } from '@/lib/ui'
 import { formatPercent, money, nowDateInput } from '@/lib/format'
 import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
 import { normalizeRateUnit, rateInclusions } from '@/lib/service-rates'
-import { convertServiceRate } from '../invoices/rates/actions'
+import { convertAmounts, convertServiceRate } from '../invoices/rates/actions'
 import { display } from '@/lib/fonts'
 
 export type QuotationRate = {
@@ -87,6 +87,7 @@ export function QuotationForm({
   const [ratePick, setRatePick] = useState('')
   const [rateBusy, setRateBusy] = useState(false)
   const [rateError, setRateError] = useState<string | null>(null)
+  const [currencyBusy, setCurrencyBusy] = useState(false)
   const activeTaxes = initial?.taxes ?? taxes
 
   const clientProjects = projects.filter((p) => p.client_id === clientId)
@@ -113,11 +114,45 @@ export function QuotationForm({
       })),
   )
 
+  // Every line is denominated in `currency`. Switching currency — via the
+  // picker or by changing client — reprices them all through the FX cache.
+  // When no rate exists the switch is refused rather than mixing currencies.
+  async function applyCurrency(next: string) {
+    const target = normalizeCurrency(next)
+    if (target === currency) {
+      setCurrency(target)
+      return
+    }
+    const hasLines = lines.some((line) => line.unit_rate.trim() !== '')
+    if (!hasLines) {
+      setCurrency(target)
+      return
+    }
+    const amounts = lines.map((line) => {
+      const rate = line.unit_rate.trim() === '' ? NaN : Number(line.unit_rate)
+      return Number.isFinite(rate) ? rate : 0
+    })
+    setCurrencyBusy(true)
+    const result = await convertAmounts(currency, target, amounts)
+    setCurrencyBusy(false)
+    if (!result.ok) {
+      setRateError(result.error)
+      return
+    }
+    setLines((ls) =>
+      ls.map((line, i) =>
+        line.unit_rate.trim() === '' ? line : { ...line, unit_rate: String(result.amounts[i]) },
+      ),
+    )
+    setCurrency(target)
+    setRateError(null)
+  }
+
   function changeClient(id: string) {
     setClientId(id)
     setProjectId('')
     const client = clients.find((c) => c.id === id)
-    if (client) setCurrency(normalizeCurrency(client.currency))
+    if (client) void applyCurrency(normalizeCurrency(client.currency))
   }
 
   function addLine() {
@@ -223,12 +258,13 @@ export function QuotationForm({
           <Field label="Valid Until" htmlFor="valid_until" hint="Optional">
             <input id="valid_until" name="valid_until" type="date" defaultValue={initial?.validUntil ?? ''} className={input} />
           </Field>
-          <Field label="Currency" htmlFor="currency" hint="Defaults to the client's">
+          <Field label="Currency" htmlFor="currency" hint="Defaults to the client's — switching reprices every line">
             <select
               id="currency"
               name="currency"
               value={currency}
-              onChange={(event) => setCurrency(normalizeCurrency(event.target.value))}
+              onChange={(event) => void applyCurrency(event.target.value)}
+              disabled={currencyBusy}
               className={input}
             >
               {CURRENCIES.map((code) => (

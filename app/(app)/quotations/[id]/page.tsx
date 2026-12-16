@@ -8,8 +8,11 @@ import { ConfirmAction } from '@/components/ui/confirm-action'
 import { QuotationDocument } from '@/components/quotation-document'
 import { fetchQuotationSnapshot } from '@/lib/quotation'
 import { formatDate, formatDateTime, money } from '@/lib/format'
+import { convertAmount, homeCurrency } from '@/lib/fx'
+import { normalizeCurrency } from '@/lib/currency'
 import { btnDanger, btnGhost, btnMango, btnPrimary, btnSecondary, card, focus } from '@/lib/ui'
-import { convertQuotationToInvoice, deleteQuotation, setQuotationStatus } from '../actions'
+import { convertQuotationToInvoice, deleteQuotation, sendQuotation, setQuotationStatus } from '../actions'
+import { createRecurringFromQuotation } from '../../invoices/recurring/actions'
 import { isUuid } from '@/lib/validation'
 
 export const metadata: Metadata = {
@@ -31,6 +34,14 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
   const canEdit = quote.status === 'draft' || quote.status === 'sent'
   const isDraft = quote.status === 'draft'
   const isSent = quote.status === 'sent'
+  const hasEmail = Boolean(quote.client?.email)
+
+  // Home-currency equivalent for foreign-currency quotes — same rule as the
+  // invoice page: only when currencies differ and a rate exists.
+  const home = await homeCurrency(supabase, userId)
+  const docCurrency = normalizeCurrency(quote.currency)
+  const totalHome =
+    home !== docCurrency ? await convertAmount(supabase, quote.total, docCurrency, home) : null
 
   return (
     <>
@@ -54,7 +65,21 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
             Edit
           </Link>
         )}
-        {isDraft && (
+        {isDraft && hasEmail && (
+          <ConfirmAction
+            action={sendQuotation}
+            id={id}
+            tone="confirm"
+            title="Send quotation?"
+            confirmLabel="Send quotation"
+            message={`Email quotation ${quote.number} to ${quote.client?.email}? A PDF copy is attached — it can't be unsent.`}
+            pendingText="Sending…"
+            className={`${btnPrimary} ${focus}`}
+          >
+            Send Quotation
+          </ConfirmAction>
+        )}
+        {isDraft && !hasEmail && (
           <ConfirmAction
             action={setQuotationStatus}
             id={id}
@@ -79,6 +104,20 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
             Waiting on {quote.client?.name ?? 'the client'}&rsquo;s answer.
             {quote.sentAt ? ` Sent ${formatDateTime(quote.sentAt)}.` : ''}
           </p>
+          {hasEmail && (
+            <ConfirmAction
+              action={sendQuotation}
+              id={id}
+              tone="confirm"
+              title="Resend quotation?"
+              confirmLabel="Resend"
+              message={`Email quotation ${quote.number} to ${quote.client?.email} again? A fresh PDF copy is attached.`}
+              pendingText="Sending…"
+              className={`${btnSecondary} px-3! py-1.5! text-xs`}
+            >
+              Resend
+            </ConfirmAction>
+          )}
           <ConfirmAction
             action={setQuotationStatus}
             id={id}
@@ -129,6 +168,9 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
                 </div>
               )}
             </dl>
+            {totalHome !== null && (
+              <p className="mt-2 text-xs text-ink-3">≈ {money(totalHome, home)} in {home}</p>
+            )}
             {quote.status === 'sent' && quote.sentAt && (
               <p className="mt-3 border-t border-line pt-3 text-xs text-ink-3">
                 Marked sent {formatDateTime(quote.sentAt)}
@@ -174,6 +216,19 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
           <section className={`${card} p-5`}>
             <h2 className="text-sm font-semibold text-ink-2">Actions</h2>
             <div className="mt-3 flex flex-col gap-2">
+              {(quote.status === 'accepted' || quote.status === 'converted') && (
+                <ConfirmAction
+                  action={createRecurringFromQuotation}
+                  id={id}
+                  tone="confirm"
+                  title="Make this recurring?"
+                  confirmLabel="Create template"
+                  message={`Create a monthly recurring template from ${quote.number}'s lines? It first drafts tomorrow, then each month — edit or pause it under Invoices → Recurring.`}
+                  className={`${btnSecondary} w-full justify-center ${focus}`}
+                >
+                  Make recurring
+                </ConfirmAction>
+              )}
               {quote.status === 'accepted' && !quote.invoiceId && (
                 <ConfirmAction
                   action={convertQuotationToInvoice}

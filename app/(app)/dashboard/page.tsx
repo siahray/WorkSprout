@@ -157,8 +157,8 @@ export default async function DashboardPage() {
     currency: string | null
   }[]
 
-  // Money aggregates are bucketed per currency, then either shown in that
-  // currency or converted to the workspace home currency — never summed raw.
+  // Money aggregates are bucketed per currency and shown with their own
+  // symbols — never summed raw across currencies.
   const home = await homeCurrency(supabase, userId)
 
   const outstandingParts = invoices

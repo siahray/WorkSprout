@@ -7,7 +7,7 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { ConfirmSubmit } from '@/components/ui/confirm-submit'
 import { RecurringForm, type RecurringDefaults, type RecurringRate } from './recurring-form'
-import { deleteRecurringInvoice, setRecurringStatus } from './actions'
+import { deleteRecurringInvoice, runRecurringNow, setRecurringStatus } from './actions'
 import { formatDate, money } from '@/lib/format'
 import {
   btnDanger,
@@ -55,6 +55,34 @@ function StatusToggle({ id, status }: { id: string; status: string }) {
   )
 }
 
+function RunNowButton({ id }: { id: string }) {
+  const [state, formAction] = useActionState(runRecurringNow, {})
+  return (
+    <form action={formAction} className="inline">
+      <input type="hidden" name="id" value={id} />
+      <ConfirmSubmit
+        title="Draft invoice now?"
+        tone="confirm"
+        message="Create a draft invoice from this template right away — the schedule doesn't move. You can review and send it under Invoices."
+        pendingText="Drafting…"
+        className={`${btnSecondary} px-2.5! py-1! text-xs`}
+      >
+        Run now
+      </ConfirmSubmit>
+      {state.error && (
+        <span role="alert" className="block text-xs font-medium text-danger">
+          {state.error}
+        </span>
+      )}
+      {state.ok && (
+        <span role="status" className="block text-xs font-medium text-sprout-deep">
+          {state.ok}
+        </span>
+      )}
+    </form>
+  )
+}
+
 export function RecurringManager({
   templates,
   clients,
@@ -73,8 +101,8 @@ export function RecurringManager({
       <PageHeader
         back={<BackLink href="/invoices" label="Invoices" />}
         eyebrow="Invoices"
-        title="Recurring Invoices"
-        description="Templates that draft an invoice on a schedule — drafts only; you always review and send."
+        title="Recurring invoices"
+        description="Templates that draft an invoice on a schedule — review and send each one, or switch a template to auto-send."
       >
         {editing === null && (
           <button
@@ -158,6 +186,9 @@ export function RecurringManager({
                         />
                         {t.status === 'active' ? 'Active' : 'Paused'}
                       </span>
+                      {t.autoSend && (
+                        <span className="ml-1.5 text-[11px] font-medium text-ink-3">auto-send</span>
+                      )}
                     </td>
                     <td className="px-5 py-3.5">
                       <div className="flex justify-end gap-2">
@@ -168,6 +199,7 @@ export function RecurringManager({
                         >
                           Edit
                         </button>
+                        <RunNowButton id={t.id} />
                         <StatusToggle id={t.id} status={t.status} />
                         <ConfirmAction
                           action={deleteRecurringInvoice}

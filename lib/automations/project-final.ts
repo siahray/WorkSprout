@@ -3,9 +3,10 @@
 // (automation_period = project-final:{id}). The project itself is never
 // touched: no auto-archive, no status change.
 //
-// Fixed-price projects bill their fixed_rate exactly once, and their tracked
-// time never becomes an hourly line. Hourly projects need unbilled billable
-// time before they get a draft.
+// Fixed-price projects bill the remainder of their fixed_rate — progress
+// invoices and manual bills already covered their shares — exactly once, and
+// their tracked time never becomes an hourly line. Hourly projects need
+// unbilled billable time before they get a draft.
 
 import type { Job } from '@/lib/jobs/runner'
 import { createNotification } from '@/lib/notifications'
@@ -99,18 +100,25 @@ export const projectFinalJob: Job = {
     const linkedEntryIds: string[] = []
 
     if (fixedRate > 0) {
-      // Bill the fixed fee only if no live invoice already covers this project.
-      // Time on a fixed project is never billed by the hour, so no fallback.
-      const { count } = await admin
+      // Bill only what's left of the fee: progress-billing drafts and manual
+      // invoices on the project already covered their shares. Time on a fixed
+      // project is never billed by the hour, so no fallback.
+      const { data: prior, error: priorError } = await admin
         .from('invoices')
-        .select('id', { count: 'exact', head: true })
+        .select('subtotal')
         .eq('project_id', projectId)
         .neq('status', 'void')
-      if ((count ?? 0) === 0) {
+      if (priorError) throw new Error(`load prior invoices: ${priorError.message}`)
+      const billed = ((prior ?? []) as { subtotal: number | string }[]).reduce(
+        (sum, row) => sum + Number(row.subtotal ?? 0),
+        0,
+      )
+      const remaining = round2(fixedRate - billed)
+      if (remaining > 0) {
         items.push({
-          description: `${project.name} — fixed price`,
+          description: `${project.name} — fixed price${billed > 0 ? ' — balance' : ''}`,
           quantity: 1,
-          unit_rate: round2(fixedRate),
+          unit_rate: remaining,
         })
       }
     } else {

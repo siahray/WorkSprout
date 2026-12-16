@@ -12,7 +12,7 @@ import { decimalHours, formatPercent, money, nowDateInput } from '@/lib/format'
 import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
 import { describeRateLine, extraRevisionUnitRate, normalizeRateUnit } from '@/lib/service-rates'
 import { isFixedRateProject } from '@/lib/fixed-rate'
-import { convertServiceRate } from './rates/actions'
+import { convertAmounts, convertServiceRate } from './rates/actions'
 import { useSubmissionKey } from '@/lib/use-submission-key'
 import { display } from '@/lib/fonts'
 
@@ -86,8 +86,40 @@ export function InvoiceBuilder({
   const [ratePick, setRatePick] = useState('')
   const [rateBusy, setRateBusy] = useState(false)
   const [rateError, setRateError] = useState<string | null>(null)
+  const [currencyBusy, setCurrencyBusy] = useState(false)
+  // Unbilled-time rates are the projects' hourly_rate, denominated in the
+  // client's currency. When the invoice currency differs, these hold the
+  // converted per-hour rates so the display matches what the server bills.
+  const [timeFx, setTimeFx] = useState<Record<string, number>>({})
 
   const clientProjects = projects.filter((p) => p.client_id === clientId)
+
+  // Unbilled-time rates are the projects' hourly_rate, denominated in the
+  // client's currency. When the invoice currency differs, convert them for
+  // display — the server applies the same conversion when it prices the
+  // lines, so what the user sees is what gets stored. Covers every group of
+  // the client so switching projects needs no refetch.
+  async function refreshTimeFx(docCurrency: string, forClientId: string) {
+    const source = normalizeCurrency(clients.find((c) => c.id === forClientId)?.currency)
+    const groups = unbilled.filter((g) => g.clientId === forClientId)
+    const rawRates = [...new Set(groups.map((g) => g.rate).filter((r): r is number => r != null))]
+    if (docCurrency === source || rawRates.length === 0) {
+      setTimeFx({})
+      return
+    }
+    const result = await convertAmounts(source, docCurrency, rawRates)
+    if (!result.ok) {
+      setTimeFx({})
+      setRateError(result.error)
+      return
+    }
+    const converted = new Map(rawRates.map((rate, i) => [rate, result.amounts[i]]))
+    setTimeFx(
+      Object.fromEntries(
+        groups.flatMap((g) => (g.rate != null ? [[g.key, converted.get(g.rate) ?? g.rate]] : [])),
+      ),
+    )
+  }
   const fixedProjects = clientProjects.filter(
     (p) => isFixedRateProject(p) && (!projectId || p.id === projectId)
   )
@@ -97,9 +129,10 @@ export function InvoiceBuilder({
   )
 
   const timeLines = visibleGroups.filter((g) => selected[g.key])
+  const timeRate = (g: UnbilledGroup) => timeFx[g.key] ?? g.rate
 
   const timeSum = timeLines.reduce(
-    (sum, g) => sum + round2(decimalHours(g.minutes) * (g.rate ?? 0)),
+    (sum, g) => sum + round2(decimalHours(g.minutes) * (timeRate(g) ?? 0)),
     0
   )
   const manualSum = manual.reduce((sum, line) => {
@@ -130,11 +163,42 @@ export function InvoiceBuilder({
       })),
   ])
 
+  // Every line on the form is denominated in `currency`. Switching currency —
+  // via the picker or by changing client — reprices them all through the FX
+  // cache so amounts, subtotal and taxes stay in one currency. When no rate
+  // exists the switch is refused with an error rather than mixing currencies.
+  async function applyCurrency(next: string, forClientId = clientId) {
+    const target = normalizeCurrency(next)
+    if (target === currency && forClientId === clientId) return
+    const amounts = manual.map((line) => {
+      const rate = line.unit_rate.trim() === '' ? NaN : Number(line.unit_rate)
+      return Number.isFinite(rate) ? rate : 0
+    })
+    const hasLines = manual.some((line) => line.unit_rate.trim() !== '')
+    if (hasLines && target !== currency) {
+      setCurrencyBusy(true)
+      const result = await convertAmounts(currency, target, amounts)
+      setCurrencyBusy(false)
+      if (!result.ok) {
+        setRateError(result.error)
+        return
+      }
+      setManual((lines) =>
+        lines.map((line, i) =>
+          line.unit_rate.trim() === '' ? line : { ...line, unit_rate: String(result.amounts[i]) },
+        ),
+      )
+    }
+    setCurrency(target)
+    setRateError(null)
+    void refreshTimeFx(target, forClientId)
+  }
+
   function changeClient(id: string) {
     setClientId(id)
     setProjectId('')
     const client = clients.find((c) => c.id === id)
-    if (client) setCurrency(normalizeCurrency(client.currency))
+    if (client) void applyCurrency(normalizeCurrency(client.currency), id)
     setSelected((prev) => {
       const next = { ...prev }
       for (const g of unbilled) next[g.key] = g.clientId === id
@@ -159,19 +223,38 @@ export function InvoiceBuilder({
 
   function addFixedFee(project: { name: string; fixed_rate?: number | string | null }) {
     const description = `${project.name} — fixed price`
-    setManual((lines) =>
-      lines.some((line) => line.description === description)
-        ? lines
-        : [
-            ...lines,
-            {
-              id: crypto.randomUUID(),
-              description,
-              quantity: '1',
-              unit_rate: String(Number(project.fixed_rate ?? 0)),
-            },
-          ]
+    const push = (unitRate: number) =>
+      setManual((lines) =>
+        lines.some((line) => line.description === description)
+          ? lines
+          : [
+              ...lines,
+              {
+                id: crypto.randomUUID(),
+                description,
+                quantity: '1',
+                unit_rate: String(unitRate),
+              },
+            ]
+      )
+    const fixed = Number(project.fixed_rate ?? 0)
+    // fixed_rate is denominated in the client's currency — convert when the
+    // invoice bills in a different one.
+    if (normalizeCurrency(clients.find((c) => c.id === clientId)?.currency) === currency) {
+      push(fixed)
+      return
+    }
+    setRateBusy(true)
+    void convertAmounts(
+      normalizeCurrency(clients.find((c) => c.id === clientId)?.currency),
+      currency,
+      [fixed],
     )
+      .then((result) => {
+        if (result.ok) push(result.amounts[0])
+        else setRateError(result.error)
+      })
+      .finally(() => setRateBusy(false))
   }
 
   function removeManual(id: string) {
@@ -282,12 +365,13 @@ export function InvoiceBuilder({
           <Field label="Due Date" htmlFor="due_date" hint="Optional">
             <input id="due_date" name="due_date" type="date" className={input} />
           </Field>
-          <Field label="Currency" htmlFor="currency" hint="Defaults to the client's">
+          <Field label="Currency" htmlFor="currency" hint="Defaults to the client's — switching reprices every line">
             <select
               id="currency"
               name="currency"
               value={currency}
-              onChange={(event) => setCurrency(normalizeCurrency(event.target.value))}
+              onChange={(event) => void applyCurrency(event.target.value)}
+              disabled={currencyBusy}
               className={input}
             >
               {CURRENCIES.map((code) => (
@@ -372,11 +456,11 @@ export function InvoiceBuilder({
                 <span className="text-right text-sm tabular-nums text-ink-2">
                   {decimalHours(g.minutes).toFixed(2)} h
                   <span className="block text-xs text-ink-3">
-                    {g.rate != null ? `${fmt(g.rate)}/hr` : 'No rate'}
+                    {timeRate(g) != null ? `${fmt(timeRate(g))}/hr` : 'No rate'}
                   </span>
                 </span>
                 <span className="w-24 text-right text-sm font-semibold tabular-nums">
-                  {fmt(decimalHours(g.minutes) * (g.rate ?? 0))}
+                  {fmt(decimalHours(g.minutes) * (timeRate(g) ?? 0))}
                 </span>
               </label>
             ))}
