@@ -149,6 +149,18 @@ export const WEBHOOK_EVENT_GROUPS: readonly WebhookEventGroup[] = [
     ],
   },
   {
+    label: 'Quotations',
+    events: [
+      { value: 'quotation.created', label: 'Quotation created' },
+      { value: 'quotation.sent', label: 'Quotation sent to client' },
+      { value: 'quotation.accepted', label: 'Quotation accepted' },
+      { value: 'quotation.declined', label: 'Quotation declined' },
+      { value: 'quotation.converted', label: 'Quotation converted to invoice' },
+      { value: 'quotation.updated', label: 'Quotation updated' },
+      { value: 'quotation.deleted', label: 'Quotation deleted' },
+    ],
+  },
+  {
     label: 'Projects & tasks',
     events: [
       { value: 'project.created', label: 'Project created' },

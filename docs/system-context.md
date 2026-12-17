@@ -25,8 +25,10 @@ for the work and the money, without the enterprise bloat.
   (`profiles.currency`), each client/invoice/quotation/expense/rate carries its
   own (`lib/currency.ts`, 20 ISO codes). Mixed-currency totals aggregate via
   `lib/fx.ts` — Frankfurter (ECB) rates with an open.er-api.com fallback for
-  non-ECB currencies, cached daily in `fx_rates` — and fall back to honest
-  per-currency labels when no rate exists.
+  non-ECB currencies, cached daily in `fx_rates` — and totals display with
+  each currency's own symbol. Home currency drives *computations* (reports,
+  margin, `≈` hints) and, on change, re-denominates every record still in the
+  old currency at today's rate (`lib/currency-migration.ts`).
 - **Timezone: Asia/Manila.** Timer days, cron windows, invoice cadence, and
   "today" all resolve to Manila.
 - One freelancer account owns its data. Clients do not have accounts; they get
@@ -123,10 +125,22 @@ Vercel cron ──> /api/cron (CRON_SECRET) ──> lib/jobs/runner.ts ──> p
 - Public invoice page `/i/<token>` with QR payment methods, pay-proof upload,
   and a visible claim status.
 - Rotatable public link (share/copy/rotate).
-- **Recurring invoice templates** at `/invoices/recurring` (draft-only).
+- **Recurring invoice templates** at `/invoices/recurring` — scheduled
+  drafts, per-template opt-in auto-send, manual "Run now", and "Make
+  recurring" shortcuts from any invoice or accepted quotation.
 - Dunning ladder at 3/7/14 days overdue: client email + freelancer
   notification, at most one per step.
-- **Not built:** credit notes, partial void, deposits/retainers, multi-currency.
+- **Not built:** credit notes, partial void, deposits/retainers.
+
+### Quotations
+- Draft → sent → accepted/declined/converted lifecycle at `/quotations`,
+  emailed with a PDF and a portal deep link when the client has a hub.
+- Convert-to-invoice preserves lines, taxes and notes; rate-card prices
+  FX-convert into the quote's currency.
+- Automation: unanswered sent quotes get a follow-up nudge after N days
+  (`quoteFollowup` pref); accepted quotes auto-create a linked project when
+  none exists (`quoteAutoProject` pref).
+- Lifecycle events feed outbound webhooks (`quotation.sent`, `.accepted`, …).
 
 ### Payments, payment methods & claims
 - Payment methods with category, label, account details, and QR uploads.
@@ -200,11 +214,18 @@ email that already went out.
 - Timer auto-stop, completed-call follow-up to-do.
 - Draft invoice from unbilled time, on a **per-user cadence**
   (off/daily/weekly/biweekly/monthly).
-- Finished project → final draft invoice.
-- Recurring invoice templates.
-- Overdue invoice ladder, call reminders, daily brief.
+- Finished project → final draft invoice for the *remaining* fixed fee.
+- Fixed-price projects → progress draft each time a phase's tasks all
+  complete (`progressBilling` pref, capped at the unbilled balance).
+- Recurring invoice templates (opt-in auto-send per template + user pref).
+- Sent quotations unanswered past N days → follow-up email
+  (`quoteFollowup`/`quoteFollowupDays` prefs); accepted quotations
+  auto-create a project (`quoteAutoProject` pref).
+- Overdue invoice ladder, payment bumps, call reminders, daily brief.
 - **Hard rule: automations create drafts and notifications. They never send
-  money-related email or mutate issued invoices.** Sending stays manual.
+  invoices or mutate issued documents** — the only exceptions are opt-in:
+  recurring auto-send (template flag + user pref) and the quotation
+  follow-up nudge.
 - Every draft carries an `automation_period`, unique-indexed per user.
 - Settings → Automation exposes cadence, due days, reminders, daily brief,
   follow-ups, and auto-stop; prefs live in one JSONB column

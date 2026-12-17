@@ -88,9 +88,15 @@ The event log follows it: `events` is written by an `after insert or update or d
 - ✅ Build from unbilled time + manual lines, multi-tax, numbering, PDF, email, public link, payments, void, statuses
 - ✅ **Edit after creation** — draft invoices only, header plus line items
 - ❌ Duplicate/repeat invoice, credit notes, partial void
-- ⚠️ Recurring invoices — ✅ templates + weekly/monthly draft generation shipped (draft-only, `/invoices/recurring`); ❌ retainers, deposits, `auto_send` (stored, unused — draft-only by design)
+- ⚠️ Recurring invoices — ✅ templates + weekly/monthly draft generation (`/invoices/recurring`), per-template opt-in auto-send (gated by template flag AND the `autoSendRecurring` user pref), and a manual "Run now" per template; ❌ retainers, deposits
 - ✅ Dunning/reminder schedule — cron ladder at 3/7/14 days overdue emails the client and notifies the freelancer
-- ❌ Multi-currency (PHP hardcoded in `lib/format.ts`)
+- ✅ Multi-currency — home currency per workspace, billing currency per client/invoice/quotation/expense/rate (20 ISO codes), live FX via Frankfurter + open.er-api fallback cached daily in `fx_rates`, rate-card prices convert into document currency, home-currency re-denomination on settings change, honest per-currency labels for mixed totals
+
+### Quotations
+- ✅ Draft → sent → accepted/declined/converted lifecycle, emailed with PDF + portal deep link, convert-to-invoice preserving lines/taxes
+- ✅ Automation — unanswered sent quotes get a follow-up nudge after N days (`quoteFollowup` pref); accepted quotes auto-create a linked project when none exists (`quoteAutoProject` pref)
+- ✅ Webhook events — `quotation.created/sent/accepted/declined/converted/updated/deleted` via a dedicated trigger (`record_quotation_event`)
+- ❌ Quotation templates, versioning
 
 ### Expenses
 - ✅ Create / read / delete, 9 categories, month grouping, project linking, modal capture
@@ -526,3 +532,17 @@ emails had the same shape.
 one-time code", which was never what the flow did and is certainly not now.
 
 
+
+### Billing automation suite & multi-currency (branch `feat/billing-automation-suite`)
+
+| Change | Notes |
+|---|---|
+| Quotation email + follow-up nudges | `sendQuotation` emails a branded PDF quote with a portal deep link; the `quotation-followup` job nudges unanswered `sent` quotes after `quoteFollowupDays` (pref-gated, fires once). |
+| Quote → project on accept | `setQuotationStatus` creates and links a project when an accepted quote has none (`quoteAutoProject` pref); best-effort, never fails the status change. |
+| Recurring auto-send + run-now | Per-template `auto_send` flag AND the `autoSendRecurring` user pref both required; failures degrade to the draft-ready notification. `runRecurringNow` drafts immediately without moving the schedule; "Make recurring" seeds a template from any invoice or accepted quotation. |
+| Progress billing | `progress-billing` job drafts `fixed_rate / phases` per completed phase, capped at the remaining unbilled balance; `project-final` now bills only the remainder at completion. |
+| Focus billing card | To-dos tab surfaces overdue invoices then send-ready drafts (max 6). |
+| Multi-currency completion | Currency switch reprices every line in invoice/quotation/draft editors via `convertAmounts`; `createInvoice` converts project hourly rates client→invoice currency server-side; FX gained an open.er-api fallback for non-ECB currencies (AED/SAR/VND); `moneyLabel` shows per-currency symbols, never converts for display; home currency is for computations (reports, margin) and `≈` hints. |
+| Home-currency re-denomination | `redenominateCurrency` (`lib/currency-migration.ts`) converts every record still in the old currency when Settings → Home Currency changes — clients, projects, rate card, invoices + items/payments/claims, quotations, expenses, recurring lines. Idempotent per `from`-currency rows; runs before the profile write so retries are safe. |
+| Quotation webhook events | `record_quotation_event` trigger emits `quotation.created/sent/accepted/declined/converted/updated/deleted`; `public_token` stripped; EXECUTE revoked like the other trigger functions. |
+| FX SSRF fix | Pair rates are derived from pivot rate tables (EUR/USD) so no request URL contains user-influenced data — clears the CodeQL request-forgery alert. |
