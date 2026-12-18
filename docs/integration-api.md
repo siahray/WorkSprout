@@ -234,6 +234,26 @@ expected response. The counter is in-memory per instance, so on serverless it is
 a ceiling rather than an exact quota; it exists to stop a runaway loop, not to
 meter usage.
 
+## Currency conversion
+
+`GET /api/v1/fx?from=USD&to=PHP&amount=100` converts money at the same rates
+the app uses for home-currency totals — ECB reference fixings (Frankfurter),
+cached per Manila day, with a fallback provider for currencies the ECB does
+not publish. `amount` is optional: omit it for the pair rate alone.
+
+```json
+{ "from": "USD", "to": "PHP", "rate": 58.23, "amount": 100, "converted": 5823.0, "as_of": "2026-12-18" }
+```
+
+`rate` is units of `to` per 1 `from`; `as_of` is the Manila date the rate is
+cached under. An unknown pair returns `404 rate_unavailable`; currencies must
+come from the app's supported list. Rates are daily fixings, not tick data —
+poll once per day per pair, not per record.
+
+This is the same conversion the app applies when a client pays an invoice in
+a different currency: the payment settles in the invoice's currency and the
+home-currency equivalent is stored on the payment row.
+
 ## What is not built yet
 
 Writes cover creates for clients, appointments, projects, tasks, time entries,
