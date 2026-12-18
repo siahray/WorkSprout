@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { CountUpValue } from '@/components/ui/count-up'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ListSearch } from '@/components/ui/list-search'
@@ -12,6 +13,20 @@ import { sanitizeSearch } from '@/lib/search'
 import { formatDate, manilaToday, money } from '@/lib/format'
 import { convertAmount, homeCurrency } from '@/lib/fx'
 import { btnPrimary, btnSecondary, card, focus, menuItem, tableHead, th, rowHover } from '@/lib/ui'
+import { display } from '@/lib/fonts'
+
+function Stat({ label, value, hint, accent }: { label: string; value: string; hint?: string; accent: string }) {
+  return (
+    <div className={`${card} relative overflow-hidden p-5`}>
+      <span className={`absolute inset-x-0 top-0 h-1 ${accent}`} aria-hidden="true" />
+      <p className="text-meta font-medium text-ink-3">{label}</p>
+      <p className={`${display.className} mt-2 text-2xl font-extrabold leading-none tabular-nums`}>
+        <CountUpValue value={value} />
+      </p>
+      {hint && <p className="mt-2 text-xs text-ink-3">{hint}</p>}
+    </div>
+  )
+}
 
 export const metadata: Metadata = {
   title: 'Invoices · WorkSprout',
@@ -77,12 +92,20 @@ export default async function InvoicesPage({
     query = query.eq('status', statusFilter)
   }
 
-  const [{ data, count }, { data: outstandingData }] = await Promise.all([
+  const [{ data, count }, { data: outstandingData }, { data: statusRows }] = await Promise.all([
     query.order('created_at', { ascending: false }).range(from, to),
     // Summed in the database: with pagination the page only ever sees one
     // slice of rows, and the header must keep reporting the real total owed.
     supabase.rpc('invoice_outstanding_by_currency'),
+    supabase.from('invoice_balances').select('status, due_date, balance'),
   ])
+
+  const allStatusRows = (statusRows ?? []) as { status: string; due_date: string | null; balance: number | string }[]
+  const draftCount = allStatusRows.filter((r) => r.status === 'draft').length
+  const paidCount = allStatusRows.filter((r) => r.status === 'paid').length
+  const overdueCount = allStatusRows.filter(
+    (r) => (r.status === 'sent' || r.status === 'partial') && r.due_date != null && r.due_date < today && Number(r.balance) > 0,
+  ).length
 
   const invoices = (data ?? []) as InvoiceRow[]
   const total = count ?? 0
@@ -168,6 +191,35 @@ export default async function InvoicesPage({
         </Link>
       </PageHeader>
 
+      {allStatusRows.length > 0 && (
+        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Stat
+            label="Outstanding"
+            value={hasOutstanding ? outstandingLabel : money(0, home)}
+            hint="Sent and partly paid"
+            accent="bg-mango"
+          />
+          <Stat
+            label="Overdue"
+            value={String(overdueCount)}
+            hint={overdueCount === 1 ? 'Needs follow-up' : 'Past due date'}
+            accent="bg-danger"
+          />
+          <Stat
+            label="Paid"
+            value={String(paidCount)}
+            hint="Settled in full"
+            accent="bg-sprout"
+          />
+          <Stat
+            label="Drafts"
+            value={String(draftCount)}
+            hint="Waiting to send"
+            accent="bg-ink/20"
+          />
+        </div>
+      )}
+
       {showControls && (
         <div className="space-y-3">
           <ListSearch
@@ -189,11 +241,10 @@ export default async function InvoicesPage({
                   key={item.key}
                   href={href}
                   aria-current={active ? 'page' : undefined}
-                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${focus} ${
-                    active
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${focus} ${active
                       ? item.activeClass
                       : 'border-line bg-panel text-ink-2 hover:border-line-strong hover:bg-canvas hover:text-ink'
-                  }`}
+                    }`}
                 >
                   {item.label}
                 </Link>
@@ -260,14 +311,13 @@ export default async function InvoicesPage({
                       </td>
                       <td className="px-5 py-3.5 whitespace-nowrap text-ink-3">{formatDate(inv.issue_date)}</td>
                       <td
-                        className={`px-5 py-3.5 whitespace-nowrap ${
-                          inv.due_date &&
-                          inv.due_date < today &&
-                          (inv.status === 'sent' || inv.status === 'partial') &&
-                          Number(inv.balance) > 0
+                        className={`px-5 py-3.5 whitespace-nowrap ${inv.due_date &&
+                            inv.due_date < today &&
+                            (inv.status === 'sent' || inv.status === 'partial') &&
+                            Number(inv.balance) > 0
                             ? 'font-medium text-danger'
                             : 'text-ink-3'
-                        }`}
+                          }`}
                       >
                         {inv.due_date ? formatDate(inv.due_date) : '—'}
                       </td>
@@ -286,9 +336,8 @@ export default async function InvoicesPage({
                           out of the way. */}
                       <td className="px-5 py-3.5 text-right tabular-nums text-ink-2">{money(inv.total, inv.currency ?? 'PHP')}</td>
                       <td
-                        className={`px-5 py-3.5 text-right font-semibold tabular-nums ${
-                          Number(inv.balance) > 0 ? 'text-ink' : 'text-ink-4'
-                        }`}
+                        className={`px-5 py-3.5 text-right font-semibold tabular-nums ${Number(inv.balance) > 0 ? 'text-ink' : 'text-ink-4'
+                          }`}
                       >
                         {money(inv.balance, inv.currency ?? 'PHP')}
                       </td>
