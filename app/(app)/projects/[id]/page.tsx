@@ -6,6 +6,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { BackLink } from '@/components/ui/back-link'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ConfirmAction } from '@/components/ui/confirm-action'
+import { CountUpValue } from '@/components/ui/count-up'
 import {
   AddPhaseForm,
   AddSubtaskForm,
@@ -188,7 +189,9 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
   return (
     <div className={`${card} p-5`}>
       <p className="text-sm text-ink-2">{label}</p>
-      <p className={`${display.className} mt-1 text-2xl font-extrabold tabular-nums`}>{value}</p>
+      <p className={`${display.className} mt-1 text-2xl font-extrabold tabular-nums`}>
+        <CountUpValue value={value} />
+      </p>
       {hint && <p className="mt-1 text-xs text-ink-3">{hint}</p>}
     </div>
   )

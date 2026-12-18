@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { BackLink } from '@/components/ui/back-link'
 import { ConfirmAction } from '@/components/ui/confirm-action'
+import { CountUpValue } from '@/components/ui/count-up'
 import { QuotationDocument } from '@/components/quotation-document'
 import { fetchQuotationSnapshot } from '@/lib/quotation'
 import { formatDate, formatDateTime, money } from '@/lib/format'
@@ -159,7 +160,9 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between">
                 <dt className="text-ink-2">Total</dt>
-                <dd className="tabular-nums">{money(quote.total, quote.currency)}</dd>
+                <dd className="tabular-nums">
+                  <CountUpValue value={money(quote.total, quote.currency)} />
+                </dd>
               </div>
               {quote.validUntil && (
                 <div className="flex justify-between">
@@ -169,7 +172,9 @@ export default async function QuotationDetailPage({ params }: { params: Promise<
               )}
             </dl>
             {totalHome !== null && (
-              <p className="mt-2 text-xs text-ink-3">≈ {money(totalHome, home)} in {home}</p>
+              <p className="mt-2 text-xs text-ink-3">
+                ≈ <CountUpValue value={money(totalHome, home)} /> in {home}
+              </p>
             )}
             {quote.status === 'sent' && quote.sentAt && (
               <p className="mt-3 border-t border-line pt-3 text-xs text-ink-3">
