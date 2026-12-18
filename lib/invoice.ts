@@ -31,6 +31,8 @@ export type InvoiceBusiness = {
 export type InvoiceClaim = {
   status: 'pending' | 'confirmed' | 'rejected'
   amount: number
+  // Currency the client paid in; falls back to the invoice's when absent.
+  currency?: string | null
   createdAt: string
   reviewedAt: string | null
 }
@@ -182,7 +184,7 @@ type PublicPayload = {
   }
   items?: { description: string; quantity: unknown; unit_rate: unknown; amount: unknown }[]
   payments?: { amount: unknown }[]
-  claim?: { status: string; amount: unknown; created_at: string; reviewed_at: string | null } | null
+  claim?: { status: string; amount: unknown; currency?: unknown; created_at: string; reviewed_at: string | null } | null
   client: {
     name: string
     company: string | null
@@ -263,6 +265,7 @@ export function snapshotFromPublic(payload: unknown): InvoiceSnapshot | null {
       ? {
           status: p.claim.status as InvoiceClaim['status'],
           amount: num(p.claim.amount),
+          currency: str(p.claim.currency),
           createdAt: p.claim.created_at,
           reviewedAt: str(p.claim.reviewed_at),
         }
