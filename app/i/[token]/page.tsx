@@ -83,8 +83,8 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
           </p>
           <p className="mt-1">
             {claim.status === 'confirmed'
-              ? `${money(claim.amount, invoice.currency)} was received and recorded on this invoice.`
-              : `We received your ${money(claim.amount, invoice.currency)} payment details and will confirm them shortly.`}
+              ? `${money(claim.amount, claim.currency ?? invoice.currency)} was received and recorded on this invoice.`
+              : `We received your ${money(claim.amount, claim.currency ?? invoice.currency)} payment details and will confirm them shortly.`}
           </p>
         </div>
       )}
@@ -100,7 +100,7 @@ export default async function PublicInvoicePage({ params }: { params: Promise<{ 
 
       {canPay && (
         <div className="mt-6 print:hidden">
-          <PayForm token={token} methods={methods} defaultAmount={invoice.balance} />
+          <PayForm token={token} methods={methods} defaultAmount={invoice.balance} invoiceCurrency={invoice.currency} />
         </div>
       )}
 

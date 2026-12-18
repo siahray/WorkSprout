@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { BackLink } from '@/components/ui/back-link'
 import { ConfirmAction } from '@/components/ui/confirm-action'
+import { CountUpValue } from '@/components/ui/count-up'
 import { PrintButton } from '@/components/ui/print-button'
 import { InvoiceDocument } from '@/components/invoice-document'
 import { InvoiceShareLink } from './share-link'
@@ -40,7 +41,17 @@ export const metadata: Metadata = {
   title: 'Invoice · WorkSprout',
 }
 
-type PaymentRow = { id: string; amount: number | string; paid_at: string; method: string | null; note: string | null }
+type PaymentRow = {
+  id: string
+  amount: number | string
+  paid_at: string
+  method: string | null
+  note: string | null
+  currency: string | null
+  paid_amount: number | string | null
+  amount_home: number | string | null
+  home_currency: string | null
+}
 
 type ClaimRow = {
   id: string
@@ -48,6 +59,7 @@ type ClaimRow = {
   sender_account_number: string
   reference_number: string
   amount: number | string
+  currency: string | null
   status: string
   created_at: string
   payment_method: { category: string; label: string } | { category: string; label: string }[] | null
@@ -67,7 +79,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
     await Promise.all([
       supabase
         .from('payments')
-        .select('id, amount, paid_at, method, note')
+        .select('id, amount, paid_at, method, note, currency, paid_amount, amount_home, home_currency')
         .eq('invoice_id', id)
         .order('paid_at', { ascending: false }),
       supabase
@@ -78,7 +90,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
       supabase
         .from('payment_claims')
         .select(
-          'id, sender_account_name, sender_account_number, reference_number, amount, status, created_at, payment_method:payment_methods(category, label)',
+          'id, sender_account_name, sender_account_number, reference_number, amount, currency, status, created_at, payment_method:payment_methods(category, label)',
         )
         .eq('invoice_id', id)
         .order('created_at', { ascending: false }),
@@ -210,20 +222,27 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
             <dl className="mt-3 space-y-2 text-sm">
               <div className="flex justify-between">
                 <dt className="text-ink-2">Total</dt>
-                <dd className="tabular-nums">{money(invoice.total, invoice.currency)}</dd>
+                <dd className="tabular-nums">
+                  <CountUpValue value={money(invoice.total, invoice.currency)} />
+                </dd>
               </div>
               <div className="flex justify-between">
                 <dt className="text-ink-2">Paid</dt>
-                <dd className="tabular-nums text-sprout-deep">{money(invoice.amountPaid, invoice.currency)}</dd>
+                <dd className="tabular-nums text-sprout-deep">
+                  <CountUpValue value={money(invoice.amountPaid, invoice.currency)} />
+                </dd>
               </div>
               <div className="flex justify-between border-t border-line pt-2 font-bold">
                 <dt>Balance</dt>
-                <dd className={`${display.className} tabular-nums`}>{money(invoice.balance, invoice.currency)}</dd>
+                <dd className={`${display.className} tabular-nums`}>
+                  <CountUpValue value={money(invoice.balance, invoice.currency)} />
+                </dd>
               </div>
             </dl>
             {totalHome !== null && balanceHome !== null && (
               <p className="mt-2 text-xs text-ink-3">
-                ≈ {money(totalHome, home)} total · {money(balanceHome, home)} balance in {home}
+                ≈ <CountUpValue value={money(totalHome, home)} /> total ·{' '}
+                <CountUpValue value={money(balanceHome, home)} /> balance in {home}
               </p>
             )}
             {invoice.sentAt && (
@@ -296,7 +315,14 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                     <li key={c.id} className="space-y-2 py-3 text-sm">
                       <div className="flex items-start justify-between gap-3">
                         <div>
-                          <p className="font-semibold tabular-nums">{money(c.amount, invoice.currency)}</p>
+                          <p className="font-semibold tabular-nums">
+                            {money(c.amount, c.currency ?? invoice.currency)}
+                            {c.currency && c.currency !== invoice.currency && (
+                              <span className="ml-1 text-xs font-normal text-ink-3">
+                                converted to {invoice.currency} on confirm
+                              </span>
+                            )}
+                          </p>
                           <p className="text-xs text-ink-3">
                             {formatDate(c.created_at)}
                             {method ? ` · ${paymentMethodCategoryLabel(method.category)} · ${method.label}` : ''}
@@ -324,7 +350,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                             action={confirmPaymentClaim}
                             id={c.id}
                             tone="confirm"
-                            message={`Confirm this ${money(c.amount, invoice.currency)} payment? It will be recorded against this invoice.`}
+                            message={`Confirm this ${money(c.amount, c.currency ?? invoice.currency)} payment? It will be converted and recorded against this invoice.`}
                             className={`${btnPrimary} px-2.5! py-1.5! text-xs`}
                           >
                             Confirm
@@ -356,6 +382,16 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                   <li key={p.id} className="flex items-start justify-between gap-3 py-2.5">
                     <div className="text-sm">
                       <p className="font-semibold tabular-nums">{money(p.amount, invoice.currency)}</p>
+                      {p.currency && p.paid_amount != null && (
+                        <p className="text-xs text-ink-3">
+                          {money(p.paid_amount, p.currency)} paid → {money(p.amount, invoice.currency)}
+                        </p>
+                      )}
+                      {p.amount_home != null && p.home_currency && (
+                        <p className="text-xs text-ink-3">
+                          ≈ {money(p.amount_home, p.home_currency)} in {p.home_currency}
+                        </p>
+                      )}
                       <p className="text-xs text-ink-3">
                         {formatDate(p.paid_at)}
                         {p.method ? ` · ${p.method}` : ''}
@@ -365,6 +401,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
                     <div className="flex flex-col items-end gap-1">
                       <PaymentEditDialog
                         invoiceId={id}
+                        invoiceCurrency={invoice.currency}
                         payment={{ id: p.id, amount: p.amount, paid_at: p.paid_at, method: p.method, note: p.note }}
                       />
                       <ConfirmAction
@@ -384,7 +421,7 @@ export default async function InvoiceDetailPage({ params }: { params: Promise<{ 
 
             {invoice.status !== 'void' && (
               <div className="mt-4 border-t border-line pt-4">
-                <PaymentForm invoiceId={id} balance={invoice.balance} />
+                <PaymentForm invoiceId={id} invoiceCurrency={invoice.currency} balance={invoice.balance} />
               </div>
             )}
           </section>

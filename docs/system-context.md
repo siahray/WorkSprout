@@ -29,6 +29,13 @@ for the work and the money, without the enterprise bloat.
   each currency's own symbol. Home currency drives *computations* (reports,
   margin, `≈` hints) and, on change, re-denominates every record still in the
   old currency at today's rate (`lib/currency-migration.ts`).
+- **Payments can arrive in any currency.** `payments.amount` always settles
+  in the invoice's currency (balances never change shape); the paid side is
+  stored alongside — `currency`, `paid_amount`, `fx_rate` — plus
+  `amount_home`/`home_currency`, the home-currency equivalent frozen at record
+  time. Clients pick the sent currency on the public pay form
+  (`payment_claims.currency`); `confirm_payment_claim` converts at confirm
+  time. Manual payments convert in `addPayment`/`updatePayment`.
 - **Timezone: Asia/Manila.** Timer days, cron windows, invoice cadence, and
   "today" all resolve to Manila.
 - One freelancer account owns its data. Clients do not have accounts; they get
