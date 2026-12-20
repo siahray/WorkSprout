@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: WorkSprout Integration API
-  version: "1.2.0"
+  version: "1.3.0"
   summary: Read what happens in WorkSprout, write back to it, and receive pushes, from an external tool.
   description: |
     A small, authenticated API for external automation tools (n8n, Make, Zapier,
@@ -89,6 +89,8 @@ servers:
 tags:
   - name: Identity
     description: Verify a key and see whose data it can read.
+  - name: Money
+    description: Currency conversion at the app's exchange rates.
   - name: Events
     description: The ordered log of things that happened.
   - name: Clients
@@ -128,6 +130,59 @@ paths:
                       prefix: wsp_live_a1b2c3
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /api/v1/fx:
+    get:
+      tags: [Money]
+      operationId: convertCurrency
+      summary: Convert money at the current exchange rate
+      description: |
+        Converts an amount between supported currencies using the same daily
+        rates the app uses for home-currency totals (ECB reference fixings via
+        Frankfurter, cached per Manila day, with a fallback provider for
+        currencies the ECB does not publish). `rate` is units of `to` per 1
+        unit of `from`; `as_of` is the Manila date the rate is cached under.
+        Omit `amount` to fetch just the pair rate.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          description: Source ISO 4217 currency code.
+          schema: { type: string, example: USD }
+        - name: to
+          in: query
+          required: true
+          description: Target ISO 4217 currency code.
+          schema: { type: string, example: PHP }
+        - name: amount
+          in: query
+          required: false
+          description: Amount in `from` to convert. Omit for the rate only.
+          schema: { type: number, example: 100 }
+      responses:
+        "200":
+          description: The rate (and conversion, when `amount` was given).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [from, to, rate, amount, converted, as_of]
+                properties:
+                  from: { type: string, example: USD }
+                  to: { type: string, example: PHP }
+                  rate: { type: number, example: 58.23, description: "Units of `to` per 1 `from`." }
+                  amount: { type: number, nullable: true, example: 100 }
+                  converted: { type: number, nullable: true, example: 5823.0 }
+                  as_of: { type: string, format: date, example: "2026-12-18" }
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: No rate is available for the pair right now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/v1/events:
     get:
       tags: [Events]
