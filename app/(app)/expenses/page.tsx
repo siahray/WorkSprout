@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
+import { CountUpValue } from '@/components/ui/count-up'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ListSearch } from '@/components/ui/list-search'
@@ -154,19 +155,19 @@ export default async function ExpensesPage({
         <div className="p-5">
           <p className="text-meta font-medium text-ink-3">This Month</p>
           <p className={`${display.className} mt-2 text-2xl font-extrabold leading-none tabular-nums`}>
-            {monthTotalLabel}
+            <CountUpValue value={monthTotalLabel} />
           </p>
         </div>
         <div className="p-5">
           <p className="text-meta font-medium text-ink-3">Entries</p>
           <p className={`${display.className} mt-2 text-2xl font-extrabold leading-none tabular-nums`}>
-            {stats.entries}
+            <CountUpValue value={String(stats.entries)} />
           </p>
         </div>
         <div className="p-5">
           <p className="text-meta font-medium text-ink-3">Total Recorded</p>
           <p className={`${display.className} mt-2 text-2xl font-extrabold leading-none tabular-nums`}>
-            {totalLabel}
+            <CountUpValue value={totalLabel} />
           </p>
         </div>
       </div>

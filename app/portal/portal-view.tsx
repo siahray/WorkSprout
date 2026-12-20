@@ -7,6 +7,7 @@ import { LogoMark } from '@/components/logo-mark'
 import { BackLink } from '@/components/ui/back-link'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { CountUpValue } from '@/components/ui/count-up'
 import { ProgressBar } from '@/components/ui/progress-bar'
 import { formatDate, formatDateTime, money } from '@/lib/format'
 import { callJoinUrl, callWhen } from '@/lib/call'
@@ -333,7 +334,9 @@ function LedgerCell({ label, value }: { label: string; value: string }) {
   return (
     <div className="bg-panel px-5 py-4">
       <dt className={meta}>{label}</dt>
-      <dd className={`${display.className} mt-2 text-figure font-extrabold tabular-nums text-ink`}>{value}</dd>
+      <dd className={`${display.className} mt-2 text-figure font-extrabold tabular-nums text-ink`}>
+        <CountUpValue value={value} />
+      </dd>
     </div>
   )
 }

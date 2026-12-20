@@ -8,6 +8,7 @@ import { bucketByCurrency, bucketInHome, homeCurrency, moneyLabel, type MoneyPar
 import { PageHeader } from '@/components/ui/page-header'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { EmptyState } from '@/components/ui/empty-state'
+import { CountUpValue } from '@/components/ui/count-up'
 import { card, btnPrimary, btnSecondary, focus, meta, panelHeader, panelTitle, th, tableHead, rowHover } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 
@@ -41,7 +42,9 @@ function LedgerCell({ label, value, hint }: { label: string; value: string; hint
   return (
     <div className="bg-panel px-5 py-4">
       <dt className={meta}>{label}</dt>
-      <dd className={`${display.className} mt-2 text-figure font-extrabold tabular-nums text-ink`}>{value}</dd>
+      <dd className={`${display.className} mt-2 text-figure font-extrabold tabular-nums text-ink`}>
+        <CountUpValue value={value} />
+      </dd>
       {hint && <p className="mt-1.5 text-meta text-ink-3">{hint}</p>}
     </div>
   )
@@ -67,7 +70,9 @@ function HealthRow({
     <div className="flex items-baseline justify-between gap-4 px-5 py-3.5">
       <dt className="text-small text-ink-2">{label}</dt>
       <dd className="text-right">
-        <span className={`text-lead font-semibold tabular-nums ${colour}`}>{value}</span>
+        <span className={`text-lead font-semibold tabular-nums ${colour}`}>
+          <CountUpValue value={value} />
+        </span>
         {hint && <span className="mt-0.5 block text-meta text-ink-3">{hint}</span>}
       </dd>
     </div>
