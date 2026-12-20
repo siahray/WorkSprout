@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ConfirmAction } from '@/components/ui/confirm-action'
+import { CountUpValue } from '@/components/ui/count-up'
 import { Pagination } from '@/components/ui/pagination'
 import { RunningTimerCard, type ActiveTimer } from './timer-controls'
 import { TrackPanel } from './track-panel'
@@ -84,7 +85,9 @@ function Stat({ label, value, hint, accent }: { label: string; value: string; hi
     <div className={`${card} relative overflow-hidden p-5`}>
       <span className={`absolute inset-x-0 top-0 h-1 ${accent}`} aria-hidden="true" />
       <p className="text-meta font-medium text-ink-3">{label}</p>
-      <p className={`${display.className} mt-2 text-[1.75rem] font-extrabold leading-none tabular-nums`}>{value}</p>
+      <p className={`${display.className} mt-2 text-[1.75rem] font-extrabold leading-none tabular-nums`}>
+        <CountUpValue value={value} />
+      </p>
       {hint && <p className="mt-2 text-xs text-ink-3">{hint}</p>}
     </div>
   )
