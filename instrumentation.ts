@@ -1,6 +1,21 @@
 import type { Instrumentation } from 'next'
 import { logError } from '@/lib/log'
 
+// Runs once per server instance before the server accepts requests. Loads
+// the Sentry configs (each no-ops without NEXT_PUBLIC_SENTRY_DSN) and
+// registers the logError → Sentry bridge for handled failures.
+export async function register(): Promise<void> {
+  if (!process.env.NEXT_PUBLIC_SENTRY_DSN) return
+  if (process.env.NEXT_RUNTIME === 'nodejs') {
+    await import('./sentry.server.config')
+    const { initErrorReporting } = await import('@/lib/monitoring')
+    initErrorReporting()
+  }
+  if (process.env.NEXT_RUNTIME === 'edge') {
+    await import('./sentry.edge.config')
+  }
+}
+
 // Next.js calls this for every *server* error that escapes normal handling:
 // route handlers, server actions, RSC renders, and the proxy. Failures that
 // are caught and converted to error responses already log at their call site
