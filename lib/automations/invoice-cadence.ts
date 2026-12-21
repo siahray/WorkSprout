@@ -18,7 +18,7 @@ import { bucketEntriesByProject, hourlyLines, profileTaxes, type EntryWithProjec
 const DUE_DAYS = 14
 
 const ENTRY_SELECT =
-  'user_id, id, duration_minutes, billable, invoice_id, task:tasks(project:projects(id, name, client_id, hourly_rate, fixed_rate))'
+  'user_id, id, duration_minutes, billable, invoice_id, task:tasks(project:projects(id, name, client_id, hourly_rate, fixed_rate, deleted_at))'
 
 type ProfileRow = { id: string; automation_prefs: unknown }
 
