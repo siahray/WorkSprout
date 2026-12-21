@@ -19,6 +19,15 @@ export function isExpenseCategory(value: unknown): value is ExpenseCategory {
   return typeof value === 'string' && (EXPENSE_CATEGORIES as readonly string[]).includes(value)
 }
 
+// How often a recurring expense clones itself. 'yearly' covers annual plans.
+export const EXPENSE_CADENCES = ['weekly', 'monthly', 'yearly'] as const
+
+export type ExpenseCadence = (typeof EXPENSE_CADENCES)[number]
+
+export function isExpenseCadence(value: unknown): value is ExpenseCadence {
+  return typeof value === 'string' && (EXPENSE_CADENCES as readonly string[]).includes(value)
+}
+
 const badgeTints: Record<string, string> = {
   Software: 'bg-[#2E9E6B]/12 text-[#1F6B52]',
   'Internet & utilities': 'bg-[#F4B63F]/25 text-[#8a6412]',
