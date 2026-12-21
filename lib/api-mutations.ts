@@ -133,11 +133,11 @@ export async function scheduleCall(
     // else's client by guessing an id.
     const { data: client } = await supabase
       .from('clients')
-      .select('id, archived_at')
+      .select('id, archived_at, deleted_at')
       .eq('id', clientId)
       .eq('user_id', userId)
       .maybeSingle()
-    if (!client) return { ok: false, status: 400, error: 'That client could not be found.' }
+    if (!client || client.deleted_at) return { ok: false, status: 400, error: 'That client could not be found.' }
     if (client.archived_at) {
       return { ok: false, status: 400, error: 'That client is archived — restore them first.' }
     }
@@ -177,11 +177,11 @@ async function ownedClient(
 ): Promise<{ id: string; archived: boolean } | null> {
   const { data } = await supabase
     .from('clients')
-    .select('id, archived_at')
+    .select('id, archived_at, deleted_at')
     .eq('id', clientId)
     .eq('user_id', userId)
     .maybeSingle()
-  if (!data) return null
+  if (!data || data.deleted_at) return null
   return { id: data.id as string, archived: Boolean(data.archived_at) }
 }
 
@@ -624,30 +624,22 @@ export async function deleteClientRecord(
 ): Promise<WriteResult<{ id: string }>> {
   if (!isUuid(id)) return { ok: false, status: 400, error: 'That client could not be found.' }
 
-  const { data: client } = await supabase
+  const now = new Date().toISOString()
+  const { data, error } = await supabase
     .from('clients')
-    .select('id')
+    .update({ deleted_at: now })
     .eq('id', id)
     .eq('user_id', userId)
+    .is('deleted_at', null)
+    .select('id')
     .maybeSingle()
-  if (!client) return { ok: false, status: 404, error: 'That client could not be found.' }
-
-  // Same cleanup order as the app action: storage objects first, then the row
-  // whose cascade drops the attachment metadata.
-  const { data: projects } = await supabase.from('projects').select('id').eq('client_id', id)
-  await removeAttachmentObjects(
-    supabase,
-    await attachmentPathsForProjectIds(supabase, (projects ?? []).map((p) => p.id as string)),
-  )
-
-  const { error } = await supabase.from('clients').delete().eq('id', id).eq('user_id', userId)
   if (error) {
-    if (error.code === '23503') {
-      return { ok: false, status: 409, error: 'This client has invoices. Void or delete those first.' }
-    }
     logError('api delete client failed', { error })
     return { ok: false, status: 500, error: 'Could not delete the client — please try again.' }
   }
+  if (!data) return { ok: false, status: 404, error: 'That client could not be found.' }
+
+  await supabase.from('projects').update({ deleted_at: now }).eq('client_id', id).is('deleted_at', null)
   return { ok: true, value: { id } }
 }
 
