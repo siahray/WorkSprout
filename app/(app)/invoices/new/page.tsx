@@ -47,7 +47,7 @@ export default async function NewInvoicePage({
   // list even if archived, so the builder shows who it is and createInvoice
   // can refuse with a clear message instead of billing someone else.
   const preselect = typeof client_id === 'string' && isUuid(client_id) ? client_id : null
-  const clientQuery = supabase.from('clients').select('id, name, currency').order('name', { ascending: true })
+  const clientQuery = supabase.from('clients').select('id, name, currency').is('deleted_at', null).order('name', { ascending: true })
   const [clientsRes, projectsRes, unbilledRes, profileRes, ratesRes, revisionsRes] = await Promise.all([
     preselect ? clientQuery.or(`archived_at.is.null,id.eq.${preselect}`) : clientQuery.is('archived_at', null),
     supabase

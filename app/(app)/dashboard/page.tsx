@@ -123,8 +123,8 @@ export default async function DashboardPage() {
       .order('created_at', { ascending: false }),
     supabase.from('payments').select('amount, invoice:invoices(currency)').gte('paid_at', monthStartIso),
     // Active clients only — the count matches the clients list and the panel below.
-    supabase.from('clients').select('id', { count: 'exact', head: true }).is('archived_at', null),
-    supabase.from('projects').select('id', { count: 'exact', head: true }).eq('status', 'active'),
+    supabase.from('clients').select('id', { count: 'exact', head: true }).is('deleted_at', null).is('archived_at', null),
+    supabase.from('projects').select('id', { count: 'exact', head: true }).is('deleted_at', null).eq('status', 'active'),
     supabase
       .from('time_entries')
       .select('duration_minutes')
@@ -144,9 +144,9 @@ export default async function DashboardPage() {
       .select('id, name, status, client:clients(id, name)')
       .order('created_at', { ascending: false })
       .limit(3),
-    supabase.from('clients').select('id, name, company').is('archived_at', null).order('name', { ascending: true }),
+    supabase.from('clients').select('id, name, company').is('deleted_at', null).is('archived_at', null).order('name', { ascending: true }),
     supabase.from('expenses').select('amount, currency, project_id, spent_on'),
-    supabase.from('projects').select('id, name').order('name', { ascending: true }),
+    supabase.from('projects').select('id, name').is('deleted_at', null).order('name', { ascending: true }),
     supabase.from('payment_claims').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
   ])
 
