@@ -19,17 +19,9 @@ import { isCurrency, normalizeCurrency } from '@/lib/currency'
 import { redenominateCurrency } from '@/lib/currency-migration'
 import { NOTIFICATION_GROUPS } from '@/lib/notifications'
 
-export async function updateProfile(_prev: FormState, formData: FormData): Promise<FormState> {
-  const fullName = optionalText(formData, 'full_name')
-  const businessName = optionalText(formData, 'business_name')
-  const businessAddress = optionalText(formData, 'business_address')
-  const businessPhone = optionalText(formData, 'business_phone')
-  const currency = optionalText(formData, 'currency')
-
-  if (currency && !isCurrency(currency)) {
-    return { error: 'Choose a valid home currency.' }
-  }
-
+// Parses the charges payload shared by the charges form: the taxes JSON
+// hidden input plus the optional late-fee fields.
+function parseCharges(formData: FormData): { taxes: Tax[] } | { error: string } {
   let rawTaxes: unknown
   try {
     rawTaxes = JSON.parse(text(formData, 'taxes') || '[]')
@@ -66,6 +58,28 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
     })
   }
 
+  return { taxes }
+}
+
+function revalidateSettings() {
+  revalidatePath('/settings')
+  revalidatePath('/settings/business')
+  revalidatePath('/', 'layout')
+}
+
+// "Your details" card: sender identity + home currency. Scoped to its own
+// columns — saving here must never touch `taxes`.
+export async function updateProfileDetails(_prev: FormState, formData: FormData): Promise<FormState> {
+  const fullName = optionalText(formData, 'full_name')
+  const businessName = optionalText(formData, 'business_name')
+  const businessAddress = optionalText(formData, 'business_address')
+  const businessPhone = optionalText(formData, 'business_phone')
+  const currency = optionalText(formData, 'currency')
+
+  if (currency && !isCurrency(currency)) {
+    return { error: 'Choose a valid home currency.' }
+  }
+
   const supabase = await createClient()
   const { data } = await supabase.auth.getClaims()
   const userId = data?.claims?.sub
@@ -98,19 +112,40 @@ export async function updateProfile(_prev: FormState, formData: FormData): Promi
       business_address: businessAddress,
       business_phone: businessPhone,
       currency: currency ? currency.toUpperCase() : undefined,
-      taxes,
     })
     .eq('id', userId)
 
   if (error) {
-    logError('update profile failed', { error })
-    return { error: 'Could not save your settings — please try again.' }
+    logError('update profile details failed', { error })
+    return { error: 'Could not save your details — please try again.' }
   }
 
-  revalidatePath('/settings')
-  revalidatePath('/settings/business')
-  revalidatePath('/', 'layout')
-  return { ok: 'Settings saved.' }
+  revalidateSettings()
+  return { ok: 'Details saved.' }
+}
+
+// "Charges" card: taxes + optional late fee. Scoped to `taxes` only.
+export async function updateProfileCharges(_prev: FormState, formData: FormData): Promise<FormState> {
+  const parsed = parseCharges(formData)
+  if ('error' in parsed) return { error: parsed.error }
+
+  const supabase = await createClient()
+  const { data } = await supabase.auth.getClaims()
+  const userId = data?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const { error } = await supabase
+    .from('profiles')
+    .update({ taxes: parsed.taxes })
+    .eq('id', userId)
+
+  if (error) {
+    logError('update profile charges failed', { error })
+    return { error: 'Could not save your charges — please try again.' }
+  }
+
+  revalidateSettings()
+  return { ok: 'Charges saved.' }
 }
 
 // Changes the signed-in user's password. The current password is verified by
