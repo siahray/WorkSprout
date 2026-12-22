@@ -4,7 +4,7 @@ import { useActionState, useState } from 'react'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { coerceTaxes, extractLateFee } from '@/lib/tax'
-import { updateProfile } from './actions'
+import { updateProfileDetails, updateProfileCharges } from './actions'
 import { alertError, alertOk, btnSecondary, card, focus, input } from '@/lib/ui'
 import { CURRENCIES, normalizeCurrency } from '@/lib/currency'
 
@@ -37,7 +37,8 @@ const PRESETS: { label: string; rate: number }[] = [
 ]
 
 export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
-  const [state, formAction, pending] = useActionState(updateProfile, {})
+  const [detailsState, detailsAction, detailsPending] = useActionState(updateProfileDetails, {})
+  const [chargesState, chargesAction, chargesPending] = useActionState(updateProfileCharges, {})
   const [taxes, setTaxes] = useState<TaxInput[]>(() => toInputTaxes(defaults.taxes))
   const [initialLateFee] = useState(() => extractLateFee(defaults.taxes))
   const [lateFeeEnabled, setLateFeeEnabled] = useState(() => initialLateFee !== null)
@@ -76,7 +77,8 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
   }
 
   return (
-    <form action={formAction} aria-busy={pending} className="space-y-6">
+    <div className="space-y-6">
+      <form action={detailsAction} aria-busy={detailsPending} className="space-y-6">
       <section className={`${card} space-y-5 p-6`}>
         <div>
           <h2 className="text-lg font-bold tracking-tight">Your details</h2>
@@ -113,6 +115,17 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
         </div>
       </section>
 
+      {detailsState.error && (
+        <p role="alert" className={alertError}>
+          {detailsState.error}
+        </p>
+      )}
+      {detailsState.ok && <p className={alertOk}>{detailsState.ok}</p>}
+
+      <SubmitButton pendingText="Saving…">Save Details</SubmitButton>
+      </form>
+
+      <form action={chargesAction} aria-busy={chargesPending} className="space-y-6">
       <section className={`${card} space-y-5 p-6`}>
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -244,14 +257,15 @@ export function SettingsForm({ defaults }: { defaults: ProfileDefaults }) {
         </div>
       </section>
 
-      {state.error && (
+      {chargesState.error && (
         <p role="alert" className={alertError}>
-          {state.error}
+          {chargesState.error}
         </p>
       )}
-      {state.ok && <p className={alertOk}>{state.ok}</p>}
+      {chargesState.ok && <p className={alertOk}>{chargesState.ok}</p>}
 
-      <SubmitButton pendingText="Saving…">Save Settings</SubmitButton>
-    </form>
+      <SubmitButton pendingText="Saving…">Save Charges</SubmitButton>
+      </form>
+    </div>
   )
 }
