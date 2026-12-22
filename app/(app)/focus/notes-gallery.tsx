@@ -1,12 +1,14 @@
 'use client'
 
 import { startTransition, useActionState, useEffect, useMemo, useRef, useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { HeaderMenu } from '@/components/ui/header-menu'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { formatDate } from '@/lib/format'
-import { alertError, btnDanger, btnSecondary, card, focus, input } from '@/lib/ui'
+import { alertError, btnDanger, btnSecondary, card, focus, input, menuItem } from '@/lib/ui'
 import type { FormState } from '@/lib/validation'
 import type { NoteSaveState, NoteSummaryState } from './actions'
 import type { NoteData } from './note-card'
@@ -444,6 +446,23 @@ function NoteEditorPane({
         </div>
 
         <div className="flex items-center gap-2">
+          {noteId && (
+            <HeaderMenu
+              label="Export"
+              ariaLabel="Export note"
+              buttonClassName={`${btnSecondary} px-2.5! py-1! text-xs`}
+            >
+              <Link href={`/focus/notes/export?format=txt&id=${noteId}`} className={menuItem}>
+                TXT
+              </Link>
+              <Link href={`/focus/notes/export?format=pdf&id=${noteId}`} className={menuItem}>
+                PDF
+              </Link>
+              <Link href={`/focus/notes/export?format=docx&id=${noteId}`} className={menuItem}>
+                DOCX
+              </Link>
+            </HeaderMenu>
+          )}
           {summarizeAction && (
             <button
               type="button"

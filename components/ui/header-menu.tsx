@@ -6,7 +6,17 @@ import { btnSecondary, focus } from '@/lib/ui'
 // Secondary page actions sit behind this disclosure so a header with many
 // buttons stays one visible action plus "More". Closes on outside pointer,
 // Escape, or navigation.
-export function HeaderMenu({ label = 'More', children }: { label?: string; children: ReactNode }) {
+export function HeaderMenu({
+  label = 'More',
+  children,
+  buttonClassName,
+  ariaLabel,
+}: {
+  label?: ReactNode
+  children: ReactNode
+  buttonClassName?: string
+  ariaLabel?: string
+}) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -33,7 +43,8 @@ export function HeaderMenu({ label = 'More', children }: { label?: string; child
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen((value) => !value)}
-        className={`${btnSecondary} ${focus}`}
+        aria-label={ariaLabel}
+        className={`${buttonClassName ?? btnSecondary} ${focus}`}
       >
         {label}
         <svg
