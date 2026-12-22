@@ -21,7 +21,7 @@ import { parseAutomationPrefs } from '@/lib/automation-prefs'
 import { bucketEntriesByProject, hourlyLines, profileTaxes, type EntryWithProject } from '@/lib/automations/shared'
 
 const ENTRY_SELECT =
-  'user_id, id, duration_minutes, billable, invoice_id, end_time, created_at, task:tasks(project:projects(id, name, client_id, hourly_rate, fixed_rate))'
+  'user_id, id, duration_minutes, billable, invoice_id, end_time, created_at, task:tasks(project:projects(id, name, client_id, hourly_rate, fixed_rate, deleted_at))'
 
 type IdleEntry = EntryWithProject & {
   user_id: string

@@ -177,20 +177,65 @@ export async function deleteProject(_prev: FormState, formData: FormData): Promi
   if (!isUuid(id)) return { error: 'That project could not be found.' }
 
   const supabase = await createClient()
-
-  // Remove Storage objects before the cascading delete drops their metadata rows.
-  await removeAttachmentObjects(supabase, await attachmentPathsForParent(supabase, { project_id: id }))
-
-  const { error } = await supabase.from('projects').delete().eq('id', id)
+  const { data, error } = await supabase
+    .from('projects')
+    .update({ deleted_at: new Date().toISOString() })
+    .eq('id', id)
+    .is('deleted_at', null)
+    .select('id')
+    .maybeSingle()
 
   if (error) {
     logError('delete project failed', { error })
     return { error: 'Could not delete the project — please try again.' }
   }
+  if (!data) return { error: 'That project could not be found.' }
 
   revalidatePath('/projects')
   revalidatePath('/clients')
   redirect('/projects')
+}
+
+export async function restoreDeletedProject(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That project could not be found.' }
+
+  const supabase = await createClient()
+  const { data: row } = await supabase
+    .from('projects')
+    .select('id, client_id, deleted_at')
+    .eq('id', id)
+    .maybeSingle()
+  if (!row) return { error: 'That project could not be found.' }
+
+  // Can't restore a project whose client is still in Recently Deleted.
+  if (row.client_id) {
+    const { data: client } = await supabase
+      .from('clients')
+      .select('deleted_at')
+      .eq('id', row.client_id)
+      .maybeSingle()
+    if (client?.deleted_at) {
+      return { error: 'Restore this project\'s client first.' }
+    }
+  }
+
+  if (row.deleted_at) {
+    const { error } = await supabase
+      .from('projects')
+      .update({ deleted_at: null })
+      .eq('id', id)
+      .eq('deleted_at', row.deleted_at)
+    if (error) {
+      logError('restore project failed', { error })
+      return { error: 'Could not restore the project — please try again.' }
+    }
+  }
+
+  revalidatePath('/projects')
+  revalidatePath(`/projects/${id}`)
+  revalidatePath('/clients')
+  return { ok: 'Project restored.' }
 }
 
 

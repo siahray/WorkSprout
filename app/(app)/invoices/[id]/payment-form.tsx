@@ -7,6 +7,7 @@ import { SubmitButton } from '@/components/ui/submit-button'
 import { addPayment, updatePayment } from '../actions'
 import { alertError, alertOk, btnMango, btnSecondary, input } from '@/lib/ui'
 import { nowDateInput } from '@/lib/format'
+import { CURRENCIES } from '@/lib/currency'
 import { useSubmissionKey } from '@/lib/use-submission-key'
 import type { FormState } from '@/lib/validation'
 
@@ -23,12 +24,14 @@ export type PaymentDefaults = {
 // Backs both flows: record a payment, and correct one that was recorded wrong.
 export function PaymentForm({
   invoiceId,
+  invoiceCurrency,
   balance,
   payment,
   onSuccess,
   onCancel,
 }: {
   invoiceId: string
+  invoiceCurrency: string
   balance?: number
   payment?: PaymentDefaults
   onSuccess?: () => void
@@ -58,7 +61,7 @@ export function PaymentForm({
       {payment && <input type="hidden" name="id" value={payment.id} />}
       <input type="hidden" name="submission_key" value={submissionKey} />
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Amount received" htmlFor={fieldId('amount')}>
           <input
             id={fieldId('amount')}
@@ -72,6 +75,26 @@ export function PaymentForm({
             className={input}
           />
         </Field>
+        {!payment && (
+          <Field
+            label="Currency paid in"
+            htmlFor={fieldId('currency')}
+            hint={`Converted at today's rate when different from ${invoiceCurrency}.`}
+          >
+            <select
+              id={fieldId('currency')}
+              name="currency"
+              defaultValue={invoiceCurrency}
+              className={input}
+            >
+              {CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="Date received" htmlFor={fieldId('paid_at')}>
           <input
             id={fieldId('paid_at')}

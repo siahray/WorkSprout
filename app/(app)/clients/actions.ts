@@ -154,27 +154,79 @@ export async function deleteClient(_prev: FormState, formData: FormData): Promis
   if (!isUuid(id)) return { error: 'That client could not be found.' }
 
   const supabase = await createSupabaseClient()
+  const { count } = await supabase
+    .from('invoices')
+    .select('id', { count: 'exact', head: true })
+    .eq('client_id', id)
+  if ((count ?? 0) > 0) {
+    return { error: 'This client has invoices. Void or delete those first.' }
+  }
 
-  // Deleting the client cascades its projects (and attachment rows), so remove
-  // the underlying Storage objects first.
-  const { data: projects } = await supabase.from('projects').select('id').eq('client_id', id)
-  await removeAttachmentObjects(
-    supabase,
-    await attachmentPathsForProjectIds(supabase, (projects ?? []).map((p) => p.id)),
-  )
-
-  const { error } = await supabase.from('clients').delete().eq('id', id)
+  const now = new Date().toISOString()
+  const { data, error } = await supabase
+    .from('clients')
+    .update({ deleted_at: now })
+    .eq('id', id)
+    .is('deleted_at', null)
+    .select('id')
+    .maybeSingle()
 
   if (error) {
-    if (error.code === '23503') {
-      return { error: 'This client has invoices. Void or delete those first.' }
-    }
     logError('delete client failed', { error })
     return { error: 'Could not delete the client — please try again.' }
   }
+  if (!data) return { error: 'That client could not be found.' }
+
+  // Soft-delete the client's projects too so they disappear with it and
+  // restore together. Same timestamp lets restore distinguish these from
+  // projects deleted individually before the client. Storage/rows purge later.
+  const { error: projectError } = await supabase
+    .from('projects')
+    .update({ deleted_at: now })
+    .eq('client_id', id)
+    .is('deleted_at', null)
+  if (projectError) logError('soft-delete client projects failed', { error: projectError, clientId: id })
 
   revalidatePath('/clients')
+  revalidatePath('/projects')
   redirect('/clients')
+}
+
+export async function restoreDeletedClient(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = text(formData, 'id')
+  if (!isUuid(id)) return { error: 'That client could not be found.' }
+
+  const supabase = await createSupabaseClient()
+  const { data: row } = await supabase
+    .from('clients')
+    .select('id, deleted_at')
+    .eq('id', id)
+    .maybeSingle()
+  if (!row) return { error: 'That client could not be found.' }
+
+  if (row.deleted_at) {
+    const { error } = await supabase
+      .from('clients')
+      .update({ deleted_at: null })
+      .eq('id', id)
+      .eq('deleted_at', row.deleted_at)
+    if (error) {
+      logError('restore client failed', { error })
+      return { error: 'Could not restore the client — please try again.' }
+    }
+    // Restore projects deleted together with the client (same timestamp).
+    // Projects deleted individually before the client keep their own stamp.
+    await supabase
+      .from('projects')
+      .update({ deleted_at: null })
+      .eq('client_id', id)
+      .eq('deleted_at', row.deleted_at)
+  }
+
+  revalidatePath('/clients')
+  revalidatePath(`/clients/${id}`)
+  revalidatePath('/projects')
+  return { ok: 'Client restored.' }
 }
 
 // datetime-local submits "YYYY-MM-DDTHH:MM" with no zone. The app runs on
@@ -210,7 +262,7 @@ export async function publishAnnouncement(_prev: FormState, formData: FormData):
 
   let clientIds: string[]
   if (audience === 'all') {
-    const { data } = await supabase.from('clients').select('id').is('archived_at', null)
+    const { data } = await supabase.from('clients').select('id').is('deleted_at', null).is('archived_at', null)
     clientIds = (data ?? []).map((row) => row.id)
   } else {
     const requested = Array.from(new Set(formData.getAll('client_ids').map(String).filter(isUuid)))
@@ -219,6 +271,7 @@ export async function publishAnnouncement(_prev: FormState, formData: FormData):
       .from('clients')
       .select('id')
       .in('id', requested)
+      .is('deleted_at', null)
       .is('archived_at', null)
     clientIds = (data ?? []).map((row) => row.id)
     if (clientIds.length === 0) return { error: 'Those clients could not be found.' }
