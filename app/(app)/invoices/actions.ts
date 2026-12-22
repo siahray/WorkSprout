@@ -12,7 +12,7 @@ import { emailConfigured, sendEmail } from '@/lib/email'
 import { claimError } from '@/lib/payment-methods'
 import { insertInvoiceDraft } from '@/lib/invoice-draft'
 import { isCurrency, normalizeCurrency } from '@/lib/currency'
-import { fxRate } from '@/lib/fx'
+import { convertAmount, fxRate, homeCurrency } from '@/lib/fx'
 import { isFixedRateProject } from '@/lib/fixed-rate'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
 import { renderInvoiceEmail } from '@/lib/invoice-email'
@@ -686,9 +686,13 @@ export async function addPayment(_prev: FormState, formData: FormData): Promise<
   const method = optionalText(formData, 'method')
   const note = optionalText(formData, 'note')
   const submissionKey = text(formData, 'submission_key')
+  const paidCurrencyInput = optionalText(formData, 'currency')
 
   if (!isUuid(invoiceId)) return { error: 'That invoice could not be found.' }
   if (!DATE_RE.test(paidAt)) return { error: 'Enter a valid payment date.' }
+  if (paidCurrencyInput && !isCurrency(paidCurrencyInput)) {
+    return { error: 'Choose a valid payment currency.' }
+  }
 
   const rawAmount = String(formData.get('amount') ?? '').replace(/[₱,\s]/g, '').replace(/^p/i, '')
   const amount = Number(rawAmount)
@@ -707,7 +711,11 @@ export async function addPayment(_prev: FormState, formData: FormData): Promise<
     return { error: 'That payment is still being saved — give it a moment, then reload.' }
   }
 
-  const { data: invoice } = await supabase.from('invoices').select('status').eq('id', invoiceId).maybeSingle()
+  const { data: invoice } = await supabase
+    .from('invoices')
+    .select('status, currency')
+    .eq('id', invoiceId)
+    .maybeSingle()
   if (!invoice) {
     await releaseFormClaim(supabase, userId, submissionKey)
     return { error: 'That invoice could not be found.' }
@@ -717,13 +725,44 @@ export async function addPayment(_prev: FormState, formData: FormData): Promise<
     return { error: 'You cannot record a payment against a void invoice.' }
   }
 
+  // `amount` on the payment row always settles in the invoice's currency so
+  // invoice_balances keeps working. When the client paid in another currency,
+  // the paid side is stored alongside it: what arrived, the rate used, and the
+  // home-currency equivalent frozen at record time.
+  const invoiceCurrency = normalizeCurrency(invoice.currency)
+  const paidCurrency = paidCurrencyInput ? normalizeCurrency(paidCurrencyInput) : invoiceCurrency
+
+  let settled = round2(amount)
+  let paidAmount: number | null = null
+  let rateUsed: number | null = null
+  if (paidCurrency !== invoiceCurrency) {
+    const rate = await fxRate(supabase, paidCurrency, invoiceCurrency)
+    if (rate === null) {
+      await releaseFormClaim(supabase, userId, submissionKey)
+      return {
+        error: `No exchange rate is available for ${paidCurrency} → ${invoiceCurrency} right now — record the invoice-currency amount instead.`,
+      }
+    }
+    settled = round2(amount * rate)
+    paidAmount = round2(amount)
+    rateUsed = rate
+  }
+
+  const home = await homeCurrency(supabase, userId)
+  const amountHome = await convertAmount(supabase, settled, invoiceCurrency, home)
+
   const { error } = await supabase.from('payments').insert({
     user_id: userId,
     invoice_id: invoiceId,
-    amount: round2(amount),
+    amount: settled,
     paid_at: paidAt,
     method,
     note,
+    currency: paidCurrency === invoiceCurrency ? null : paidCurrency,
+    paid_amount: paidAmount,
+    fx_rate: rateUsed,
+    amount_home: amountHome,
+    home_currency: amountHome === null ? null : home,
   })
 
   if (error) {
@@ -759,15 +798,39 @@ export async function updatePayment(_prev: FormState, formData: FormData): Promi
   const userId = claimsData?.claims?.sub
   if (!userId) return { error: 'Your session expired — sign in again.' }
 
+  // Keep the paid-side fields consistent: `amount` is the invoice-currency
+  // settlement, so a foreign-currency payment's original amount and the
+  // home-currency equivalent are recomputed from it.
+  const { data: existing } = await supabase
+    .from('payments')
+    .select('currency, fx_rate')
+    .eq('id', id)
+    .maybeSingle()
+
+  const updates: Record<string, unknown> = { amount: round2(amount), paid_at: paidAt, method, note }
+  if (existing?.currency && Number(existing.fx_rate) > 0) {
+    updates.paid_amount = round2(amount / Number(existing.fx_rate))
+  }
+
   if (isUuid(invoiceId)) {
-    const { data: invoice } = await supabase.from('invoices').select('status').eq('id', invoiceId).maybeSingle()
+    const { data: invoice } = await supabase
+      .from('invoices')
+      .select('status, currency')
+      .eq('id', invoiceId)
+      .maybeSingle()
     if (invoice?.status === 'void') return { error: 'You cannot change a payment on a void invoice.' }
+    if (invoice) {
+      const home = await homeCurrency(supabase, userId)
+      const homeAmount = await convertAmount(supabase, round2(amount), normalizeCurrency(invoice.currency), home)
+      updates.amount_home = homeAmount
+      updates.home_currency = homeAmount === null ? null : home
+    }
   }
 
   // `.select()` so a missing row reports an error rather than a false success.
   const { data: updated, error } = await supabase
     .from('payments')
-    .update({ amount: round2(amount), paid_at: paidAt, method, note })
+    .update(updates)
     .eq('id', id)
     .select('id')
     .maybeSingle()
@@ -813,7 +876,58 @@ export async function confirmPaymentClaim(_prev: FormState, formData: FormData):
   if (!isUuid(id)) return { error: 'That payment could not be found.' }
 
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('confirm_payment_claim', { p_claim_id: id })
+  const { data: authData } = await supabase.auth.getClaims()
+  const userId = authData?.claims?.sub
+  if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  // The claim's amount is in whatever currency the client paid — settle it in
+  // the invoice's currency here (Postgres can't reach the FX providers), and
+  // pass the paid-side details plus the home equivalent to the RPC.
+  const { data: claim } = await supabase
+    .from('payment_claims')
+    .select('amount, currency, invoice_id')
+    .eq('id', id)
+    .maybeSingle()
+
+  let params: Record<string, unknown> = { p_claim_id: id }
+  if (claim) {
+    const { data: inv } = await supabase
+      .from('invoices')
+      .select('currency')
+      .eq('id', claim.invoice_id)
+      .maybeSingle()
+    const invoiceCurrency = normalizeCurrency(inv?.currency)
+    const claimAmount = Number(claim.amount)
+    const claimCurrency =
+      claim.currency && isCurrency(claim.currency) ? normalizeCurrency(claim.currency) : invoiceCurrency
+
+    let settled = round2(claimAmount)
+    let rateUsed: number | null = null
+    if (claimCurrency !== invoiceCurrency) {
+      const rate = await fxRate(supabase, claimCurrency, invoiceCurrency)
+      if (rate === null) {
+        return {
+          error: `No exchange rate is available for ${claimCurrency} → ${invoiceCurrency} right now — the payment can't be confirmed yet.`,
+        }
+      }
+      settled = round2(claimAmount * rate)
+      rateUsed = rate
+    }
+
+    const home = await homeCurrency(supabase, userId)
+    const homeAmount = await convertAmount(supabase, settled, invoiceCurrency, home)
+    params = {
+      p_claim_id: id,
+      p_amount: settled,
+      p_currency: claimCurrency,
+      p_paid_amount: round2(claimAmount),
+      p_fx_rate: rateUsed,
+      p_amount_home: homeAmount,
+      p_home_currency: homeAmount === null ? null : home,
+    }
+  }
+
+  const { data, error } = await supabase.rpc('confirm_payment_claim', params)
   if (error) {
     logError('confirm payment claim failed', { error })
     return { error: claimError(error) }
