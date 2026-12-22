@@ -96,15 +96,16 @@ export function isoWeekKey(dateStr: string): string {
   return `${year}-W${String(week).padStart(2, '0')}`
 }
 
-// Advance a YYYY-MM-DD date by one cadence step. Monthly clamps to the target
-// month's last day rather than overflowing into the next month.
-export function advanceCadence(dateStr: string, cadence: 'weekly' | 'monthly'): string {
+// Advance a YYYY-MM-DD date by one cadence step. Monthly/yearly clamp to the
+// target month's last day rather than overflowing into the next month.
+export function advanceCadence(dateStr: string, cadence: 'weekly' | 'monthly' | 'yearly'): string {
   const date = new Date(`${dateStr}T00:00:00Z`)
   if (cadence === 'weekly') {
     return new Date(date.getTime() + 7 * DAY_MS).toISOString().slice(0, 10)
   }
+  const months = cadence === 'yearly' ? 12 : 1
   const day = date.getUTCDate()
-  const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1))
+  const target = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1))
   const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
   target.setUTCDate(Math.min(day, lastDay))
   return target.toISOString().slice(0, 10)

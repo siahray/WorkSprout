@@ -11,11 +11,14 @@ test('isoWeekKey returns ISO week keys', () => {
   expect(isoWeekKey('2025-12-29')).toBe('2026-W01')
 })
 
-test('advanceCadence steps weekly and monthly', () => {
+test('advanceCadence steps weekly, monthly, and yearly', () => {
   expect(advanceCadence('2026-12-04', 'weekly')).toBe('2026-12-11')
   expect(advanceCadence('2026-12-04', 'monthly')).toBe('2027-01-04')
   // Month-end clamps instead of overflowing.
   expect(advanceCadence('2026-01-31', 'monthly')).toBe('2026-02-28')
+  expect(advanceCadence('2026-12-04', 'yearly')).toBe('2027-12-04')
+  // Feb 29 clamps to Feb 28 the following year.
+  expect(advanceCadence('2024-02-29', 'yearly')).toBe('2025-02-28')
 })
 
 test('bucketEntriesByProject groups minutes and entry ids', () => {

@@ -37,6 +37,8 @@ type ExpenseRow = {
   note: string | null
   project_id: string | null
   project: { id: string; name: string } | null
+  recurring: boolean
+  recurring_cadence: string | null
 }
 
 export default async function ExpensesPage({
@@ -55,7 +57,7 @@ export default async function ExpensesPage({
 
   const expenseQuery = supabase
     .from('expenses')
-    .select('id, description, category, amount, currency, spent_on, note, project_id, project:projects(id, name)', {
+    .select('id, description, category, amount, currency, spent_on, note, project_id, recurring, recurring_cadence, project:projects(id, name)', {
       count: 'exact',
     })
   const matching = q
@@ -234,6 +236,11 @@ export default async function ExpensesPage({
                             </td>
                             <td className="px-5 py-3.5">
                               <span className="font-medium text-ink">{expense.description}</span>
+                              {expense.recurring && (
+                                <span className="ml-2 rounded-full bg-sprout-wash px-2 py-0.5 align-middle text-[11px] font-medium text-sprout-deep">
+                                  ↻ {expense.recurring_cadence}
+                                </span>
+                              )}
                               {expense.note && (
                                 <span className="block text-xs text-ink-3">{expense.note}</span>
                               )}
@@ -268,6 +275,8 @@ export default async function ExpensesPage({
                                     spent_on: expense.spent_on,
                                     note: expense.note,
                                     project_id: expense.project_id,
+                                    recurring: expense.recurring,
+                                    recurring_cadence: expense.recurring_cadence,
                                   }}
                                   projects={projects}
                                   defaultCurrency={home}

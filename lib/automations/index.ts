@@ -4,6 +4,7 @@ import { invoiceCadenceJob } from '@/lib/automations/invoice-cadence'
 import { invoiceIdleJob } from '@/lib/automations/invoice-idle'
 import { projectFinalJob } from '@/lib/automations/project-final'
 import { recurringInvoiceJob } from '@/lib/automations/recurring'
+import { recurringExpenseJob } from '@/lib/automations/recurring-expense'
 import { progressBillingJob } from '@/lib/automations/progress-billing'
 import { callFollowupJob } from '@/lib/automations/call-followup'
 
@@ -15,6 +16,7 @@ export const AUTOMATION_JOBS: Job[] = [
   invoiceIdleJob,
   projectFinalJob,
   recurringInvoiceJob,
+  recurringExpenseJob,
   progressBillingJob,
   callFollowupJob,
 ]

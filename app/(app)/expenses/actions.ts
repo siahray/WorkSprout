@@ -4,8 +4,9 @@ import { logError } from '@/lib/log'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { attachmentPathsForParent, removeAttachmentObjects } from '@/lib/attachments-server'
-import { isExpenseCategory } from '@/lib/expenses'
+import { isExpenseCadence, isExpenseCategory } from '@/lib/expenses'
 import { isCurrency } from '@/lib/currency'
+import { advanceCadence } from '@/lib/automations/shared'
 import { round2 } from '@/lib/tax'
 import { isUuid, money, optionalText, text, type FormState } from '@/lib/validation'
 
@@ -19,6 +20,9 @@ export async function createExpense(_prev: FormState, formData: FormData): Promi
   const note = optionalText(formData, 'note')
   const amount = money(formData, 'amount')
   const currency = optionalText(formData, 'currency')
+  const recurring = formData.get('recurring') === 'on'
+  const cadenceRaw = optionalText(formData, 'recurring_cadence')
+  const cadence = isExpenseCadence(cadenceRaw) ? cadenceRaw : null
 
   if (!description) return { error: 'Describe the expense.' }
   if (!isExpenseCategory(category)) return { error: 'Choose a category.' }
@@ -26,6 +30,7 @@ export async function createExpense(_prev: FormState, formData: FormData): Promi
   if (projectId && !isUuid(projectId)) return { error: 'That project could not be found.' }
   if (!DATE_RE.test(spentOn)) return { error: 'Enter a valid date.' }
   if (amount === null || amount <= 0) return { error: 'Enter an amount greater than zero.' }
+  if (recurring && !cadence) return { error: 'Choose a repeat interval.' }
 
   const supabase = await createClient()
   const { data: claimsData } = await supabase.auth.getClaims()
@@ -46,6 +51,11 @@ export async function createExpense(_prev: FormState, formData: FormData): Promi
     currency: currency ? currency.toUpperCase() : undefined,
     spent_on: spentOn,
     note: note || null,
+    // This row is the first occurrence; the job clones it forward from
+    // recurring_next_on, one cadence step after spent_on.
+    recurring,
+    recurring_cadence: recurring ? cadence : null,
+    recurring_next_on: recurring && cadence ? advanceCadence(spentOn, cadence) : null,
   })
 
   if (error) {
@@ -67,6 +77,9 @@ export async function updateExpense(_prev: FormState, formData: FormData): Promi
   const note = optionalText(formData, 'note')
   const amount = money(formData, 'amount')
   const currency = optionalText(formData, 'currency')
+  const recurring = formData.get('recurring') === 'on'
+  const cadenceRaw = optionalText(formData, 'recurring_cadence')
+  const cadence = isExpenseCadence(cadenceRaw) ? cadenceRaw : null
 
   if (!isUuid(id)) return { error: 'That expense could not be found.' }
   if (!description) return { error: 'Describe the expense.' }
@@ -75,6 +88,7 @@ export async function updateExpense(_prev: FormState, formData: FormData): Promi
   if (projectId && !isUuid(projectId)) return { error: 'That project could not be found.' }
   if (!DATE_RE.test(spentOn)) return { error: 'Enter a valid date.' }
   if (amount === null || amount <= 0) return { error: 'Enter an amount greater than zero.' }
+  if (recurring && !cadence) return { error: 'Choose a repeat interval.' }
 
   const supabase = await createClient()
   const { data: claimsData } = await supabase.auth.getClaims()
@@ -85,6 +99,26 @@ export async function updateExpense(_prev: FormState, formData: FormData): Promi
     const { data: project } = await supabase.from('projects').select('id').eq('id', projectId).is('deleted_at', null).maybeSingle()
     if (!project) return { error: 'That project could not be found.' }
   }
+
+  // The schedule anchor survives edits: keeping "recurring" checked must not
+  // push the next run out a whole cadence just because the amount changed.
+  const { data: existingData } = await supabase
+    .from('expenses')
+    .select('recurring, recurring_next_on')
+    .eq('id', id)
+    .maybeSingle()
+  const existing = existingData as { recurring: boolean; recurring_next_on: string | null } | null
+
+  const recurringFields = recurring
+    ? {
+        recurring: true,
+        recurring_cadence: cadence,
+        recurring_next_on:
+          existing?.recurring && existing.recurring_next_on
+            ? existing.recurring_next_on
+            : advanceCadence(spentOn, cadence as 'weekly' | 'monthly' | 'yearly'),
+      }
+    : { recurring: false, recurring_cadence: null, recurring_next_on: null }
 
   // `.select()` distinguishes "not found / not yours" from a successful update,
   // which an update without it cannot: both return no error.
@@ -98,6 +132,7 @@ export async function updateExpense(_prev: FormState, formData: FormData): Promi
       currency: currency ? currency.toUpperCase() : undefined,
       spent_on: spentOn,
       note: note || null,
+      ...recurringFields,
     })
     .eq('id', id)
     .select('id')
