@@ -16,6 +16,7 @@ export type EntryWithProject = {
       client_id: string
       hourly_rate: number | string | null
       fixed_rate: number | string | null
+      deleted_at?: string | null
     } | null
   } | null
 }
@@ -35,7 +36,7 @@ export function bucketEntriesByProject(entries: EntryWithProject[]): ProjectBuck
   const map = new Map<string, ProjectBucket>()
   for (const entry of entries) {
     const project = entry.task?.project
-    if (!project) continue
+    if (!project || project.deleted_at) continue
     let bucket = map.get(project.id)
     if (!bucket) {
       bucket = {

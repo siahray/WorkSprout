@@ -31,8 +31,8 @@ export default async function RecurringPage() {
       .select('id, label, client_id, project_id, cadence, lines, next_run_on, status, auto_send')
       .eq('user_id', userId)
       .order('next_run_on', { ascending: true }),
-    supabase.from('clients').select('id, name, currency').is('archived_at', null).order('name'),
-    supabase.from('projects').select('id, name, client_id'),
+    supabase.from('clients').select('id, name, currency').is('deleted_at', null).is('archived_at', null).order('name'),
+    supabase.from('projects').select('id, name, client_id').is('deleted_at', null),
     supabase
       .from('service_rates')
       .select('id, name, unit, unit_rate, currency, inclusions')

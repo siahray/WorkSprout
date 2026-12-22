@@ -67,7 +67,7 @@ export default async function ExpensesPage({
       .order('spent_on', { ascending: false })
       .order('created_at', { ascending: false })
       .range(from, to),
-    supabase.from('projects').select('id, name').order('name', { ascending: true }),
+    supabase.from('projects').select('id, name').is('deleted_at', null).order('name', { ascending: true }),
     // Headline numbers are summed in the database: the page only sees one
     // slice of rows now, and "Total recorded" still has to be all-time.
     supabase.rpc('expense_totals_by_currency', { p_month_start: `${monthKey(nowDateInput())}-01` }),

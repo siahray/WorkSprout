@@ -33,7 +33,7 @@ export async function createExpense(_prev: FormState, formData: FormData): Promi
   if (!userId) return { error: 'Your session expired — sign in again.' }
 
   if (projectId) {
-    const { data: project } = await supabase.from('projects').select('id').eq('id', projectId).maybeSingle()
+    const { data: project } = await supabase.from('projects').select('id').eq('id', projectId).is('deleted_at', null).maybeSingle()
     if (!project) return { error: 'That project could not be found.' }
   }
 
@@ -82,7 +82,7 @@ export async function updateExpense(_prev: FormState, formData: FormData): Promi
   if (!userId) return { error: 'Your session expired — sign in again.' }
 
   if (projectId) {
-    const { data: project } = await supabase.from('projects').select('id').eq('id', projectId).maybeSingle()
+    const { data: project } = await supabase.from('projects').select('id').eq('id', projectId).is('deleted_at', null).maybeSingle()
     if (!project) return { error: 'That project could not be found.' }
   }
 

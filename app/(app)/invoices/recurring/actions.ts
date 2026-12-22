@@ -61,7 +61,7 @@ export async function createRecurringInvoice(_prev: FormState, formData: FormDat
   const userId = data?.claims?.sub
   if (!userId) return { error: 'Your session expired — sign in again.' }
 
-  const { data: client } = await supabase.from('clients').select('id').eq('id', fields.clientId).maybeSingle()
+  const { data: client } = await supabase.from('clients').select('id').eq('id', fields.clientId).is('deleted_at', null).maybeSingle()
   if (!client) return { error: 'That client could not be found.' }
 
   const { error } = await supabase.from('recurring_invoices').insert({
@@ -94,7 +94,7 @@ export async function updateRecurringInvoice(_prev: FormState, formData: FormDat
   const userId = data?.claims?.sub
   if (!userId) return { error: 'Your session expired — sign in again.' }
 
-  const { data: client } = await supabase.from('clients').select('id').eq('id', fields.clientId).maybeSingle()
+  const { data: client } = await supabase.from('clients').select('id').eq('id', fields.clientId).is('deleted_at', null).maybeSingle()
   if (!client) return { error: 'That client could not be found.' }
 
   const { error } = await supabase
