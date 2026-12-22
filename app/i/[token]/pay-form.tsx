@@ -6,6 +6,7 @@ import { Dialog } from '@/components/ui/dialog'
 import { Field } from '@/components/ui/field'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { paymentMethodCategoryLabel, type PaymentMethod } from '@/lib/payment-methods'
+import { CURRENCIES } from '@/lib/currency'
 import { alertError, btnPrimary, btnSecondary, card, focus, input } from '@/lib/ui'
 
 // One click to blow the QR up to a size that's actually easy to scan from a
@@ -46,10 +47,12 @@ export function PayForm({
   token,
   methods,
   defaultAmount,
+  invoiceCurrency,
 }: {
   token: string
   methods: PaymentMethod[]
   defaultAmount: number
+  invoiceCurrency: string
 }) {
   const [state, action, pending] = useActionState(submitPaymentClaim, {})
   const [selectedId, setSelectedId] = useState(methods[0]?.id ?? '')
@@ -132,6 +135,19 @@ export function PayForm({
               defaultValue={defaultAmount > 0 ? defaultAmount.toFixed(2) : ''}
               className={input}
             />
+          </Field>
+          <Field
+            label="Currency sent in"
+            htmlFor="currency"
+            hint={`If this differs from ${invoiceCurrency}, it's converted at today's rate.`}
+          >
+            <select id="currency" name="currency" defaultValue={invoiceCurrency} className={input}>
+              {CURRENCIES.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
 

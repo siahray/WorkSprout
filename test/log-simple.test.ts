@@ -54,3 +54,18 @@ test('formatLogRecord falls back to a string for circular values', () => {
   const parsed = JSON.parse(formatLogRecord('error', 'x', { error: circular }))
   expect(typeof parsed.error).toBe('string')
 })
+
+test('logError forwards to the registered error reporter and survives reporter failures', async () => {
+  const { logError, setErrorReporter } = await import('../lib/log')
+  const seen: string[] = []
+  setErrorReporter((event) => {
+    seen.push(event)
+    throw new Error('monitoring is down')
+  })
+  try {
+    expect(() => logError('probe event')).not.toThrow()
+    expect(seen).toEqual(['probe event'])
+  } finally {
+    setErrorReporter(null)
+  }
+})
