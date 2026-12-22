@@ -4,9 +4,10 @@ import { useActionState, useState } from 'react'
 import Link from 'next/link'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { Field } from '@/components/ui/field'
+import { HeaderMenu } from '@/components/ui/header-menu'
 import { SubmitButton } from '@/components/ui/submit-button'
 import type { FormState } from '@/lib/validation'
-import { alertError, focus, input, label as labelCls } from '@/lib/ui'
+import { alertError, focus, input, label as labelCls, menuItem } from '@/lib/ui'
 import { formatDate } from '@/lib/format'
 
 export type NoteData = {
@@ -166,6 +167,27 @@ export function NoteCard({
           </div>
         </div>
         <span className="flex shrink-0 items-center gap-1">
+          <HeaderMenu
+            label={
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <path d="m7 10 5 5 5-5" />
+                <path d="M12 15V3" />
+              </svg>
+            }
+            ariaLabel="Export note"
+            buttonClassName="rounded-control p-1.5 text-ink-4 transition-colors hover:bg-canvas hover:text-ink"
+          >
+            <Link href={`/focus/notes/export?format=txt&id=${note.id}`} className={menuItem}>
+              TXT
+            </Link>
+            <Link href={`/focus/notes/export?format=pdf&id=${note.id}`} className={menuItem}>
+              PDF
+            </Link>
+            <Link href={`/focus/notes/export?format=docx&id=${note.id}`} className={menuItem}>
+              DOCX
+            </Link>
+          </HeaderMenu>
           <button
             type="button"
             onClick={() => setEditing(true)}
