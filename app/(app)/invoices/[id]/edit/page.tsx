@@ -36,7 +36,7 @@ export default async function EditInvoicePage({ params }: { params: Promise<{ id
       .select('id, name, currency')
       .or(`archived_at.is.null,id.eq.${invoice.client_id}`)
       .order('name', { ascending: true }),
-    supabase.from('projects').select('id, name').order('name', { ascending: true }),
+    supabase.from('projects').select('id, name').is('deleted_at', null).order('name', { ascending: true }),
     supabase
       .from('invoice_items')
       .select('description, quantity, unit_rate')

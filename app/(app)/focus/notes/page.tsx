@@ -21,8 +21,8 @@ export default async function FocusNotesPage() {
   const now = new Date()
 
   const [projectsRes, clientsRes, notesRes, foldersRes] = await Promise.all([
-    supabase.from('projects').select('id, name').order('name', { ascending: true }),
-    supabase.from('clients').select('id, name').is('archived_at', null).order('name', { ascending: true }),
+    supabase.from('projects').select('id, name').is('deleted_at', null).order('name', { ascending: true }),
+    supabase.from('clients').select('id, name').is('deleted_at', null).is('archived_at', null).order('name', { ascending: true }),
     supabase
       .from('notes')
       .select(

@@ -284,7 +284,7 @@ export default async function FocusPage({
         .eq('user_id', userId)
         .gte('due_date', historyStartIso)
         .lte('due_date', todayIso),
-      supabase.from('projects').select('id, name').order('name', { ascending: true }),
+      supabase.from('projects').select('id, name').is('deleted_at', null).order('name', { ascending: true }),
       supabase
         .from('phases')
         .select('id, title, position, project_id, due_date')
@@ -303,7 +303,7 @@ export default async function FocusPage({
         .order('position', { ascending: true })
         .order('created_at', { ascending: true }),
       // Archived clients can't receive new appointments.
-      supabase.from('clients').select('id, name').is('archived_at', null).order('name', { ascending: true }),
+      supabase.from('clients').select('id, name').is('deleted_at', null).is('archived_at', null).order('name', { ascending: true }),
       supabase
         .from('calls')
         .select(

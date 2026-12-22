@@ -75,8 +75,8 @@ export async function loadReportData(supabase: Supabase, range: DateRange): Prom
       .gte('spent_on', range.from)
       .lte('spent_on', range.to)
       .order('spent_on', { ascending: true }),
-    supabase.from('projects').select('id, client_id'),
-    supabase.from('clients').select('id, name').order('name', { ascending: true }),
+    supabase.from('projects').select('id, client_id').is('deleted_at', null),
+    supabase.from('clients').select('id, name').is('deleted_at', null).order('name', { ascending: true }),
   ])
 
   if (

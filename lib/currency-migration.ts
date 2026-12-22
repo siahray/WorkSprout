@@ -182,8 +182,12 @@ export async function redenominateCurrency(
       fetchAll<{ id: string; amount: number | string }>((f, t) =>
         supabase.from('payments').select('id, amount').in('invoice_id', ids).range(f, t),
       ),
-      fetchAll<{ id: string; amount: number | string }>((f, t) =>
-        supabase.from('payment_claims').select('id, amount').in('invoice_id', ids).range(f, t),
+      fetchAll<{ id: string; amount: number | string; currency: string | null }>((f, t) =>
+        supabase
+          .from('payment_claims')
+          .select('id, amount, currency')
+          .in('invoice_id', ids)
+          .range(f, t),
       ),
     ])
     if (items === null || payments === null || claims === null) {
@@ -206,6 +210,10 @@ export async function redenominateCurrency(
       changed++
     }
     for (const claim of claims) {
+      // A claim with an explicit currency is a paid-side record — the amount
+      // is what the client actually sent, in that currency, and stays as-is.
+      // Only currency-less claims were denominated in the invoice's currency.
+      if (claim.currency) continue
       const { error } = await supabase
         .from('payment_claims')
         .update({ amount: convert(Number(claim.amount)) })
@@ -251,6 +259,31 @@ export async function redenominateCurrency(
       })
       .eq('id', quote.id)
     if (error) return fail('quotations', error.message)
+    changed++
+  }
+
+  // --- Payment home equivalents follow the home currency. Paid-side fields
+  // (currency, paid_amount, fx_rate) record what the client actually sent and
+  // are never re-denominated.
+  const homePayments = await fetchAll<{
+    id: string
+    amount_home: number | string | null
+  }>((f, t) =>
+    supabase
+      .from('payments')
+      .select('id, amount_home')
+      .eq('user_id', userId)
+      .eq('home_currency', from)
+      .not('amount_home', 'is', null)
+      .range(f, t),
+  )
+  if (homePayments === null) return fail('payments', 'could not load home equivalents')
+  for (const payment of homePayments) {
+    const { error } = await supabase
+      .from('payments')
+      .update({ amount_home: convert(Number(payment.amount_home)), home_currency: to })
+      .eq('id', payment.id)
+    if (error) return fail('payments', error.message)
     changed++
   }
 

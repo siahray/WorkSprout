@@ -11,7 +11,7 @@ import { listHref } from '@/lib/pagination'
 import { sanitizeSearch } from '@/lib/search'
 import { money } from '@/lib/format'
 import { ConfirmAction } from '@/components/ui/confirm-action'
-import { deleteProjectTemplate } from './actions'
+import { deleteProjectTemplate, restoreDeletedProject } from './actions'
 import { btnPrimary, btnSecondary, btnGhost, card, focus, tableHead, th, rowHover } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 
@@ -75,21 +75,24 @@ function rateLabel(p: ProjectRow): string {
 export default async function ProjectsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; stage?: string }>
+  searchParams: Promise<{ q?: string; stage?: string; deleted?: string }>
 }) {
-  const { q: rawQ, stage: rawStage } = await searchParams
+  const { q: rawQ, stage: rawStage, deleted } = await searchParams
   const q = sanitizeSearch(rawQ)
   const stageFilter = parseStageFilter(rawStage)
+  const showDeleted = deleted === '1'
 
   const supabase = await createClient()
   const { data: claimsData } = await supabase.auth.getClaims()
   if (!claimsData?.claims) redirect('/login')
 
-  const [{ data }, { data: tasksData }, { data: templatesData }] = await Promise.all([
-    supabase
-      .from('projects')
-      .select('id, name, status, hourly_rate, fixed_rate, client:clients(name, currency)')
-      .order('created_at', { ascending: false }),
+  const projectQuery = supabase
+    .from('projects')
+    .select('id, name, status, hourly_rate, fixed_rate, deleted_at, client:clients(name, currency)')
+    .order('created_at', { ascending: false })
+  const [{ data }, { count: deletedCount }, { data: tasksData }, { data: templatesData }] = await Promise.all([
+    showDeleted ? projectQuery.not('deleted_at', 'is', null) : projectQuery.is('deleted_at', null),
+    supabase.from('projects').select('id', { count: 'exact', head: true }).not('deleted_at', 'is', null),
     supabase.from('tasks').select('project_id, status'),
     supabase
       .from('project_templates')
@@ -133,10 +136,30 @@ export default async function ProjectsPage({
 
   return (
     <>
-      <PageHeader title="Projects" description="Group tasks, tracked time, and invoices under a client.">
-        <Link href="/projects/new" className={`${btnPrimary} ${focus}`}>
-          New Project
-        </Link>
+      <PageHeader
+        title="Projects"
+        description={
+          showDeleted
+            ? 'Deleted projects stay here for 30 days, then they\'re removed for good.'
+            : 'Group tasks, tracked time, and invoices under a client.'
+        }
+      >
+        {showDeleted ? (
+          <Link href="/projects" className={`${btnSecondary} ${focus}`}>
+            Active projects
+          </Link>
+        ) : (
+          (deletedCount ?? 0) > 0 && (
+            <Link href="/projects?deleted=1" className={`${btnSecondary} ${focus}`}>
+              Recently deleted ({deletedCount})
+            </Link>
+          )
+        )}
+        {!showDeleted && (
+          <Link href="/projects/new" className={`${btnPrimary} ${focus}`}>
+            New Project
+          </Link>
+        )}
       </PageHeader>
 
       {showControls && (
@@ -205,9 +228,9 @@ export default async function ProjectsPage({
                   <tr>
                     <th className={th}>Project</th>
                     <th className={th}>Client</th>
-                    <th className={th}>Progress</th>
+                    <th className={th}>{showDeleted ? 'Deleted' : 'Progress'}</th>
                     <th className={th}>Rate</th>
-                    <th className={th}>Status</th>
+                    <th className={th}>{showDeleted ? '' : 'Status'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
@@ -228,7 +251,21 @@ export default async function ProjectsPage({
                       </td>
                       <td className="px-5 py-3.5 tabular-nums text-ink-2">{rateLabel(p)}</td>
                       <td className="px-5 py-3.5">
-                        <StatusBadge status={p.status ?? 'active'} />
+                        {showDeleted ? (
+                          <ConfirmAction
+                            action={restoreDeletedProject}
+                            id={p.id}
+                            tone="confirm"
+                            title="Restore project?"
+                            confirmLabel="Restore"
+                            message={`Restore ${p.name}? It'll be back in your projects.`}
+                            className={`${btnGhost} px-2.5! py-1.5! text-xs text-sprout-deep`}
+                          >
+                            Restore
+                          </ConfirmAction>
+                        ) : (
+                          <StatusBadge status={p.status ?? 'active'} />
+                        )}
                       </td>
                     </tr>
                   ))}
