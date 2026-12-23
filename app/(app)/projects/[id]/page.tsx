@@ -39,6 +39,7 @@ import {
   movePhase,
   moveSubtask,
   moveTask,
+  restoreDeletedProject,
   saveProjectAsTemplate,
   updatePhase,
   updateSubtask,
@@ -205,7 +206,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   const { data: rawProject } = await supabase
     .from('projects')
-    .select('id, name, description, status, hourly_rate, fixed_rate, revisions_included, inclusions, service_rate_id, client:clients(id, name, currency), service_rate:service_rates(unit, unit_rate)')
+    .select('id, name, description, status, hourly_rate, fixed_rate, revisions_included, inclusions, service_rate_id, deleted_at, client:clients(id, name, currency), service_rate:service_rates(unit, unit_rate)')
     .eq('id', id)
     .maybeSingle()
 
@@ -226,6 +227,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     | null
 
   if (!project) notFound()
+  const isDeleted = Boolean((rawProject as { deleted_at?: string | null } | null)?.deleted_at)
 
   const [phasesRes, tasksRes, subtasksRes, invoicesRes, attachmentsRes, activeRes, revisionsRes, downPaymentRes, linksRes] =
     await Promise.all([
@@ -411,8 +413,24 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
 
   return (
     <>
+      {isDeleted && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger/25 bg-danger-wash px-5 py-4">
+          <p className="text-sm text-ink-2">This project is in Recently Deleted and will be removed for good after 30 days.</p>
+          <ConfirmAction
+            action={restoreDeletedProject}
+            id={id}
+            tone="confirm"
+            title="Restore project?"
+            confirmLabel="Restore"
+            message={`Restore ${project.name}? It'll be back in your projects.`}
+            className={`${btnSecondary} px-3! py-1.5! text-xs text-sprout-deep`}
+          >
+            Restore project
+          </ConfirmAction>
+        </div>
+      )}
       <PageHeader
-        back={<BackLink href="/projects" label="Projects" />}
+        back={<BackLink href={isDeleted ? '/projects?deleted=1' : '/projects'} label="Projects" />}
         title={project.name}
         description={
           project.client ? (
@@ -714,20 +732,22 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         )}
       </section>
 
-      <section className={`${card} mt-8 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between`}>
-        <div>
-          <h2 className="text-sm font-semibold text-ink-2">Danger Zone</h2>
-          <p className="mt-1 text-sm text-ink-2">Deleting a project removes its tasks and tracked time.</p>
-        </div>
-        <ConfirmAction
-          action={deleteProject}
-          id={id}
-          message="Delete this project along with its tasks and tracked time? Everything is permanently removed — this can't be undone."
-          className={btnDanger}
-        >
-          Delete Project
-        </ConfirmAction>
-      </section>
+      {!isDeleted && (
+        <section className={`${card} mt-8 flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between`}>
+          <div>
+            <h2 className="text-sm font-semibold text-ink-2">Danger Zone</h2>
+            <p className="mt-1 text-sm text-ink-2">Deleted projects go to Recently Deleted for 30 days before they&apos;re removed for good.</p>
+          </div>
+          <ConfirmAction
+            action={deleteProject}
+            id={id}
+            message="Move this project to Recently Deleted? You can restore it for 30 days."
+            className={btnDanger}
+          >
+            Delete Project
+          </ConfirmAction>
+        </section>
+      )}
     </>
   )
 }

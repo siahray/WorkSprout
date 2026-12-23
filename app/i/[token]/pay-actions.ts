@@ -7,6 +7,7 @@ import { ATTACHMENT_BUCKET, isAllowedMimeType } from '@/lib/attachments'
 import { buildPaymentClaimScreenshotPath, MAX_SCREENSHOT_BYTES, claimError } from '@/lib/payment-methods'
 import { encryptField } from '@/lib/field-crypto'
 import { isUuid, money, text } from '@/lib/validation'
+import { isCurrency, normalizeCurrency } from '@/lib/currency'
 import { allow, clientKey } from '@/lib/abuse-limit'
 
 export type PaymentClaimState = { error?: string; ok?: boolean }
@@ -26,6 +27,7 @@ export async function submitPaymentClaim(_prev: PaymentClaimState, formData: For
   const senderAccountNumber = text(formData, 'sender_account_number')
   const referenceNumber = text(formData, 'reference_number')
   const amount = money(formData, 'amount')
+  const currencyInput = text(formData, 'currency')
   const screenshot = formData.get('screenshot')
 
   if (!isUuid(token)) return { error: 'That invoice could not be found.' }
@@ -48,10 +50,15 @@ export async function submitPaymentClaim(_prev: PaymentClaimState, formData: For
 
   const { data: invoice } = await admin
     .from('invoices')
-    .select('id, user_id, client_id')
+    .select('id, user_id, client_id, currency')
     .eq('public_token', token)
     .maybeSingle()
   if (!invoice) return { error: 'That invoice could not be found.' }
+
+  // The claim amount is in whatever currency the client actually sent; it is
+  // converted to the invoice currency when the owner confirms the claim.
+  const paidCurrency =
+    currencyInput && isCurrency(currencyInput) ? normalizeCurrency(currencyInput) : normalizeCurrency(invoice.currency)
 
   const { data: method } = await admin
     .from('payment_methods')
@@ -80,6 +87,7 @@ export async function submitPaymentClaim(_prev: PaymentClaimState, formData: For
     sender_account_number: encryptField(senderAccountNumber) ?? senderAccountNumber,
     reference_number: referenceNumber,
     amount,
+    currency: paidCurrency,
     screenshot_path: path,
   })
   if (error) {

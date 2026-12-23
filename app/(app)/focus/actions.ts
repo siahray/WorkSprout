@@ -36,7 +36,7 @@ export async function createTodo(_prev: FormState, formData: FormData): Promise<
   if (!data?.claims) return { error: 'Your session expired — sign in again.' }
 
   if (projectId) {
-    const { data: project } = await supabase.from('projects').select('id').eq('id', projectId).maybeSingle()
+    const { data: project } = await supabase.from('projects').select('id').eq('id', projectId).is('deleted_at', null).maybeSingle()
     if (!project) return { error: 'That project could not be found.' }
   }
 
@@ -243,11 +243,11 @@ async function noteLinks(
   if (clientId && !isUuid(clientId)) return { error: 'That client could not be found.' }
   if (folderId && !isUuid(folderId)) return { error: 'That folder could not be found.' }
   if (projectId) {
-    const { data } = await supabase.from('projects').select('id').eq('id', projectId).maybeSingle()
+    const { data } = await supabase.from('projects').select('id').eq('id', projectId).is('deleted_at', null).maybeSingle()
     if (!data) return { error: 'That project could not be found.' }
   }
   if (clientId) {
-    const { data } = await supabase.from('clients').select('id').eq('id', clientId).maybeSingle()
+    const { data } = await supabase.from('clients').select('id').eq('id', clientId).is('deleted_at', null).maybeSingle()
     if (!data) return { error: 'That client could not be found.' }
   }
   if (folderId) {

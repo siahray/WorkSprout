@@ -59,6 +59,7 @@ export const progressBillingJob: Job = {
     const { data: projects, error } = await admin
       .from('projects')
       .select('id, user_id, client_id, name, fixed_rate, status, phases(id, tasks(id, status))')
+      .is('deleted_at', null)
       .neq('status', 'archived')
       .gt('fixed_rate', 0)
     if (error) throw new Error(`load projects: ${error.message}`)

@@ -6,12 +6,14 @@ import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
 import { ListSearch } from '@/components/ui/list-search'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { ConfirmAction } from '@/components/ui/confirm-action'
 import { listHref } from '@/lib/pagination'
 import { sanitizeSearch } from '@/lib/search'
 import { formatDate, money } from '@/lib/format'
 import { homeCurrency, moneyLabel, type MoneyPart } from '@/lib/fx'
-import { btnPrimary, btnSecondary, card, focus, tableHead, th, rowHover } from '@/lib/ui'
+import { btnPrimary, btnSecondary, btnGhost, card, focus, tableHead, th, rowHover } from '@/lib/ui'
 import { ClientSortSelect } from './sort-select'
+import { restoreDeletedClient } from './actions'
 
 export const metadata: Metadata = {
   title: 'Clients · WorkSprout',
@@ -31,6 +33,7 @@ export default async function ClientsPage({
 }) {
   const { archived, q: rawQ, sort: rawSort } = await searchParams
   const showArchived = archived === '1'
+  const showDeleted = archived === 'deleted'
   const q = sanitizeSearch(rawQ)
   const sort = parseClientSort(rawSort)
 
@@ -38,8 +41,14 @@ export default async function ClientsPage({
   const { data: claimsData } = await supabase.auth.getClaims()
   if (!claimsData?.claims) redirect('/login')
 
-  const base = supabase.from('clients').select('id, name, company, email, created_at, archived_at')
-  let filtered = showArchived ? base.not('archived_at', 'is', null) : base.is('archived_at', null)
+  const base = supabase
+    .from('clients')
+    .select('id, name, company, email, created_at, archived_at, deleted_at')
+  let filtered = showDeleted
+    ? base.not('deleted_at', 'is', null)
+    : showArchived
+      ? base.is('deleted_at', null).not('archived_at', 'is', null)
+      : base.is('deleted_at', null).is('archived_at', null)
   if (q) {
     filtered = filtered.or(`name.ilike.%${q}%,company.ilike.%${q}%,email.ilike.%${q}%`)
   }
@@ -50,15 +59,24 @@ export default async function ClientsPage({
         ? filtered.order('created_at', { ascending: false })
         : filtered.order('created_at', { ascending: true })
 
-  const [clientsRes, archivedCountRes, projectsRes, balancesRes] = await Promise.all([
+  const [clientsRes, archivedCountRes, deletedCountRes, projectsRes, balancesRes] = await Promise.all([
     ordered,
-    supabase.from('clients').select('id', { count: 'exact', head: true }).not('archived_at', 'is', null),
-    supabase.from('projects').select('id, client_id'),
+    supabase
+      .from('clients')
+      .select('id', { count: 'exact', head: true })
+      .is('deleted_at', null)
+      .not('archived_at', 'is', null),
+    supabase
+      .from('clients')
+      .select('id', { count: 'exact', head: true })
+      .not('deleted_at', 'is', null),
+    supabase.from('projects').select('id, client_id').is('deleted_at', null),
     supabase.from('invoice_balances').select('client_id, balance, currency').in('status', ['sent', 'partial']),
   ])
 
   const clients = clientsRes.data ?? []
   const archivedCount = archivedCountRes.count ?? 0
+  const deletedCount = deletedCountRes.count ?? 0
   const projects = projectsRes.data ?? []
   const balances = balancesRes.data ?? []
   const showControls = clients.length > 0 || q !== '' || sort !== 'default'
@@ -69,25 +87,33 @@ export default async function ClientsPage({
     <PageHeader
       title="Clients"
       description={
-        showArchived
-          ? 'Hidden from lists and pickers — open one to restore or delete it.'
-          : 'The people and companies you work with.'
+        showDeleted
+          ? 'Deleted clients stay here for 30 days, then they\'re removed for good.'
+          : showArchived
+            ? 'Hidden from lists and pickers — open one to restore or delete it.'
+            : 'The people and companies you work with.'
       }
     >
-      {showArchived ? (
+      {(showArchived || showDeleted) && (
         <Link href="/clients" className={`${btnSecondary} ${focus}`}>
           Active clients
         </Link>
-      ) : (
-        archivedCount > 0 && (
-          <Link href="/clients?archived=1" className={`${btnSecondary} ${focus}`}>
-            Archived ({archivedCount})
-          </Link>
-        )
       )}
-      <Link href="/clients/new" className={`${btnPrimary} ${focus}`}>
-        Add Client
-      </Link>
+      {!showArchived && archivedCount > 0 && (
+        <Link href="/clients?archived=1" className={`${btnSecondary} ${focus}`}>
+          Archived ({archivedCount})
+        </Link>
+      )}
+      {!showDeleted && deletedCount > 0 && (
+        <Link href="/clients?archived=deleted" className={`${btnSecondary} ${focus}`}>
+          Recently deleted ({deletedCount})
+        </Link>
+      )}
+      {!showDeleted && !showArchived && (
+        <Link href="/clients/new" className={`${btnPrimary} ${focus}`}>
+          Add Client
+        </Link>
+      )}
       <Link
         href="/clients/announcements"
         aria-label="Announcements"
@@ -202,9 +228,9 @@ export default async function ClientsPage({
               <tr>
                 <th className={th}>Client</th>
                 <th className={th}>Email</th>
-                <th className={th}>{showArchived ? 'Archived' : 'Client Since'}</th>
+                <th className={th}>{showDeleted ? 'Deleted' : showArchived ? 'Archived' : 'Client Since'}</th>
                 <th className={`${th} text-right`}>Projects</th>
-                <th className={`${th} text-right`}>Outstanding</th>
+                <th className={`${th} text-right`}>{showDeleted ? '' : 'Outstanding'}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -221,13 +247,33 @@ export default async function ClientsPage({
                   </td>
                   <td className="px-5 py-3.5 text-ink-2">{c.email ?? '—'}</td>
                   <td className="px-5 py-3.5 text-ink-2">
-                    {formatDate(showArchived && c.archived_at ? c.archived_at : c.created_at)}
+                    {formatDate(
+                      showDeleted && c.deleted_at
+                        ? c.deleted_at
+                        : showArchived && c.archived_at
+                          ? c.archived_at
+                          : c.created_at,
+                    )}
                   </td>
                   <td className="px-5 py-3.5 text-right tabular-nums text-ink-2">
                     {projectCount.get(c.id) ?? 0}
                   </td>
-                  <td className="px-5 py-3.5 text-right tabular-nums font-medium">
-                    {outstanding.get(c.id) ?? money(0, home)}
+                  <td className="px-5 py-3.5 text-right">
+                    {showDeleted ? (
+                      <ConfirmAction
+                        action={restoreDeletedClient}
+                        id={c.id}
+                        tone="confirm"
+                        title="Restore client?"
+                        confirmLabel="Restore"
+                        message={`Restore ${c.name}? They'll be back in your active clients.`}
+                        className={`${btnGhost} px-2.5! py-1.5! text-xs text-sprout-deep`}
+                      >
+                        Restore
+                      </ConfirmAction>
+                    ) : (
+                      <span className="tabular-nums font-medium">{outstanding.get(c.id) ?? money(0, home)}</span>
+                    )}
                   </td>
                 </tr>
               ))}

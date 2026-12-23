@@ -47,8 +47,27 @@ export function formatLogRecord(
   return JSON.stringify({ ...fields, level, event })
 }
 
+// Optional sink for error reports (Sentry in production). Registered once per
+// server instance by lib/monitoring.ts; client bundles never register, so
+// this stays a no-op there. Reporting must never break the request — the
+// call is wrapped and any reporter failure is swallowed.
+export type ErrorReporter = (event: string, context?: LogContext) => void
+
+let errorReporter: ErrorReporter | null = null
+
+export function setErrorReporter(reporter: ErrorReporter | null): void {
+  errorReporter = reporter
+}
+
 export function logError(event: string, context?: LogContext): void {
   console.error(formatLogRecord('error', event, context))
+  if (errorReporter) {
+    try {
+      errorReporter(event, context)
+    } catch {
+      // Monitoring is best-effort; the log line above is the source of truth.
+    }
+  }
 }
 
 export function logWarn(event: string, context?: LogContext): void {

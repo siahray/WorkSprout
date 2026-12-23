@@ -124,7 +124,7 @@ export async function createQuotation(_prev: FormState, formData: FormData): Pro
   // Resolve currency: explicit pick wins, else the client's, else PHP.
   let currency = currencyRaw && isCurrency(currencyRaw) ? normalizeCurrency(currencyRaw) : null
   if (!currency) {
-    const { data: client } = await supabase.from('clients').select('currency').eq('id', clientId).maybeSingle()
+    const { data: client } = await supabase.from('clients').select('currency').eq('id', clientId).is('deleted_at', null).maybeSingle()
     currency = normalizeCurrency(client?.currency)
   }
 
@@ -193,7 +193,7 @@ export async function updateQuotation(_prev: FormState, formData: FormData): Pro
 
   let currency = currencyRaw && isCurrency(currencyRaw) ? normalizeCurrency(currencyRaw) : null
   if (!currency) {
-    const { data: client } = await supabase.from('clients').select('currency').eq('id', clientId).maybeSingle()
+    const { data: client } = await supabase.from('clients').select('currency').eq('id', clientId).is('deleted_at', null).maybeSingle()
     currency = normalizeCurrency(client?.currency)
   }
 

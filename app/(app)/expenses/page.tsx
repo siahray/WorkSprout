@@ -37,6 +37,8 @@ type ExpenseRow = {
   note: string | null
   project_id: string | null
   project: { id: string; name: string } | null
+  recurring: boolean
+  recurring_cadence: string | null
 }
 
 export default async function ExpensesPage({
@@ -55,7 +57,7 @@ export default async function ExpensesPage({
 
   const expenseQuery = supabase
     .from('expenses')
-    .select('id, description, category, amount, currency, spent_on, note, project_id, project:projects(id, name)', {
+    .select('id, description, category, amount, currency, spent_on, note, project_id, recurring, recurring_cadence, project:projects(id, name)', {
       count: 'exact',
     })
   const matching = q
@@ -67,7 +69,7 @@ export default async function ExpensesPage({
       .order('spent_on', { ascending: false })
       .order('created_at', { ascending: false })
       .range(from, to),
-    supabase.from('projects').select('id, name').order('name', { ascending: true }),
+    supabase.from('projects').select('id, name').is('deleted_at', null).order('name', { ascending: true }),
     // Headline numbers are summed in the database: the page only sees one
     // slice of rows now, and "Total recorded" still has to be all-time.
     supabase.rpc('expense_totals_by_currency', { p_month_start: `${monthKey(nowDateInput())}-01` }),
@@ -234,6 +236,11 @@ export default async function ExpensesPage({
                             </td>
                             <td className="px-5 py-3.5">
                               <span className="font-medium text-ink">{expense.description}</span>
+                              {expense.recurring && (
+                                <span className="ml-2 rounded-full bg-sprout-wash px-2 py-0.5 align-middle text-[11px] font-medium text-sprout-deep">
+                                  ↻ {expense.recurring_cadence}
+                                </span>
+                              )}
                               {expense.note && (
                                 <span className="block text-xs text-ink-3">{expense.note}</span>
                               )}
@@ -268,6 +275,8 @@ export default async function ExpensesPage({
                                     spent_on: expense.spent_on,
                                     note: expense.note,
                                     project_id: expense.project_id,
+                                    recurring: expense.recurring,
+                                    recurring_cadence: expense.recurring_cadence,
                                   }}
                                   projects={projects}
                                   defaultCurrency={home}
