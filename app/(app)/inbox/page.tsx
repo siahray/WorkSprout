@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
+import { ForwardingCard } from './forwarding-card'
 import { formatDateTime } from '@/lib/format'
 import { card, focus, meta } from '@/lib/ui'
 
@@ -48,6 +49,8 @@ export default async function InboxPage() {
             : 'Inbound email conversations land here.'
         }
       />
+
+      {inboxAddress && <ForwardingCard address={inboxAddress} />}
 
       {threads.length === 0 ? (
         <EmptyState
