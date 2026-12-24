@@ -26,9 +26,8 @@ through `logError` (`lib/log.ts`) as one line of JSON:
   (`onRequestError`) and logged as `unhandled request error` with the path,
   method, route type, and React's error digest.
 
-Not captured: errors thrown in the browser (client components). Shipping
-those home needs an ingestion endpoint plus rate limiting — not built; see
-the extension point below.
+Browser errors are captured too: `instrumentation-client.ts` initialises the
+Sentry browser SDK, so client-component crashes reach the same project.
 
 ## Health endpoint & uptime monitoring
 
@@ -63,14 +62,32 @@ middle value is `iad1`, the deployment predates this setting (or the file
 was removed). If you ever move the database, this is the setting to move
 with it.
 
-## Error tracking (Sentry — extension point, not wired)
+## Error tracking (Sentry — wired, env-gated)
 
-Structured logs cover diagnosis; they do not *push* alerts when a new error
-type appears. When you want that: create a Sentry project, add the DSN as a
-Vercel env var, and initialise it in `instrumentation.ts`'s `register()`
-(`Sentry.init` + `Sentry.captureException` inside `onRequestError`, per
-Sentry's Next.js guide). `logError` stays as it is — logs remain in Vercel
-either way. Blocked on an account/DSN, which is why it is not built.
+`@sentry/nextjs` is installed and initialised in three places, all gated on
+`NEXT_PUBLIC_SENTRY_DSN` — with no DSN set, nothing initialises and nothing
+leaves the server:
+
+- `sentry.server.config.ts` / `sentry.edge.config.ts` — loaded by
+  `instrumentation.ts`'s `register()` per runtime. Tracing is off
+  (`tracesSampleRate: 0`); this is error alerting, not APM.
+- `instrumentation-client.ts` — browser errors (React crashes, unhandled
+  rejections) go to the same project.
+- `lib/monitoring.ts` — registers an error reporter on `logError`, so
+  *handled* failures that never reach `onRequestError` (a dead cron run, a
+  failed FX fetch, a webhook delivery error) also become Sentry events.
+  `logError` wraps the call, so a monitoring outage can never break a
+  request. Unhandled errors are captured by the SDK itself — don't also
+  report them via `logError` expecting dedup; Sentry groups by stack.
+
+**One-time setup:** create a Sentry project (platform: Next.js), copy the
+DSN into Vercel env as `NEXT_PUBLIC_SENTRY_DSN`, redeploy. In Sentry,
+configure alert rules (e.g. new issue → email/Slack) and review **data
+scrubbing** — `logError` contexts can contain user data; Sentry's default
+server-side scrubbing strips common secret patterns but you should add
+`public_token`, `sender_account_number`, and `secret` to the scrub list.
+Source-map upload is not wired (needs `SENTRY_AUTH_TOKEN` + the
+`withSentryConfig` wrapper) — stack traces still work, just minified.
 
 ## Security scanning
 
@@ -248,6 +265,30 @@ existing tables.
 
 ---
 
+## Pre-beta verification
+
+Two runnable checks cover what unit tests can't:
+
+**Smoke test** — `bun scripts/smoke.ts` against any environment
+(`SMOKE_BASE_URL=https://…`). Read-only: verifies `/api/health`, auth
+rejection on `/api/v1/*`, anonymous redirect on `/dashboard`, the public
+invoice 404, cron lockdown, and — with `SUPABASE_URL` +
+`SUPABASE_SERVICE_ROLE_KEY` — money-path invariants in the DB (confirmed
+claims always have payments, invoice arithmetic holds, no orphaned
+payments). Add `SMOKE_API_KEY` to also exercise `/api/v1/fx` with real
+auth. Run it after every deploy during beta.
+
+**DB invariant tests** — `supabase/tests/critical_invariants.test.sql`
+(pgTAP): RLS cross-tenant isolation, payment/claim constraints,
+`confirm_payment_claim` atomicity and double-confirm rejection,
+`invoice_balances` correctness, and event-trigger emission. Requires
+Docker: `supabase start && supabase test db`. CI does not run these —
+run them before any release touching payments, claims, RLS, or triggers.
+They roll back, so they are safe on a scratch/local database only —
+**never against the linked production project**.
+
+---
+
 ## One-time setup checklist (beta)
 
 | Where | What | Why |
@@ -261,7 +302,9 @@ existing tables.
 | Vercel env | `AI_DAILY_TOKEN_CAP` | Optional per-user daily token budget for triage (default 100,000). Usage is metered in `ai_usage_daily`. |
 | Vercel env | `CRON_SECRET` | Secures `GET /api/cron` — Vercel sends it as a Bearer token on scheduled invocations; the route 503s without it. Generate any long random string. |
 | GitHub repo secrets | `SUPABASE_ACCESS_TOKEN` | Activates the drift check above. |
+| Vercel env | `NEXT_PUBLIC_SENTRY_DSN` | Error monitoring — unset = fully disabled. See "Error tracking". |
 | Uptime monitor | Point at `/api/health` | Turns downtime into an alert. |
+| Pre-beta | `bun scripts/smoke.ts` | Read-only smoke test — see below. |
 
 **Cron note:** `vercel.json` schedules `/api/cron` daily at `0 23 * * *` UTC
 (7am Manila). Vercel Hobby accounts reject sub-daily cron expressions at

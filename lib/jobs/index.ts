@@ -5,6 +5,7 @@ import { quotationFollowupJob } from '@/lib/jobs/quotation-followup'
 import { callRemindersJob } from '@/lib/jobs/call-reminders'
 import { dailyBriefJob } from '@/lib/jobs/daily-brief'
 import { taskDeadlinesJob } from '@/lib/jobs/task-deadlines'
+import { purgeDeletedJob } from '@/lib/jobs/purge-deleted'
 import { AUTOMATION_JOBS } from '@/lib/automations'
 import { webhookDeliveryJob } from '@/lib/webhooks/deliver'
 
@@ -17,6 +18,7 @@ export const JOBS: Job[] = [
   callRemindersJob,
   taskDeadlinesJob,
   dailyBriefJob,
+  purgeDeletedJob,
   ...AUTOMATION_JOBS,
   webhookDeliveryJob,
 ]

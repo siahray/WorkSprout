@@ -28,7 +28,7 @@ export default async function NewProjectPage({
   const preselect = typeof client_id === 'string' && isUuid(client_id) ? client_id : null
   const templateId = typeof template_id === 'string' && isUuid(template_id) ? template_id : null
 
-  const clientQuery = supabase.from('clients').select('id, name').order('name', { ascending: true })
+  const clientQuery = supabase.from('clients').select('id, name').is('deleted_at', null).order('name', { ascending: true })
   const [{ data: clients }, { data: template }, { data: rates }] = await Promise.all([
     preselect
       ? clientQuery.or(`archived_at.is.null,id.eq.${preselect}`)

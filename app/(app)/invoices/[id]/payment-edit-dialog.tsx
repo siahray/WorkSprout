@@ -9,9 +9,11 @@ import { btnGhost } from '@/lib/ui'
 // mistakes, and until now the only fix was delete-and-re-add.
 export function PaymentEditDialog({
   invoiceId,
+  invoiceCurrency,
   payment,
 }: {
   invoiceId: string
+  invoiceCurrency: string
   payment: PaymentDefaults
 }) {
   const [open, setOpen] = useState(false)
@@ -24,7 +26,15 @@ export function PaymentEditDialog({
       </button>
 
       <Modal open={open} onOpenChange={setOpen} title="Edit payment" size="md">
-        {open && <PaymentForm invoiceId={invoiceId} payment={payment} onSuccess={close} onCancel={close} />}
+        {open && (
+          <PaymentForm
+            invoiceId={invoiceId}
+            invoiceCurrency={invoiceCurrency}
+            payment={payment}
+            onSuccess={close}
+            onCancel={close}
+          />
+        )}
       </Modal>
     </>
   )

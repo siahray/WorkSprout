@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { PageHeader } from '@/components/ui/page-header'
 import { EmptyState } from '@/components/ui/empty-state'
+import { CountUpValue } from '@/components/ui/count-up'
 import { loadReportData } from './data'
 import { buildCashflow, buildPnl, summarizeTaxes } from '@/lib/reports'
 import { isUuid } from '@/lib/validation'
@@ -11,6 +12,7 @@ import { addMonths, monthEnd, monthLabel, monthStart, resolveRange } from '@/lib
 import { formatPercent, formatDate, money, nowDateInput } from '@/lib/format'
 import { btnPrimary, card, focus, input, label, rowHover, tableHead, th } from '@/lib/ui'
 import { display } from '@/lib/fonts'
+import { CashflowSection } from './cashflow-chart'
 
 export const metadata: Metadata = {
   title: 'Reports · WorkSprout',
@@ -21,7 +23,9 @@ function Stat({ label, value, hint, accent }: { label: string; value: string; hi
     <div className={`${card} relative overflow-hidden p-5`}>
       <span className={`absolute inset-x-0 top-0 h-1 ${accent}`} aria-hidden="true" />
       <p className="text-meta font-medium text-ink-3">{label}</p>
-      <p className={`${display.className} mt-2 text-2xl font-extrabold leading-none tabular-nums`}>{value}</p>
+      <p className={`${display.className} mt-2 text-2xl font-extrabold leading-none tabular-nums`}>
+        <CountUpValue value={value} />
+      </p>
       {hint && <p className="mt-2 text-xs text-ink-3">{hint}</p>}
     </div>
   )
@@ -255,76 +259,89 @@ export default async function ReportsPage({
 
           <section className="mt-10">
             <SectionHead eyebrow="Cash flow" title="Money in and out" csvHref={csvHref('cashflow')} />
-            <div className={`${card} overflow-hidden`}>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead className={tableHead}>
-                    <tr>
-                      <th className={th}>Month</th>
-                      <th className={`${th} text-right`}>In</th>
-                      <th className={`${th} text-right`}>Out</th>
-                      <th className={th}>Flow</th>
-                      <th className={`${th} text-right`}>Net</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {cashflow.buckets.map((bucket) => (
-                      <tr key={bucket.key} className={rowHover}>
-                        <td className="px-5 py-3.5 font-medium whitespace-nowrap">{monthLabel(bucket.key)}</td>
-                        <td className="px-5 py-3.5 text-right tabular-nums text-sprout-deep">
-                          {money(bucket.income, data.home)}
-                        </td>
-                        <td className="px-5 py-3.5 text-right tabular-nums text-mango-deep">
-                          {money(bucket.expenses, data.home)}
-                        </td>
-                        <td className="px-5 py-3.5">
-                          <div className="flex w-28 flex-col gap-1">
-                            <div className="h-1.5 overflow-hidden rounded-full bg-ink/10">
-                              <div
-                                className="h-full rounded-full bg-sprout"
-                                style={{ width: `${maxFlow ? Math.round((bucket.income / maxFlow) * 100) : 0}%` }}
-                              />
-                            </div>
-                            <div className="h-1.5 overflow-hidden rounded-full bg-ink/10">
-                              <div
-                                className="h-full rounded-full bg-mango"
-                                style={{ width: `${maxFlow ? Math.round((bucket.expenses / maxFlow) * 100) : 0}%` }}
-                              />
-                            </div>
-                          </div>
-                        </td>
-                        <td
-                          className={`px-5 py-3.5 text-right tabular-nums ${
-                            bucket.net < 0 ? 'font-medium text-danger' : 'font-medium'
-                          }`}
-                        >
-                          {money(bucket.net, data.home)}
-                        </td>
-                      </tr>
-                    ))}
-                    <tr className="bg-canvas">
-                      <th className="px-5 py-2.5 text-left text-meta font-medium text-ink-3">
-                        Total
-                      </th>
-                      <td className="px-5 py-2.5 text-right font-semibold tabular-nums text-sprout-deep">
-                        {money(cashflow.income, data.home)}
-                      </td>
-                      <td className="px-5 py-2.5 text-right font-semibold tabular-nums text-mango-deep">
-                        {money(cashflow.expenses, data.home)}
-                      </td>
-                      <td />
-                      <td
-                        className={`px-5 py-2.5 text-right font-bold tabular-nums ${
-                          cashflow.net < 0 ? 'text-danger' : ''
-                        }`}
-                      >
-                        {money(cashflow.net, data.home)}
-                      </td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <CashflowSection
+              currency={data.home}
+              points={cashflow.buckets.map((bucket) => ({
+                key: bucket.key,
+                label: monthLabel(bucket.key),
+                shortLabel: monthLabel(bucket.key).replace(/\s+\d{4}$/, ''),
+                income: bucket.income,
+                expenses: bucket.expenses,
+                net: bucket.net,
+              }))}
+              tableView={
+                <div className={`${card} overflow-hidden`}>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className={tableHead}>
+                        <tr>
+                          <th className={th}>Month</th>
+                          <th className={`${th} text-right`}>In</th>
+                          <th className={`${th} text-right`}>Out</th>
+                          <th className={th}>Flow</th>
+                          <th className={`${th} text-right`}>Net</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {cashflow.buckets.map((bucket) => (
+                          <tr key={bucket.key} className={rowHover}>
+                            <td className="px-5 py-3.5 font-medium whitespace-nowrap">{monthLabel(bucket.key)}</td>
+                            <td className="px-5 py-3.5 text-right tabular-nums text-sprout-deep">
+                              {money(bucket.income, data.home)}
+                            </td>
+                            <td className="px-5 py-3.5 text-right tabular-nums text-mango-deep">
+                              {money(bucket.expenses, data.home)}
+                            </td>
+                            <td className="px-5 py-3.5">
+                              <div className="flex w-28 flex-col gap-1">
+                                <div className="h-1.5 overflow-hidden rounded-full bg-ink/10">
+                                  <div
+                                    className="h-full rounded-full bg-sprout"
+                                    style={{ width: `${maxFlow ? Math.round((bucket.income / maxFlow) * 100) : 0}%` }}
+                                  />
+                                </div>
+                                <div className="h-1.5 overflow-hidden rounded-full bg-ink/10">
+                                  <div
+                                    className="h-full rounded-full bg-mango"
+                                    style={{ width: `${maxFlow ? Math.round((bucket.expenses / maxFlow) * 100) : 0}%` }}
+                                  />
+                                </div>
+                              </div>
+                            </td>
+                            <td
+                              className={`px-5 py-3.5 text-right tabular-nums ${
+                                bucket.net < 0 ? 'font-medium text-danger' : 'font-medium'
+                              }`}
+                            >
+                              {money(bucket.net, data.home)}
+                            </td>
+                          </tr>
+                        ))}
+                        <tr className="bg-canvas">
+                          <th className="px-5 py-2.5 text-left text-meta font-medium text-ink-3">
+                            Total
+                          </th>
+                          <td className="px-5 py-2.5 text-right font-semibold tabular-nums text-sprout-deep">
+                            {money(cashflow.income, data.home)}
+                          </td>
+                          <td className="px-5 py-2.5 text-right font-semibold tabular-nums text-mango-deep">
+                            {money(cashflow.expenses, data.home)}
+                          </td>
+                          <td />
+                          <td
+                            className={`px-5 py-2.5 text-right font-bold tabular-nums ${
+                              cashflow.net < 0 ? 'text-danger' : ''
+                            }`}
+                          >
+                            {money(cashflow.net, data.home)}
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              }
+            />
           </section>
 
           <section className="mt-10">

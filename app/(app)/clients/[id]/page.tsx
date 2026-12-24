@@ -9,7 +9,7 @@ import { ConfirmAction } from '@/components/ui/confirm-action'
 import { formatDate, money } from '@/lib/format'
 import { normalizeCurrency } from '@/lib/currency'
 import { btnPrimary, btnSecondary, btnDanger, card, focus, tableHead, th, rowHover } from '@/lib/ui'
-import { deleteClient, archiveClient, restoreClient } from '../actions'
+import { deleteClient, archiveClient, restoreClient, restoreDeletedClient } from '../actions'
 import { ClientPortalCard } from './portal-card'
 
 export const metadata: Metadata = {
@@ -33,12 +33,14 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
 
   const { data: client } = await supabase.from('clients').select('*').eq('id', id).maybeSingle()
   if (!client) notFound()
+  const isDeleted = Boolean(client.deleted_at)
 
   const [projectsRes, invoicesRes, quotationsRes] = await Promise.all([
     supabase
       .from('projects')
       .select('id, name, status, hourly_rate, fixed_rate')
       .eq('client_id', id)
+      .is('deleted_at', null)
       .order('created_at', { ascending: false }),
     supabase
       .from('invoice_balances')
@@ -65,17 +67,37 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
 
   return (
     <>
-      <PageHeader back={<BackLink href="/clients" label="Clients" />} title={client.name} description={client.company ?? undefined}>
+      <PageHeader back={<BackLink href={isDeleted ? '/clients?archived=deleted' : '/clients'} label="Clients" />} title={client.name} description={client.company ?? undefined}>
         {client.archived_at && <StatusBadge status="archived" />}
-        <Link href={`/clients/${id}/edit`} className={`${btnSecondary} ${focus}`}>
-          Edit
-        </Link>
-        {!client.archived_at && (
+        {isDeleted && <span className="inline-flex items-center rounded-full bg-danger-wash px-2.5 py-1 text-[11px] font-semibold text-danger">Recently deleted</span>}
+        {!isDeleted && (
+          <Link href={`/clients/${id}/edit`} className={`${btnSecondary} ${focus}`}>
+            Edit
+          </Link>
+        )}
+        {!isDeleted && !client.archived_at && (
           <Link href={`/projects/new?client_id=${id}`} className={`${btnPrimary} ${focus}`}>
             New Project
           </Link>
         )}
       </PageHeader>
+
+      {isDeleted && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-card border border-danger/25 bg-danger-wash px-5 py-4">
+          <p className="text-sm text-ink-2">This client is in Recently Deleted and will be removed for good after 30 days.</p>
+          <ConfirmAction
+            action={restoreDeletedClient}
+            id={id}
+            tone="confirm"
+            title="Restore client?"
+            confirmLabel="Restore"
+            message={`Restore ${client.name}? They'll be back in your active clients.`}
+            className={`${btnSecondary} px-3! py-1.5! text-xs text-sprout-deep`}
+          >
+            Restore client
+          </ConfirmAction>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="space-y-6">
@@ -253,23 +275,25 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             </div>
           </section>
 
-          <section className={`${card} p-5`}>
-            <h2 className="text-sm font-semibold text-ink-2">Danger zone</h2>
-            <p className="mt-2 text-sm text-ink-2">
-              Deleting a client also deletes their projects and tasks.
-            </p>
-            <div className="mt-3">
-              <ConfirmAction
-                action={deleteClient}
-                id={id}
-                message="Delete this client and all of their projects and tasks?"
-                className={btnDanger}
-                errorClassName="mt-2 text-xs font-medium text-danger"
-              >
-                Delete Client
-              </ConfirmAction>
-            </div>
-          </section>
+          {!isDeleted && (
+            <section className={`${card} p-5`}>
+              <h2 className="text-sm font-semibold text-ink-2">Danger zone</h2>
+              <p className="mt-2 text-sm text-ink-2">
+                Deleting moves this client to Recently Deleted for 30 days.
+              </p>
+              <div className="mt-3">
+                <ConfirmAction
+                  action={deleteClient}
+                  id={id}
+                  message="Move this client and their projects to Recently Deleted? You can restore them for 30 days. (Invoices stay put and block final removal.)"
+                  className={btnDanger}
+                  errorClassName="mt-2 text-xs font-medium text-danger"
+                >
+                  Delete Client
+                </ConfirmAction>
+              </div>
+            </section>
+          )}
         </aside>
       </div>
     </>

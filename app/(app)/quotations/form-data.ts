@@ -6,12 +6,12 @@ import type { QuotationRate } from './quotation-form'
 // the default), their projects, the rate card, and the profile's default
 // taxes — the same charges new invoices start with.
 export async function loadQuotationFormData(supabase: SupabaseClient, userId: string, preselectClientId?: string | null) {
-  const clientQuery = supabase.from('clients').select('id, name, currency').order('name', { ascending: true })
+  const clientQuery = supabase.from('clients').select('id, name, currency').is('deleted_at', null).order('name', { ascending: true })
   const [clientsRes, projectsRes, profileRes, ratesRes] = await Promise.all([
     preselectClientId
       ? clientQuery.or(`archived_at.is.null,id.eq.${preselectClientId}`)
       : clientQuery.is('archived_at', null),
-    supabase.from('projects').select('id, name, client_id').order('name', { ascending: true }),
+    supabase.from('projects').select('id, name, client_id').is('deleted_at', null).order('name', { ascending: true }),
     supabase.from('profiles').select('taxes').eq('id', userId).maybeSingle(),
     supabase.from('service_rates').select('id, name, unit, unit_rate, currency, inclusions, extra_revision_rate').order('created_at', { ascending: true }),
   ])
