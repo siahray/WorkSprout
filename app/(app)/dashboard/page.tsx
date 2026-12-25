@@ -19,7 +19,6 @@ export const metadata: Metadata = {
 type TodoRow = { id: string; title: string; completed_at: string | null }
 type ProjectRow = { id: string; name: string; status: string | null; client: { id: string; name: string } | null }
 type ClientRow = { id: string; name: string; company: string | null }
-type ExpenseRow = { amount: number | string; currency: string | null; project_id: string | null; spent_on: string }
 type MarginProject = {
   id: string
   name: string
@@ -105,7 +104,10 @@ export default async function DashboardPage() {
   const monthStartIso = `${todayIso.slice(0, 7)}-01`
 
   const [
-    invoicesRes,
+    recentRes,
+    outstandingRes,
+    billedRes,
+    projectInvoiceTotalsRes,
     paymentsRes,
     clientsRes,
     projectsRes,
@@ -113,14 +115,26 @@ export default async function DashboardPage() {
     todayTodosRes,
     topProjectsRes,
     clientsListRes,
-    expensesRes,
+    expenseMonthRes,
+    projectExpenseTotalsRes,
     marginProjectsRes,
+    invoiceCountRes,
     pendingClaimsRes,
   ] = await Promise.all([
+    // Stats and margins used to come from downloading every invoice and
+    // expense row; now each number has a bounded query or a SQL aggregate.
     supabase
       .from('invoice_balances')
       .select('id, number, status, total, balance, issue_date, client_name, project_id, currency')
-      .order('created_at', { ascending: false }),
+      .order('created_at', { ascending: false })
+      .limit(5),
+    supabase.from('invoice_balances').select('balance, currency').in('status', ['sent', 'partial']),
+    supabase
+      .from('invoice_balances')
+      .select('total, currency')
+      .neq('status', 'void')
+      .gte('issue_date', monthStartIso),
+    supabase.rpc('project_invoice_totals'),
     supabase.from('payments').select('amount, invoice:invoices(currency)').gte('paid_at', monthStartIso),
     // Active clients only — the count matches the clients list and the panel below.
     supabase.from('clients').select('id', { count: 'exact', head: true }).is('deleted_at', null).is('archived_at', null),
@@ -145,12 +159,14 @@ export default async function DashboardPage() {
       .order('created_at', { ascending: false })
       .limit(3),
     supabase.from('clients').select('id, name, company').is('deleted_at', null).is('archived_at', null).order('name', { ascending: true }),
-    supabase.from('expenses').select('amount, currency, project_id, spent_on'),
+    supabase.rpc('expense_totals_by_currency', { p_month_start: monthStartIso }),
+    supabase.rpc('project_expense_totals'),
     supabase.from('projects').select('id, name').is('deleted_at', null).order('name', { ascending: true }),
+    supabase.from('invoice_balances').select('id', { count: 'exact', head: true }),
     supabase.from('payment_claims').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
   ])
 
-  const invoices = (invoicesRes.data ?? []) as unknown as {
+  const recent = (recentRes.data ?? []) as unknown as {
     id: string
     number: string
     client_name: string | null
@@ -166,12 +182,13 @@ export default async function DashboardPage() {
   // symbols — never summed raw across currencies.
   const home = await homeCurrency(supabase, userId)
 
-  const outstandingParts = invoices
-    .filter((i) => i.status === 'sent' || i.status === 'partial')
-    .map((i) => ({ amount: Number(i.balance), currency: i.currency }))
-  const billedParts = invoices
-    .filter((i) => i.status !== 'void' && i.issue_date >= monthStartIso)
-    .map((i) => ({ amount: Number(i.total), currency: i.currency }))
+  const outstandingParts = ((outstandingRes.data ?? []) as { balance: number | string; currency: string | null }[]).map(
+    (i) => ({ amount: Number(i.balance), currency: i.currency }),
+  )
+  const billedParts = ((billedRes.data ?? []) as { total: number | string; currency: string | null }[]).map((i) => ({
+    amount: Number(i.total),
+    currency: i.currency,
+  }))
 
   const paymentParts = ((paymentsRes.data ?? []) as unknown as {
     amount: number | string
@@ -184,16 +201,18 @@ export default async function DashboardPage() {
   )
   const clientsCount = clientsRes.count ?? 0
   const activeProjects = projectsRes.count ?? 0
-  const recent = invoices.slice(0, 5)
   const todayTodos = (todayTodosRes.data ?? []) as TodoRow[]
   const topProjects = (topProjectsRes.data ?? []) as unknown as ProjectRow[]
   const clientsList = (clientsListRes.data ?? []) as ClientRow[]
   const pendingClaims = pendingClaimsRes.count ?? 0
 
-  const expensesAll = (expensesRes.data ?? []) as ExpenseRow[]
-  const expensesThisMonthParts = expensesAll
-    .filter((e) => e.spent_on >= monthStartIso)
-    .map((e) => ({ amount: Number(e.amount), currency: e.currency }))
+  const expenseMonthTotals = (expenseMonthRes.data ?? { month_total: {} }) as {
+    month_total: Record<string, number | string>
+  }
+  const expensesThisMonthParts = Object.entries(expenseMonthTotals.month_total).map(([currency, amount]) => ({
+    amount: Number(amount) || 0,
+    currency,
+  }))
 
   const [outstandingLabel, billedThisMonthLabel, collectedThisMonthLabel, expensesThisMonthLabel, netThisMonthLabel] =
     await Promise.all([
@@ -225,18 +244,24 @@ export default async function DashboardPage() {
       : '—'
 
   const invoicedPartsByProject = new Map<string, MoneyPart[]>()
-  for (const inv of invoices) {
-    if (inv.status === 'draft' || inv.status === 'void' || !inv.project_id) continue
-    const list = invoicedPartsByProject.get(inv.project_id) ?? []
-    list.push({ amount: Number(inv.total), currency: inv.currency })
-    invoicedPartsByProject.set(inv.project_id, list)
+  for (const row of (projectInvoiceTotalsRes.data ?? []) as {
+    project_id: string
+    currency: string
+    total: number | string
+  }[]) {
+    const list = invoicedPartsByProject.get(row.project_id) ?? []
+    list.push({ amount: Number(row.total), currency: row.currency })
+    invoicedPartsByProject.set(row.project_id, list)
   }
   const expensesPartsByProject = new Map<string, MoneyPart[]>()
-  for (const expense of expensesAll) {
-    if (!expense.project_id) continue
-    const list = expensesPartsByProject.get(expense.project_id) ?? []
-    list.push({ amount: Number(expense.amount), currency: expense.currency })
-    expensesPartsByProject.set(expense.project_id, list)
+  for (const row of (projectExpenseTotalsRes.data ?? []) as {
+    project_id: string
+    currency: string
+    total: number | string
+  }[]) {
+    const list = expensesPartsByProject.get(row.project_id) ?? []
+    list.push({ amount: Number(row.total), currency: row.currency })
+    expensesPartsByProject.set(row.project_id, list)
   }
 
   const marginProjects = (
@@ -280,7 +305,7 @@ export default async function DashboardPage() {
     .filter((row): row is MarginProject & { sortKey: number } => row !== null)
     .sort((a, b) => b.sortKey - a.sortKey)
 
-  if (clientsCount === 0 && invoices.length === 0) {
+  if (clientsCount === 0 && (invoiceCountRes.count ?? 0) === 0) {
     return (
       <>
         <PageHeader title="Dashboard" description="Your clients, hours, and invoices at a glance." />
