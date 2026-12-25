@@ -2,7 +2,7 @@
 
 import { useActionState, useEffect, useRef, useTransition, useState } from 'react'
 import { SubmitButton } from '@/components/ui/submit-button'
-import { addPhase, addSubtask, addTask, setSubtaskStatus, setTaskStatus } from './actions'
+import { addPhase, addSubtask, addTask, setSubtaskStatus, setTaskStatus } from './structure-actions'
 import { alertError, alertOk, btnSecondary, focus as focusRing, input } from '@/lib/ui'
 import type { FormState } from '@/lib/validation'
 
