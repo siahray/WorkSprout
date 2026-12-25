@@ -4,7 +4,6 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { formatDate, money, nowDateInput } from '@/lib/format'
 import { PageHeader } from '@/components/ui/page-header'
-import { CountUpValue } from '@/components/ui/count-up'
 import { btnSecondary, card, focus } from '@/lib/ui'
 import { display } from '@/lib/fonts'
 import { Calendar, type CalendarCell } from './calendar'
@@ -14,8 +13,21 @@ import { TodoForm } from './todo-form'
 import { type TodoItemData } from './todo-item'
 import { TodoView } from './todo-view'
 import { DeliverablesView, type DeliverableBoardItem } from './deliverables-view'
-import { ClickGuard, DueDatePicker, DueTimePicker } from '../projects/due-date-picker'
-import { setPhaseDueDate, setTaskDueDate, setTaskDueTime } from '../projects/actions'
+import { DeliverablesList } from './deliverables-list'
+import { FocusStat } from './focus-stat'
+import type { DeliverableSubtask, DeliverableTask } from './deliverable-task'
+import {
+  DAY_RE,
+  MONTH_RE,
+  addDaysIso,
+  daysInMonth,
+  monthLabel,
+  monthParts,
+  pad,
+  relativeDay,
+  shiftMonth,
+  summarize,
+} from './dates'
 import { TaskStatusSelect } from '../projects/task-controls'
 import { AddToTodayButton } from './add-to-today'
 import { CallForm } from './call-form'
@@ -29,201 +41,6 @@ import { sanitizeNoteHtml } from '@/lib/note-html'
 
 export const metadata: Metadata = {
   title: 'Focus · WorkSprout',
-}
-
-const MONTH_RE = /^(\d{4})-(\d{2})$/
-const DAY_RE = /^\d{4}-\d{2}-\d{2}$/
-
-type DeliverableTask = {
-  id: string
-  title: string
-  status: string | null
-  project_id: string
-  phase_id: string | null
-  due_date: string | null
-  due_time: string | null
-}
-type DeliverableSubtask = { id: string; title: string; status: string | null; project_id: string; parent_task_id: string }
-
-function statusDot(status: string | null): string {
-  if (status === 'done') return 'bg-sprout'
-  if (status === 'in_progress') return 'bg-mango'
-  return 'bg-ink-4/50'
-}
-
-function DeliverableTaskItem({
-  task,
-  subtasks,
-  todayIso,
-  now,
-}: {
-  task: DeliverableTask
-  subtasks: DeliverableSubtask[]
-  todayIso: string
-  now: Date
-}) {
-  const dueState = deadlineState({
-    dueDate: task.due_date,
-    dueTime: task.due_time,
-    done: task.status === 'done',
-    now,
-    today: todayIso,
-  })
-  const overdue = dueState === 'overdue' || dueState === 'overdue-recent'
-  const countdown =
-    dueState === 'soon' || dueState === 'overdue-recent'
-      ? deadlineCountdown(dueAt(task.due_date, task.due_time)!, now)
-      : null
-  const timeLabel = formatDueTime(task.due_time)
-
-  return (
-    <li className="px-5 py-3.5 transition-colors hover:bg-canvas/50">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="flex min-w-0 flex-1 items-center gap-2.5">
-          <TaskStatusSelect id={task.id} status={task.status ?? 'todo'} />
-          <span
-            className={`min-w-0 truncate text-sm font-medium ${
-              task.status === 'done' ? 'text-ink-3 line-through' : 'text-ink'
-            }`}
-          >
-            {task.title}
-          </span>
-          {task.due_date && (
-            <span
-              className={`shrink-0 text-xs ${
-                overdue ? 'font-medium text-danger' : 'text-ink-3'
-              }`}
-            >
-              {overdue ? `Overdue · ${formatDate(task.due_date)}` : formatDate(task.due_date)}
-              {timeLabel ? ` · ${timeLabel}` : ''}
-            </span>
-          )}
-          {countdown && (
-            <span
-              className={`shrink-0 rounded-chip px-2 py-0.5 text-[11px] font-semibold ${
-                dueState === 'soon' ? 'bg-mango-wash text-mango-deep' : 'bg-danger-wash text-danger'
-              }`}
-            >
-              {countdown}
-            </span>
-          )}
-        </span>
-        <span className="flex shrink-0 items-center gap-2">
-          <DueTimePicker
-            id={task.id}
-            dueTime={task.due_time}
-            onPick={setTaskDueTime}
-            label={`Due time for ${task.title}`}
-            urgency={overdue ? 'overdue' : dueState === 'soon' ? 'soon' : 'open'}
-          />
-          <DueDatePicker
-            id={task.id}
-            dueDate={task.due_date}
-            onPick={setTaskDueDate}
-            label={`Target date for ${task.title}`}
-            overdue={overdue}
-          />
-          {task.status !== 'done' && (
-            <AddToTodayButton title={task.title} projectId={task.project_id} dueDate={todayIso} />
-          )}
-        </span>
-      </div>
-
-      {subtasks.length > 0 && (
-        <ul className="mt-2.5 space-y-2 border-l-2 border-sprout/30 pl-4">
-          {subtasks.map((subtask) => (
-            <li key={subtask.id} className="flex flex-wrap items-center justify-between gap-3">
-              <span className="flex min-w-0 flex-1 items-center gap-2">
-                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${statusDot(subtask.status)}`} aria-hidden="true" />
-                <span
-                  className={`min-w-0 truncate text-sm ${
-                    subtask.status === 'done' ? 'text-ink-3 line-through' : 'text-ink-2'
-                  }`}
-                >
-                  {subtask.title}
-                </span>
-              </span>
-              <span className="flex shrink-0 items-center gap-2">
-                {subtask.status !== 'done' && (
-                  <AddToTodayButton title={subtask.title} projectId={subtask.project_id} dueDate={todayIso} />
-                )}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </li>
-  )
-}
-
-function pad(n: number): string {
-  return String(n).padStart(2, '0')
-}
-
-function isoDate(dt: Date): string {
-  return `${dt.getUTCFullYear()}-${pad(dt.getUTCMonth() + 1)}-${pad(dt.getUTCDate())}`
-}
-
-function addDaysIso(iso: string, days: number): string {
-  const dt = new Date(`${iso}T00:00:00Z`)
-  dt.setUTCDate(dt.getUTCDate() + days)
-  return isoDate(dt)
-}
-
-function monthParts(ym: string): [number, number] {
-  const match = MONTH_RE.exec(ym)!
-  return [Number(match[1]), Number(match[2])]
-}
-
-function daysInMonth(y: number, m: number): number {
-  return new Date(Date.UTC(y, m, 0)).getUTCDate()
-}
-
-function monthLabel(y: number, m: number): string {
-  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', {
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'UTC',
-  })
-}
-
-function shiftMonth(ym: string, delta: number): string {
-  const [y, m] = monthParts(ym)
-  return isoDate(new Date(Date.UTC(y, m - 1 + delta, 1))).slice(0, 7)
-}
-
-function relativeDay(dayIso: string, todayIso: string): string {
-  if (dayIso === todayIso) return 'Today'
-  if (dayIso === addDaysIso(todayIso, 1)) return 'Tomorrow'
-  if (dayIso === addDaysIso(todayIso, -1)) return 'Yesterday'
-  return ''
-}
-
-function summarize(
-  rows: { due_date: string | null; done: boolean }[],
-): Map<string, { total: number; done: number }> {
-  const stats = new Map<string, { total: number; done: number }>()
-  for (const row of rows) {
-    if (!row.due_date) continue
-    const s = stats.get(row.due_date) ?? { total: 0, done: 0 }
-    s.total += 1
-    if (row.done) s.done += 1
-    stats.set(row.due_date, s)
-  }
-  return stats
-}
-
-function FocusStat({ label, value, hint, accent }: { label: string; value: string; hint?: string; accent: string }) {
-  return (
-    <div className={`${card} relative overflow-hidden p-5`}>
-      <span className={`absolute inset-x-0 top-0 h-1 ${accent}`} aria-hidden="true" />
-      <p className="text-meta font-medium text-ink-3">{label}</p>
-      <p className={`${display.className} mt-2 text-[1.75rem] font-extrabold leading-none tabular-nums`}>
-        <CountUpValue value={value} />
-      </p>
-      {hint && <p className="text-xs text-ink-3">{hint}</p>}
-    </div>
-  )
 }
 
 export default async function FocusPage({
@@ -955,212 +772,15 @@ export default async function FocusPage({
               todayIso={todayIso}
               boardItems={deliverableBoardItems}
               listView={
-                <div className="space-y-6">
-              {upcomingDeliverables.length > 0 && (
-                <section>
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className={`${display.className} text-base font-bold tracking-tight`}>
-                      Due in the next 3 days
-                    </h2>
-                    <span className="rounded-full bg-ink/10 px-2.5 py-0.5 text-xs font-semibold tabular-nums text-ink-2">
-                      {upcomingDeliverables.length}
-                    </span>
-                  </div>
-                  <ul className={`${card} mt-3 divide-y divide-line overflow-hidden`}>
-                    {upcomingDeliverables.map((task) => {
-                      const dueState = deadlineState({
-                        dueDate: task.due_date,
-                        dueTime: task.due_time,
-                        now,
-                        today: todayIso,
-                      })
-                      const countdown =
-                        dueState === 'soon'
-                          ? deadlineCountdown(dueAt(task.due_date, task.due_time)!, now)
-                          : null
-                      const timeLabel = formatDueTime(task.due_time)
-                      const dueLabel = relativeDay(task.due_date!, todayIso) || formatDate(task.due_date!)
-                      return (
-                        <li key={task.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                          <span className="flex min-w-0 flex-1 items-center gap-2.5">
-                            <TaskStatusSelect id={task.id} status={task.status ?? 'todo'} />
-                            <Link
-                              href={`/projects/${task.project_id}`}
-                              className={`flex min-w-0 flex-1 items-center gap-2.5 rounded-control ${focus}`}
-                            >
-                              <span className="min-w-0">
-                                <span className="block truncate text-sm font-medium text-ink">{task.title}</span>
-                                <span className="block truncate text-xs text-ink-3">
-                                  {projectNames.get(task.project_id) ?? 'Project'} · {dueLabel}
-                                  {timeLabel ? ` ${timeLabel}` : ''}
-                                </span>
-                              </span>
-                            </Link>
-                          </span>
-                          <span className="flex shrink-0 items-center gap-2">
-                            {countdown && (
-                              <span className="rounded-chip bg-mango-wash px-2 py-0.5 text-[11px] font-semibold text-mango-deep">
-                                {countdown}
-                              </span>
-                            )}
-                            <AddToTodayButton
-                              title={task.title}
-                              projectId={task.project_id}
-                              dueDate={todayIso}
-                            />
-                          </span>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </section>
-              )}
-              {projects.map((project) => {
-                const projectTasks = tasksByProject.get(project.id)
-                if (!projectTasks || projectTasks.length === 0) return null
-                const projectPhases = phasesByProject.get(project.id) ?? []
-                const unassigned = projectTasks.filter((task) => !task.phase_id)
-                const doneTasks = projectTasks.filter((task) => task.status === 'done').length
-                // Finished projects start collapsed — the Focus page stays clean.
-                const projectDone = doneTasks === projectTasks.length
-
-                return (
-                  <details key={project.id} className={`${card} group overflow-hidden`} open={!projectDone}>
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 border-b border-line bg-canvas/50 px-5 py-3.5 [&::-webkit-details-marker]:hidden">
-                      <span className="flex min-w-0 items-center gap-2.5">
-                        <svg
-                          width="16"
-                          height="16"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
-                          className="shrink-0 text-ink-4 transition-transform group-open:rotate-180"
-                        >
-                          <path d="m6 9 6 6 6-6" />
-                        </svg>
-                        <Link
-                          href={`/projects/${project.id}`}
-                          className={`${display.className} truncate text-base font-bold tracking-tight text-ink hover:text-sprout-deep ${focus}`}
-                        >
-                          {project.name}
-                        </Link>
-                      </span>
-                      <span className="flex shrink-0 items-center gap-2.5">
-                        <span className="rounded-full bg-sprout-wash px-2.5 py-0.5 text-xs font-semibold tabular-nums text-sprout-deep">
-                          {doneTasks}/{projectTasks.length} done
-                        </span>
-                      </span>
-                    </summary>
-
-                    <div className="divide-y divide-line">
-                      {projectPhases.map((phase) => {
-                        const phaseTasks = projectTasks.filter((task) => task.phase_id === phase.id)
-                        if (phaseTasks.length === 0) return null
-                        const phaseDone = phaseTasks.filter((task) => task.status === 'done').length
-                        const phaseComplete = phaseDone === phaseTasks.length
-                        return (
-                          <details key={phase.id} className="group/phase" open={!phaseComplete}>
-                            <summary className="flex cursor-pointer list-none items-center justify-between border-b border-line bg-canvas/30 px-5 py-2 [&::-webkit-details-marker]:hidden">
-                              <span className="flex min-w-0 items-center gap-2">
-                                <svg
-                                  width="14"
-                                  height="14"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                  aria-hidden="true"
-                                  className="shrink-0 text-ink-4 transition-transform group-open/phase:rotate-180"
-                                >
-                                  <path d="m6 9 6 6 6-6" />
-                                </svg>
-                                <span className="truncate text-xs font-semibold uppercase tracking-wide text-ink-2">
-                                  {phase.title}
-                                </span>
-                              </span>
-                              <span className="flex shrink-0 items-center gap-2">
-                                {/* ClickGuard keeps summary clicks from toggling the phase. */}
-                                <ClickGuard>
-                                  <DueDatePicker
-                                    id={phase.id}
-                                    dueDate={phase.due_date}
-                                    onPick={setPhaseDueDate}
-                                    label={`Target date for phase ${phase.title}`}
-                                    overdue={Boolean(phase.due_date && phase.due_date < todayIso)}
-                                  />
-                                </ClickGuard>
-                                <span className="rounded-full bg-panel px-2 py-0.5 text-xs font-medium tabular-nums text-ink-3">
-                                  {phaseDone}/{phaseTasks.length}
-                                </span>
-                              </span>
-                            </summary>
-                            <ul className="divide-y divide-line">
-                              {phaseTasks.map((task) => (
-                                <DeliverableTaskItem
-                                  key={task.id}
-                                  task={task}
-                                  subtasks={subtasksByTask.get(task.id) ?? []}
-                                  todayIso={todayIso}
-                                  now={now}
-                                />
-                              ))}
-                            </ul>
-                          </details>
-                        )
-                      })}
-
-                      {unassigned.length > 0 && (
-                        <details className="group/phase" open={unassigned.some((t) => t.status !== 'done')}>
-                          <summary className="flex cursor-pointer list-none items-center justify-between border-b border-line bg-canvas/30 px-5 py-2 [&::-webkit-details-marker]:hidden">
-                            <span className="flex min-w-0 items-center gap-2">
-                              <svg
-                                width="14"
-                                height="14"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
-                                className="shrink-0 text-ink-4 transition-transform group-open/phase:rotate-180"
-                              >
-                                <path d="m6 9 6 6 6-6" />
-                              </svg>
-                              <span className="truncate text-xs font-semibold uppercase tracking-wide text-ink-3">
-                                Unassigned
-                              </span>
-                            </span>
-                            <span className="flex shrink-0 items-center gap-2">
-                              <span className="rounded-full bg-panel px-2 py-0.5 text-xs font-medium tabular-nums text-ink-3">
-                                {unassigned.filter((t) => t.status === 'done').length}/{unassigned.length}
-                              </span>
-                            </span>
-                          </summary>
-                          <ul className="divide-y divide-line">
-                            {unassigned.map((task) => (
-                              <DeliverableTaskItem
-                                key={task.id}
-                                task={task}
-                                subtasks={subtasksByTask.get(task.id) ?? []}
-                                todayIso={todayIso}
-                                now={now}
-                              />
-                            ))}
-                          </ul>
-                        </details>
-                      )}
-                    </div>
-                  </details>
-                )
-              })}
-                </div>
+                <DeliverablesList
+                  upcomingDeliverables={upcomingDeliverables}
+                  projects={projects}
+                  tasksByProject={tasksByProject}
+                  phasesByProject={phasesByProject}
+                  subtasksByTask={subtasksByTask}
+                  todayIso={todayIso}
+                  now={now}
+                />
               }
             />
           )

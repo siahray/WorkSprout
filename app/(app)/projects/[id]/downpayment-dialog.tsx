@@ -3,7 +3,7 @@
 import { useActionState, useState } from 'react'
 import { useSubmissionKey } from '@/lib/use-submission-key'
 import { Modal } from '@/components/ui/modal'
-import { requestDownPayment } from '../actions'
+import { requestDownPayment } from '../downpayment-actions'
 import { money } from '@/lib/format'
 import { btnPrimary, btnSecondary, focus } from '@/lib/ui'
 

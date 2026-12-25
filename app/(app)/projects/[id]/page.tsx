@@ -31,20 +31,22 @@ import { rateInclusions } from '@/lib/service-rates'
 import { btnPrimary, btnSecondary, btnDanger, card, focus, menuItem, tableHead, th, rowHover } from '@/lib/ui'
 import type { Attachment } from '@/lib/attachments'
 import {
-  deletePhase,
   deleteProject,
+  duplicateProject,
+  restoreDeletedProject,
+  saveProjectAsTemplate,
+} from '../actions'
+import {
+  deletePhase,
   deleteSubtask,
   deleteTask,
-  duplicateProject,
   movePhase,
   moveSubtask,
   moveTask,
-  restoreDeletedProject,
-  saveProjectAsTemplate,
   updatePhase,
   updateSubtask,
   updateTask,
-} from '../actions'
+} from '../structure-actions'
 import { display } from '@/lib/fonts'
 
 export const metadata: Metadata = {
