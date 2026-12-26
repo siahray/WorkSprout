@@ -2,7 +2,8 @@
 
 import { cookies, headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
-import { allow, clientKey } from '@/lib/abuse-limit'
+import { clientKey } from '@/lib/abuse-limit'
+import { allowShared } from '@/lib/shared-rate-limit'
 import {
   normalizePortalCode,
   snapshotFromPortalPayload,
@@ -31,7 +32,7 @@ async function setPortalCookie(code: string) {
 }
 
 export async function lookupPortalCode(_prev: PortalLookupState, formData: FormData): Promise<PortalLookupState> {
-  if (!allow(`portal:${clientKey(await headers())}`, 30, 10 * 60_000)) {
+  if (!(await allowShared(`portal:${clientKey(await headers())}`, 30, 10 * 60_000))) {
     return { error: 'Too many attempts — wait a few minutes and try again.' }
   }
 
@@ -60,7 +61,7 @@ export async function submitRevisionComment(
   _prev: RevisionCommentState,
   formData: FormData,
 ): Promise<RevisionCommentState> {
-  if (!allow(`portal-comment:${clientKey(await headers())}`, 30, 10 * 60_000)) {
+  if (!(await allowShared(`portal-comment:${clientKey(await headers())}`, 30, 10 * 60_000))) {
     return { error: 'Too many attempts — wait a few minutes and try again.' }
   }
 

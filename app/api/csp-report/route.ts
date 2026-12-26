@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { logWarn } from '@/lib/log'
 import { cspViolation } from '@/lib/csp-report'
-import { allow, clientKey } from '@/lib/abuse-limit'
+import { clientKey } from '@/lib/abuse-limit'
+import { allowShared } from '@/lib/shared-rate-limit'
 
 // Browsers POST Content-Security-Policy violations here (see `report-uri` in
 // next.config.ts). The body is untrusted: cap it, throttle the sender, and log
@@ -10,7 +11,7 @@ import { allow, clientKey } from '@/lib/abuse-limit'
 const MAX_BYTES = 20_000
 
 export async function POST(request: Request) {
-  if (!allow(`csp:${clientKey(request.headers)}`, 30, 60_000)) {
+  if (!(await allowShared(`csp:${clientKey(request.headers)}`, 30, 60_000))) {
     return new NextResponse(null, { status: 429 })
   }
 
