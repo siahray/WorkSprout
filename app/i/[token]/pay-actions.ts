@@ -8,7 +8,8 @@ import { buildPaymentClaimScreenshotPath, MAX_SCREENSHOT_BYTES, claimError } fro
 import { encryptField } from '@/lib/field-crypto'
 import { isUuid, money, text } from '@/lib/validation'
 import { isCurrency, normalizeCurrency } from '@/lib/currency'
-import { allow, clientKey } from '@/lib/abuse-limit'
+import { clientKey } from '@/lib/abuse-limit'
+import { allowShared } from '@/lib/shared-rate-limit'
 
 export type PaymentClaimState = { error?: string; ok?: boolean }
 
@@ -17,7 +18,7 @@ export type PaymentClaimState = { error?: string; ok?: boolean }
 // gating it is the invoice's own unguessable `public_token`, same as every
 // other action a client can take from that page.
 export async function submitPaymentClaim(_prev: PaymentClaimState, formData: FormData): Promise<PaymentClaimState> {
-  if (!allow(`claim:${clientKey(await headers())}`, 10, 10 * 60_000)) {
+  if (!(await allowShared(`claim:${clientKey(await headers())}`, 10, 10 * 60_000))) {
     return { error: 'Too many submissions from this network — wait a few minutes and try again.' }
   }
 
