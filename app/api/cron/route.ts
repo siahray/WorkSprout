@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient, adminClientConfigured } from '@/lib/supabase/admin'
 import { runScheduledJobs } from '@/lib/jobs/runner'
+import { jobsForCronGroup } from '@/lib/jobs'
 import { logError } from '@/lib/log'
 import { cronSecretMatches } from '@/lib/cron-auth'
 
@@ -21,8 +22,11 @@ export async function GET(request: Request) {
   }
 
   try {
-    const summary = await runScheduledJobs(createAdminClient())
-    return NextResponse.json({ ok: true, ...summary })
+    // ?group=fast runs only the sub-daily jobs (webhook delivery, call
+    // reminders); the default entry runs everything as the daily backstop.
+    const group = new URL(request.url).searchParams.get('group')
+    const summary = await runScheduledJobs(createAdminClient(), jobsForCronGroup(group))
+    return NextResponse.json({ ok: true, group: group ?? 'daily', ...summary })
   } catch (error) {
     logError('cron run crashed', { error })
     return NextResponse.json({ error: 'cron run failed' }, { status: 500 })
