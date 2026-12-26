@@ -120,11 +120,17 @@ async function notifyFailure(
 
 export type RunSummary = { ran: number; skipped: number; failed: number }
 
+// findDue stays sequential — each job issues one bounded query, and firing
+// them in parallel would only multiply simultaneous DB load. The per-item
+// work is what scales, so items run through a small worker pool instead.
+const ITEM_CONCURRENCY = 10
+
 export async function runScheduledJobs(
   admin: SupabaseClient,
   jobs: Job[] = JOBS,
 ): Promise<RunSummary> {
   const summary: RunSummary = { ran: 0, skipped: 0, failed: 0 }
+  const work: { job: Job; item: DueItem }[] = []
 
   for (const job of jobs) {
     let items: DueItem[]
@@ -134,8 +140,16 @@ export async function runScheduledJobs(
       logError('cron findDue failed', { job: job.kind, error })
       continue
     }
+    for (const item of items) work.push({ job, item })
+  }
 
-    for (const item of items) {
+  // Every item still claims its own automation_runs row before any side
+  // effect, so parallel workers can't double-run the same period — the claim
+  // is the same atomic insert/reclaim the sequential loop relied on.
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < work.length) {
+      const { job, item } = work[cursor++]
       const runId = await claimRun(admin, item.userId, job.kind, item.periodKey)
       if (!runId) {
         summary.skipped += 1
@@ -156,6 +170,10 @@ export async function runScheduledJobs(
     }
   }
 
-  logInfo('cron run completed', { ...summary })
+  await Promise.all(
+    Array.from({ length: Math.min(ITEM_CONCURRENCY, work.length) }, () => worker()),
+  )
+
+  logInfo('cron run completed', { ...summary, items: work.length })
   return summary
 }

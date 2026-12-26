@@ -4,6 +4,11 @@ import { runScheduledJobs } from '@/lib/jobs/runner'
 import { logError } from '@/lib/log'
 import { cronSecretMatches } from '@/lib/cron-auth'
 
+// The daily run processes every due item across all users; with the runner's
+// worker pool this stays well inside the limit, but the ceiling matters —
+// a truncated run would silently skip that day's date-keyed reminders.
+export const maxDuration = 300
+
 // Vercel Cron calls this on the schedule in vercel.json. When CRON_SECRET is
 // set, Vercel sends it as `Authorization: Bearer <secret>`; anything else is
 // rejected. The runner uses the service role, so every job scopes itself to
