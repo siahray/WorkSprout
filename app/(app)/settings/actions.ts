@@ -11,6 +11,7 @@ import { generateApiKey } from '@/lib/api-keys'
 import { parseWebhookEventFilter, validateWebhookUrl } from '@/lib/webhooks'
 import { encryptField } from '@/lib/field-crypto'
 import { checkBreachedPassword } from '@/lib/password-check'
+import { cacheDelete } from '@/lib/cache'
 import { isInvoiceCadence } from '@/lib/automations/cadence'
 import { parseAutomationPrefs } from '@/lib/automation-prefs'
 import { round2, type Tax } from '@/lib/tax'
@@ -121,6 +122,7 @@ export async function updateProfileDetails(_prev: FormState, formData: FormData)
   }
 
   revalidateSettings()
+  await cacheDelete(`currency:${userId}`)
   return { ok: 'Details saved.' }
 }
 
