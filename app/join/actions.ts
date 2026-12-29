@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation'
 import { headers } from 'next/headers'
 import { createClient } from '@/lib/supabase/server'
 import { betaSignupError } from '@/lib/beta-signup'
-import { allow, clientKey } from '@/lib/abuse-limit'
+import { clientKey } from '@/lib/abuse-limit'
+import { allowShared } from '@/lib/shared-rate-limit'
 
 // `fullName` and `email` are echoed back on errors so the form keeps what the user typed.
 export type JoinState = { error?: string; fullName?: string; email?: string }
@@ -23,7 +24,7 @@ export async function joinBeta(_prevState: JoinState, formData: FormData): Promi
     return fail('Please agree to the Terms of Service and Privacy Policy to join.')
   }
 
-  if (!allow(`join:${clientKey(await headers())}`, 10, 10 * 60_000)) {
+  if (!(await allowShared(`join:${clientKey(await headers())}`, 10, 10 * 60_000))) {
     return fail('Too many signups from this network — wait a few minutes and try again.')
   }
 
