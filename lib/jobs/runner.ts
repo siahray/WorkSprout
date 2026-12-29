@@ -13,6 +13,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { logError, logInfo } from '@/lib/log'
 import { createNotification } from '@/lib/notifications'
+import { enqueueJob } from '@/lib/queue'
 import { JOBS } from '@/lib/jobs'
 
 export type DueItem = {
@@ -118,44 +119,96 @@ async function notifyFailure(
   if (!result.ok) logError('automation failure notification failed', { kind, periodKey, error: result.error })
 }
 
-export type RunSummary = { ran: number; skipped: number; failed: number }
+export type RunSummary = { ran: number; skipped: number; failed: number; queued: number }
+
+export type ItemOutcome = 'ran' | 'skipped' | 'failed'
+
+// Claims the automation_runs row, runs the handler, and records the outcome.
+// Shared by the cron dispatcher and the QStash receiver — the claim is the
+// mutex, so a job enqueued and also caught by a cron sweep still runs once.
+export async function runJobItem(
+  admin: SupabaseClient,
+  job: Job,
+  item: DueItem,
+): Promise<ItemOutcome> {
+  const runId = await claimRun(admin, item.userId, job.kind, item.periodKey)
+  if (!runId) return 'skipped'
+
+  try {
+    await job.handle({ admin, item })
+    await finishRun(admin, runId, 'done')
+    return 'ran'
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    logError('cron job failed', { job: job.kind, periodKey: item.periodKey, error })
+    await finishRun(admin, runId, 'failed', message)
+    await notifyFailure(admin, job.kind, item.periodKey, item.userId, message)
+    return 'failed'
+  }
+}
+
+// Find-due sweep shared by both dispatch modes.
+async function dueItems(
+  admin: SupabaseClient,
+  jobs: Job[],
+): Promise<{ job: Job; item: DueItem }[]> {
+  const due: { job: Job; item: DueItem }[] = []
+  for (const job of jobs) {
+    try {
+      for (const item of await job.findDue(admin)) due.push({ job, item })
+    } catch (error) {
+      logError('cron findDue failed', { job: job.kind, error })
+    }
+  }
+  return due
+}
 
 export async function runScheduledJobs(
   admin: SupabaseClient,
   jobs: Job[] = JOBS,
 ): Promise<RunSummary> {
-  const summary: RunSummary = { ran: 0, skipped: 0, failed: 0 }
+  const summary: RunSummary = { ran: 0, skipped: 0, failed: 0, queued: 0 }
 
-  for (const job of jobs) {
-    let items: DueItem[]
-    try {
-      items = await job.findDue(admin)
-    } catch (error) {
-      logError('cron findDue failed', { job: job.kind, error })
-      continue
-    }
-
-    for (const item of items) {
-      const runId = await claimRun(admin, item.userId, job.kind, item.periodKey)
-      if (!runId) {
-        summary.skipped += 1
-        continue
-      }
-
-      try {
-        await job.handle({ admin, item })
-        await finishRun(admin, runId, 'done')
-        summary.ran += 1
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        logError('cron job failed', { job: job.kind, periodKey: item.periodKey, error })
-        await finishRun(admin, runId, 'failed', message)
-        await notifyFailure(admin, job.kind, item.periodKey, item.userId, message)
-        summary.failed += 1
-      }
-    }
+  for (const { job, item } of await dueItems(admin, jobs)) {
+    const outcome = await runJobItem(admin, job, item)
+    if (outcome === 'ran') summary.ran += 1
+    else if (outcome === 'failed') summary.failed += 1
+    else summary.skipped += 1
   }
 
   logInfo('cron run completed', { ...summary })
+  return summary
+}
+
+// Queue mode: publish each due item to QStash and let /api/jobs/receive run
+// it under the same automation_runs claim. A publish failure falls back to
+// inline execution, so a QStash outage degrades to the old behavior instead
+// of skipping work — and an unclaimed item is always safe to re-enqueue.
+export async function dispatchScheduledJobs(
+  admin: SupabaseClient,
+  jobs: Job[] = JOBS,
+): Promise<RunSummary> {
+  const summary: RunSummary = { ran: 0, skipped: 0, failed: 0, queued: 0 }
+
+  for (const { job, item } of await dueItems(admin, jobs)) {
+    const queued = await enqueueJob({
+      type: 'job.run',
+      jobKind: job.kind,
+      userId: item.userId,
+      periodKey: item.periodKey,
+      payload: item.payload,
+    })
+    if (queued) {
+      summary.queued += 1
+      continue
+    }
+
+    const outcome = await runJobItem(admin, job, item)
+    if (outcome === 'ran') summary.ran += 1
+    else if (outcome === 'failed') summary.failed += 1
+    else summary.skipped += 1
+  }
+
+  logInfo('cron dispatch completed', { ...summary })
   return summary
 }
