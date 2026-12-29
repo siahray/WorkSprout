@@ -3,7 +3,7 @@
 import { useActionState } from 'react'
 import { ConfirmAction } from '@/components/ui/confirm-action'
 import { SubmitButton } from '@/components/ui/submit-button'
-import { addProjectRevision, closeProjectRevision, deleteProjectRevision } from '../actions'
+import { addProjectRevision, closeProjectRevision, deleteProjectRevision } from '../revisions-actions'
 import { formatDateTime } from '@/lib/format'
 import { alertError, alertOk, btnGhost, btnMango, btnSecondary, card, focus, input } from '@/lib/ui'
 
