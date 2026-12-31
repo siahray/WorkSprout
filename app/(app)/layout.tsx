@@ -18,7 +18,8 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
 
   // Independent of each other, so they go out together: the layout blocks the
   // first paint, and one round trip to Sydney is worth not paying twice.
-  const [{ data: profile }, { data: active }, { data: unreadRows }] = await Promise.all([
+  const [{ data: aal }, profileRes, activeRes, unreadRes] = await Promise.all([
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
     supabase.from('profiles').select('full_name, business_name, notification_prefs').eq('id', claims.sub).maybeSingle(),
     supabase
       .from('time_entries')
@@ -27,6 +28,13 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
       .maybeSingle(),
     supabase.from('notifications').select('kind').is('read_at', null).limit(500),
   ])
+
+  // Accounts with a verified authenticator factor must finish sign-in at aal2.
+  if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') redirect('/login/verify')
+
+  const { data: profile } = profileRes
+  const { data: active } = activeRes
+  const { data: unreadRows } = unreadRes
 
   const task = active?.task as unknown as
     | { title: string; project: { name: string } | null }
