@@ -6,6 +6,7 @@ import { callRemindersJob } from '@/lib/jobs/call-reminders'
 import { dailyBriefJob } from '@/lib/jobs/daily-brief'
 import { taskDeadlinesJob } from '@/lib/jobs/task-deadlines'
 import { purgeDeletedJob } from '@/lib/jobs/purge-deleted'
+import { retentionJob } from '@/lib/jobs/retention'
 import { AUTOMATION_JOBS } from '@/lib/automations'
 import { webhookDeliveryJob } from '@/lib/webhooks/deliver'
 
@@ -19,6 +20,18 @@ export const JOBS: Job[] = [
   taskDeadlinesJob,
   dailyBriefJob,
   purgeDeletedJob,
+  retentionJob,
   ...AUTOMATION_JOBS,
   webhookDeliveryJob,
 ]
+
+// Jobs worth running more often than daily. Webhook delivery is per-message
+// (period keys are delivery ids, not dates) so a daily cron would delay every
+// outbound webhook by up to a day; call reminders land closer to their windows
+// too. Both dedupe through automation_runs, so overlapping schedules are safe.
+const FAST_KINDS = new Set(['call.reminder', 'webhook.deliver'])
+
+export function jobsForCronGroup(group: string | null): Job[] {
+  if (group === 'fast') return JOBS.filter((job) => FAST_KINDS.has(job.kind))
+  return JOBS
+}
