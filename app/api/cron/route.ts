@@ -1,8 +1,14 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient, adminClientConfigured } from '@/lib/supabase/admin'
 import { runScheduledJobs } from '@/lib/jobs/runner'
+import { jobsForCronGroup } from '@/lib/jobs'
 import { logError } from '@/lib/log'
 import { cronSecretMatches } from '@/lib/cron-auth'
+
+// The daily run processes every due item across all users; with the runner's
+// worker pool this stays well inside the limit, but the ceiling matters —
+// a truncated run would silently skip that day's date-keyed reminders.
+export const maxDuration = 300
 
 // Vercel Cron calls this on the schedule in vercel.json. When CRON_SECRET is
 // set, Vercel sends it as `Authorization: Bearer <secret>`; anything else is
@@ -21,8 +27,11 @@ export async function GET(request: Request) {
   }
 
   try {
-    const summary = await runScheduledJobs(createAdminClient())
-    return NextResponse.json({ ok: true, ...summary })
+    // ?group=fast runs only the sub-daily jobs (webhook delivery, call
+    // reminders); the default entry runs everything as the daily backstop.
+    const group = new URL(request.url).searchParams.get('group')
+    const summary = await runScheduledJobs(createAdminClient(), jobsForCronGroup(group))
+    return NextResponse.json({ ok: true, group: group ?? 'daily', ...summary })
   } catch (error) {
     logError('cron run crashed', { error })
     return NextResponse.json({ error: 'cron run failed' }, { status: 500 })
