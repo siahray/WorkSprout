@@ -1,10 +1,10 @@
 // Plan tiers and entitlements — the single source of truth for what each
 // plan unlocks. See docs/plans.md for the full matrix and rationale.
 //
-// Billing isn't built yet: `profiles.plan` doesn't exist, so today every
-// user effectively resolves to 'sprout'... except nothing enforces gates
-// yet either. When subscriptions ship, resolve the plan from the
-// subscriptions table and keep these constants unchanged.
+// Resolution order in resolvePlan(): an entitled Paddle subscription
+// (trialing/active/past_due) wins; otherwise profiles.plan is the base
+// entitlement — 'tree' while beta runs, 'sprout' after the paid launch
+// migration flips the default.
 
 export const PLANS = ['sprout', 'seedling', 'sapling', 'tree'] as const
 export type Plan = (typeof PLANS)[number]
@@ -79,23 +79,40 @@ export const CURRENT_PLAN: Plan = 'tree'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 
-// The user's resolved plan — reads profiles.plan, falling back to
-// CURRENT_PLAN on missing rows or bad values so a data hiccup never locks
-// anyone out. One indexed lookup; callers that need it across a request
-// should resolve once and pass it down.
+// Subscription statuses that grant plan access — mirrors ENTITLED_STATUSES
+// in lib/paddle-webhook.ts. 'past_due' keeps access while Paddle dunning
+// retries the card; 'paused'/'canceled' fall back to the base plan.
+const ENTITLED_SUBSCRIPTION_STATUSES = ['trialing', 'active', 'past_due']
+
+function isPlan(value: unknown): value is Plan {
+  return typeof value === 'string' && (PLANS as readonly string[]).includes(value)
+}
+
+// The user's resolved plan. An entitled Paddle subscription wins; otherwise
+// profiles.plan is the base entitlement (beta 'tree', post-launch 'sprout').
+// Falls back to CURRENT_PLAN on missing rows or bad values so a data hiccup
+// never locks anyone out. Two indexed lookups at most; callers that need it
+// across a request should resolve once and pass it down.
 export async function resolvePlan(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<Plan> {
+  const { data: subscription } = await supabase
+    .from('subscriptions')
+    .select('plan')
+    .eq('user_id', userId)
+    .in('status', ENTITLED_SUBSCRIPTION_STATUSES)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (subscription && isPlan(subscription.plan)) return subscription.plan
+
   const { data } = await supabase
     .from('profiles')
     .select('plan')
     .eq('id', userId)
     .maybeSingle()
-  const plan = data?.plan
-  return typeof plan === 'string' && (PLANS as readonly string[]).includes(plan)
-    ? (plan as Plan)
-    : CURRENT_PLAN
+  return isPlan(data?.plan) ? data.plan : CURRENT_PLAN
 }
 
 // Limit check for server actions. Returns an error string to show the user,
