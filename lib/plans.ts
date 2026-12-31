@@ -31,6 +31,7 @@ export function planAtLeast(plan: Plan, minimum: Plan): boolean {
 // Feature gates: the minimum plan that unlocks each feature. Anything not
 // listed here is available on every plan.
 export const FEATURE_MINIMUMS = {
+  // Seedling — the "get paid" loop
   quotations: 'seedling',
   portal: 'seedling',
   paymentClaims: 'seedling',
@@ -39,16 +40,19 @@ export const FEATURE_MINIMUMS = {
   recurringExpenses: 'seedling',
   serviceRates: 'seedling',
   projectTemplates: 'seedling',
-  multiCurrency: 'seedling',
-  inbox: 'seedling',
-  automationPrefs: 'seedling',
-  advancedReports: 'seedling',
-  apiAccess: 'sapling',
-  webhooks: 'sapling',
+  // Sapling — "run the business"
+  multiCurrency: 'sapling',
+  inbox: 'sapling',
+  automationPrefs: 'sapling',
   aiFeatures: 'sapling',
+  advancedReports: 'sapling',
+  // Tree — "integrate & scale"
+  apiAccess: 'tree',
+  webhooks: 'tree',
+  whiteLabelPortal: 'tree',
   prioritySupport: 'sapling',
   dedicatedSupport: 'tree',
-  teamSeats: 'tree',
+  teamSeats: 'tree', // backlog — see docs/team-workspaces.md
 } as const satisfies Record<string, Plan>
 
 export type Feature = keyof typeof FEATURE_MINIMUMS
@@ -64,7 +68,7 @@ export const PLAN_LIMITS: Record<Plan, {
   invoices: number | null
   seats: number | null
 }> = {
-  sprout: { clients: 3, activeProjects: 3, invoices: 10, seats: 1 },
+  sprout: { clients: 2, activeProjects: 2, invoices: 5, seats: 1 },
   seedling: { clients: null, activeProjects: null, invoices: null, seats: 1 },
   sapling: { clients: null, activeProjects: null, invoices: null, seats: 1 },
   tree: { clients: null, activeProjects: null, invoices: null, seats: 3 },
