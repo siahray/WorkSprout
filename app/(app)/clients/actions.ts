@@ -9,6 +9,7 @@ import { createClientRecord } from '@/lib/api-mutations'
 import { generatePortalCode } from '@/lib/client-portal'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
 import { isCurrency } from '@/lib/currency'
+import { planLimitError, resolvePlan } from '@/lib/plans'
 
 function readClient(formData: FormData) {
   return {
@@ -27,6 +28,14 @@ export async function createClient(_prev: FormState, formData: FormData): Promis
   const { data } = await supabase.auth.getClaims()
   const userId = data?.claims?.sub
   if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const plan = await resolvePlan(supabase, userId)
+  const { count } = await supabase
+    .from('clients')
+    .select('id', { count: 'exact', head: true })
+    .is('deleted_at', null)
+  const limitError = planLimitError(plan, 'clients', count ?? 0)
+  if (limitError) return { error: limitError }
 
   // Shared with the integration API, so the form and the API cannot drift.
   const result = await createClientRecord(supabase, userId, readClient(formData))

@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase/server'
 import { card } from '@/lib/ui'
 import { SettingsSubpage } from '../settings-shell'
 import { WebhooksCard, type WebhookDeliveryRow, type WebhookEndpointRow } from '../webhooks'
+import { featureAllowed, resolvePlan } from '@/lib/plans'
+import { UpgradePrompt } from '@/components/upgrade-prompt'
 
 export const metadata: Metadata = {
   title: 'Webhooks · WorkSprout',
@@ -15,6 +17,11 @@ export default async function WebhooksSettingsPage() {
   const { data: claimsData } = await supabase.auth.getClaims()
   const userId = claimsData?.claims?.sub
   if (!userId) redirect('/login')
+
+  const plan = await resolvePlan(supabase, userId)
+  if (!featureAllowed(plan, 'webhooks')) {
+    return <UpgradePrompt feature="webhooks" title="Webhooks" plan={plan} />
+  }
 
   const [{ data: endpointRows }, { data: deliveryRows }] = await Promise.all([
     supabase

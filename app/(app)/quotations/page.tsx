@@ -10,6 +10,8 @@ import { formatDate, money } from '@/lib/format'
 import { normalizeCurrency } from '@/lib/currency'
 import { btnPrimary, card, focus, rowHover, tableHead, th } from '@/lib/ui'
 import { display } from '@/lib/fonts'
+import { featureAllowed, resolvePlan } from '@/lib/plans'
+import { UpgradePrompt } from '@/components/upgrade-prompt'
 
 function Stat({ label, value, hint, accent }: { label: string; value: string; hint?: string; accent: string }) {
   return (
@@ -59,6 +61,11 @@ export default async function QuotationsPage({
   const supabase = await createClient()
   const { data: claimsData } = await supabase.auth.getClaims()
   if (!claimsData?.claims) redirect('/login')
+
+  const plan = await resolvePlan(supabase, claimsData.claims.sub as string)
+  if (!featureAllowed(plan, 'quotations')) {
+    return <UpgradePrompt feature="quotations" title="Quotations" plan={plan} />
+  }
 
   let query = supabase
     .from('quotations')
