@@ -67,8 +67,10 @@ Naming follows the growth metaphor: each tier is the same plant, bigger.
 - [ ] Sprout invoice cap — 10 total is tight; 10/month alternative?
 - [ ] Does Sprout get the client portal read-only? (Currently gated to
       Seedling+ — portal is a strong "aha" feature, could argue either way.)
-- [ ] Team seats on Tree — is multi-seat even built? (profiles are
-      single-user today; seats need a members table — post-launch feature.)
+- [ ] Team seats on Tree — **backlog** (see `docs/team-workspaces.md`).
+      Multi-user is a large authz project; revisit only when billing ships
+      AND a paying customer asks. Until then Tree = all features + priority
+      support + higher limits.
 - [ ] Grandfathering — beta users keep free access how long? Suggest: beta
       ends → 60 days free Seedling, then choose.
 
