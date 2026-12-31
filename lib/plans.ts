@@ -76,3 +76,50 @@ export const PLAN_LIMITS: Record<Plan, {
 
 // What a user gets while beta runs / before billing exists.
 export const CURRENT_PLAN: Plan = 'tree'
+
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+// The user's resolved plan — reads profiles.plan, falling back to
+// CURRENT_PLAN on missing rows or bad values so a data hiccup never locks
+// anyone out. One indexed lookup; callers that need it across a request
+// should resolve once and pass it down.
+export async function resolvePlan(
+  supabase: SupabaseClient,
+  userId: string,
+): Promise<Plan> {
+  const { data } = await supabase
+    .from('profiles')
+    .select('plan')
+    .eq('id', userId)
+    .maybeSingle()
+  const plan = data?.plan
+  return typeof plan === 'string' && (PLANS as readonly string[]).includes(plan)
+    ? (plan as Plan)
+    : CURRENT_PLAN
+}
+
+// Limit check for server actions. Returns an error string to show the user,
+// or null when under the cap. The count query stays in the action so the
+// check and the insert can't drift apart.
+export function planLimitError(
+  plan: Plan,
+  resource: 'clients' | 'activeProjects' | 'invoices',
+  currentCount: number,
+): string | null {
+  const limit = PLAN_LIMITS[plan][resource]
+  if (limit === null || currentCount < limit) return null
+  const label = PLAN_LABELS[plan]
+  const noun = resource === 'activeProjects' ? 'active projects' : resource
+  return `You've reached the ${label} plan limit of ${limit} ${noun}. Upgrade your plan to add more.`
+}
+
+// Server-action gate for plan-locked features. Same contract as
+// planLimitError: error string to return, or null when allowed.
+export function featureError(plan: Plan, feature: Feature): string | null {
+  if (featureAllowed(plan, feature)) return null
+  return `${titleFor(feature)} is included in ${PLAN_LABELS[FEATURE_MINIMUMS[feature]]} and above. Upgrade your plan to use it.`
+}
+
+function titleFor(feature: Feature): string {
+  return feature.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())
+}

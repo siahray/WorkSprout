@@ -5,6 +5,8 @@ import { createClient } from '@/lib/supabase/server'
 import { card } from '@/lib/ui'
 import { ApiKeysCard, type ApiKeyRow } from '../api-keys'
 import { SettingsSubpage } from '../settings-shell'
+import { featureAllowed, resolvePlan } from '@/lib/plans'
+import { UpgradePrompt } from '@/components/upgrade-prompt'
 
 export const metadata: Metadata = {
   title: 'API Keys · WorkSprout',
@@ -15,6 +17,11 @@ export default async function ApiKeysSettingsPage() {
   const { data: claimsData } = await supabase.auth.getClaims()
   const userId = claimsData?.claims?.sub
   if (!userId) redirect('/login')
+
+  const plan = await resolvePlan(supabase, userId)
+  if (!featureAllowed(plan, 'apiAccess')) {
+    return <UpgradePrompt feature="apiAccess" title="API Keys" plan={plan} />
+  }
 
   // Only active keys are listed; revoked ones are kept in the table as an audit
   // trail but have nothing left to act on.
