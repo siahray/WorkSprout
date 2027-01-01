@@ -121,31 +121,17 @@ async function notifyFailure(
 
 export type RunSummary = { ran: number; skipped: number; failed: number; queued: number }
 
-export type ItemOutcome = 'ran' | 'skipped' | 'failed'
+// findDue stays sequential — each job issues one bounded query, and firing
+// them in parallel would only multiply simultaneous DB load. The per-item
+// work is what scales, so items run through a small worker pool instead.
+const ITEM_CONCURRENCY = 10
 
-// Claims the automation_runs row, runs the handler, and records the outcome.
-// Shared by the cron dispatcher and the QStash receiver — the claim is the
-// mutex, so a job enqueued and also caught by a cron sweep still runs once.
-export async function runJobItem(
+export async function runScheduledJobs(
   admin: SupabaseClient,
-  job: Job,
-  item: DueItem,
-): Promise<ItemOutcome> {
-  const runId = await claimRun(admin, item.userId, job.kind, item.periodKey)
-  if (!runId) return 'skipped'
-
-  try {
-    await job.handle({ admin, item })
-    await finishRun(admin, runId, 'done')
-    return 'ran'
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    logError('cron job failed', { job: job.kind, periodKey: item.periodKey, error })
-    await finishRun(admin, runId, 'failed', message)
-    await notifyFailure(admin, job.kind, item.periodKey, item.userId, message)
-    return 'failed'
-  }
-}
+  jobs: Job[] = JOBS,
+): Promise<RunSummary> {
+  const summary: RunSummary = { ran: 0, skipped: 0, failed: 0 }
+  const work: { job: Job; item: DueItem }[] = []
 
 // Find-due sweep shared by both dispatch modes.
 async function dueItems(
@@ -159,24 +145,41 @@ async function dueItems(
     } catch (error) {
       logError('cron findDue failed', { job: job.kind, error })
     }
-  }
-  return due
-}
-
-export async function runScheduledJobs(
-  admin: SupabaseClient,
-  jobs: Job[] = JOBS,
-): Promise<RunSummary> {
-  const summary: RunSummary = { ran: 0, skipped: 0, failed: 0, queued: 0 }
-
-  for (const { job, item } of await dueItems(admin, jobs)) {
-    const outcome = await runJobItem(admin, job, item)
-    if (outcome === 'ran') summary.ran += 1
-    else if (outcome === 'failed') summary.failed += 1
-    else summary.skipped += 1
+    for (const item of items) work.push({ job, item })
   }
 
-  logInfo('cron run completed', { ...summary })
+  // Every item still claims its own automation_runs row before any side
+  // effect, so parallel workers can't double-run the same period — the claim
+  // is the same atomic insert/reclaim the sequential loop relied on.
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < work.length) {
+      const { job, item } = work[cursor++]
+      const runId = await claimRun(admin, item.userId, job.kind, item.periodKey)
+      if (!runId) {
+        summary.skipped += 1
+        continue
+      }
+
+      try {
+        await job.handle({ admin, item })
+        await finishRun(admin, runId, 'done')
+        summary.ran += 1
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        logError('cron job failed', { job: job.kind, periodKey: item.periodKey, error })
+        await finishRun(admin, runId, 'failed', message)
+        await notifyFailure(admin, job.kind, item.periodKey, item.userId, message)
+        summary.failed += 1
+      }
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(ITEM_CONCURRENCY, work.length) }, () => worker()),
+  )
+
+  logInfo('cron run completed', { ...summary, items: work.length })
   return summary
 }
 

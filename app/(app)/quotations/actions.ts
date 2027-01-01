@@ -15,6 +15,7 @@ import { siteUrl } from '@/lib/site'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
 import { rateInclusions } from '@/lib/service-rates'
 import { loadAutomationPrefs } from '@/lib/automation-prefs'
+import { featureError, resolvePlan } from '@/lib/plans'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const NUMBER_ATTEMPTS = 5
@@ -92,6 +93,9 @@ export async function createQuotation(_prev: FormState, formData: FormData): Pro
   const { data: claimsData } = await supabase.auth.getClaims()
   const userId = claimsData?.claims?.sub
   if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const gateError = featureError(await resolvePlan(supabase, userId), 'quotations')
+  if (gateError) return { error: gateError }
 
   const clientId = text(formData, 'client_id')
   const projectId = optionalText(formData, 'project_id')

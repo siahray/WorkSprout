@@ -72,6 +72,13 @@ export default async function SettingsPage() {
           icon: 'M12 15v2m-6 4h12a2 2 0 0 0 2-2v-6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2Zm10-10V7a4 4 0 0 0-8 0v4h8Z',
         },
         {
+          href: '/settings/billing',
+          title: 'Plan & Billing',
+          description: 'Your plan, what it includes, and billing status.',
+          keywords: ['plan', 'billing', 'subscription', 'pricing', 'upgrade', 'tier'],
+          icon: 'M12 2v20M17 7H9.5a3 3 0 0 0 0 6h5a3 3 0 0 1 0 6H6',
+        },
+        {
           href: '/settings/notifications',
           title: 'Notifications',
           description: 'Pick which updates show up in your notification feed and bell.',

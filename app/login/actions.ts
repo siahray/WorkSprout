@@ -29,5 +29,11 @@ export async function login(_prevState: LoginState, formData: FormData): Promise
     return { error: 'Could not sign you in — please try again.', email }
   }
 
+  // Accounts with a verified authenticator factor finish sign-in at aal2.
+  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel()
+  if (aal?.nextLevel === 'aal2' && aal.currentLevel !== 'aal2') {
+    redirect('/login/verify')
+  }
+
   redirect('/dashboard')
 }
