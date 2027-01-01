@@ -229,36 +229,3 @@ export async function dispatchScheduledJobs(
   logInfo('cron dispatch completed', { ...summary })
   return summary
 }
-
-// Queue mode: publish each due item to QStash and let /api/jobs/receive run
-// it under the same automation_runs claim. A publish failure falls back to
-// inline execution, so a QStash outage degrades to the old behavior instead
-// of skipping work — and an unclaimed item is always safe to re-enqueue.
-export async function dispatchScheduledJobs(
-  admin: SupabaseClient,
-  jobs: Job[] = JOBS,
-): Promise<RunSummary> {
-  const summary: RunSummary = { ran: 0, skipped: 0, failed: 0, queued: 0 }
-
-  for (const { job, item } of await dueItems(admin, jobs)) {
-    const queued = await enqueueJob({
-      type: 'job.run',
-      jobKind: job.kind,
-      userId: item.userId,
-      periodKey: item.periodKey,
-      payload: item.payload,
-    })
-    if (queued) {
-      summary.queued += 1
-      continue
-    }
-
-    const outcome = await runJobItem(admin, job, item)
-    if (outcome === 'ran') summary.ran += 1
-    else if (outcome === 'failed') summary.failed += 1
-    else summary.skipped += 1
-  }
-
-  logInfo('cron dispatch completed', { ...summary })
-  return summary
-}
