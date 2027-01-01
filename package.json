@@ -45,6 +45,9 @@
     ]
   },
   "packageManager": "bun@1.4.2",
+  "overrides": {
+    "glob": "^15.0.14"
+  },
   "ignoreScripts": [
     "sharp",
     "unrs-resolver"

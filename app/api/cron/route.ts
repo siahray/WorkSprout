@@ -5,6 +5,13 @@ import { jobsForCronGroup } from '@/lib/jobs'
 import { logError } from '@/lib/log'
 import { cronSecretMatches } from '@/lib/cron-auth'
 
+// The daily run processes every due item across all users; with the runner's
+// worker pool this stays well inside the limit, but the ceiling matters —
+// a truncated run would silently skip that day's date-keyed reminders.
+// 60s is the Hobby-plan ceiling; raise it (and re-add the ?group=fast cron
+// in vercel.json) when the project moves to Pro.
+export const maxDuration = 60
+
 // Vercel Cron calls this on the schedule in vercel.json. When CRON_SECRET is
 // set, Vercel sends it as `Authorization: Bearer <secret>`; anything else is
 // rejected. The runner uses the service role, so every job scopes itself to
