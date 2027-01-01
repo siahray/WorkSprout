@@ -163,20 +163,70 @@ async function dueItems(
   return due
 }
 
+// findDue stays sequential — each job issues one bounded query, and firing
+// them in parallel would only multiply simultaneous DB load. The per-item
+// work is what scales, so items run through a small worker pool instead.
+const ITEM_CONCURRENCY = 10
+
 export async function runScheduledJobs(
+  admin: SupabaseClient,
+  jobs: Job[] = JOBS,
+): Promise<RunSummary> {
+  const summary: RunSummary = { ran: 0, skipped: 0, failed: 0, queued: 0 }
+  const work = await dueItems(admin, jobs)
+
+  // Every item still claims its own automation_runs row before any side
+  // effect, so parallel workers can't double-run the same period — the claim
+  // is the same atomic insert/reclaim the sequential loop relied on.
+  let cursor = 0
+  const worker = async () => {
+    while (cursor < work.length) {
+      const { job, item } = work[cursor++]
+      const outcome = await runJobItem(admin, job, item)
+      if (outcome === 'ran') summary.ran += 1
+      else if (outcome === 'failed') summary.failed += 1
+      else summary.skipped += 1
+    }
+  }
+
+  await Promise.all(
+    Array.from({ length: Math.min(ITEM_CONCURRENCY, work.length) }, () => worker()),
+  )
+
+  logInfo('cron run completed', { ...summary, items: work.length })
+  return summary
+}
+
+// Queue mode: publish each due item to QStash and let /api/jobs/receive run
+// it under the same automation_runs claim. A publish failure falls back to
+// inline execution, so a QStash outage degrades to the old behavior instead
+// of skipping work — and an unclaimed item is always safe to re-enqueue.
+export async function dispatchScheduledJobs(
   admin: SupabaseClient,
   jobs: Job[] = JOBS,
 ): Promise<RunSummary> {
   const summary: RunSummary = { ran: 0, skipped: 0, failed: 0, queued: 0 }
 
   for (const { job, item } of await dueItems(admin, jobs)) {
+    const queued = await enqueueJob({
+      type: 'job.run',
+      jobKind: job.kind,
+      userId: item.userId,
+      periodKey: item.periodKey,
+      payload: item.payload,
+    })
+    if (queued) {
+      summary.queued += 1
+      continue
+    }
+
     const outcome = await runJobItem(admin, job, item)
     if (outcome === 'ran') summary.ran += 1
     else if (outcome === 'failed') summary.failed += 1
     else summary.skipped += 1
   }
 
-  logInfo('cron run completed', { ...summary })
+  logInfo('cron dispatch completed', { ...summary })
   return summary
 }
 
