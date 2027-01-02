@@ -16,6 +16,8 @@
     "@sentry/nextjs": "^11.28.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.117.2",
+    "@upstash/qstash": "^2.13.0",
+    "@upstash/redis": "^1.41.1",
     "docx": "^9.17.0",
     "next": "16.5.0",
     "pdf-lib": "^1.17.1",

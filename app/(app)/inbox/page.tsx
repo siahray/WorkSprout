@@ -7,6 +7,8 @@ import { EmptyState } from '@/components/ui/empty-state'
 import { ForwardingCard } from './forwarding-card'
 import { formatDateTime } from '@/lib/format'
 import { card, focus, meta } from '@/lib/ui'
+import { featureAllowed, resolvePlan } from '@/lib/plans'
+import { UpgradePrompt } from '@/components/upgrade-prompt'
 
 export const metadata: Metadata = {
   title: 'Inbox · WorkSprout',
@@ -26,6 +28,11 @@ export default async function InboxPage() {
   const { data: claimsData } = await supabase.auth.getClaims()
   if (!claimsData?.claims) redirect('/login')
   const userId = claimsData.claims.sub as string
+
+  const plan = await resolvePlan(supabase, userId)
+  if (!featureAllowed(plan, 'inbox')) {
+    return <UpgradePrompt feature="inbox" title="Inbox" plan={plan} />
+  }
 
   const [{ data: threadsData }, { data: profile }] = await Promise.all([
     supabase

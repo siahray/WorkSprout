@@ -15,6 +15,7 @@ import { isCurrency, normalizeCurrency } from '@/lib/currency'
 import { convertAmount, fxRate, homeCurrency } from '@/lib/fx'
 import { isFixedRateProject } from '@/lib/fixed-rate'
 import { fetchInvoiceSnapshot } from '@/lib/invoice'
+import { planLimitError, resolvePlan } from '@/lib/plans'
 import { renderInvoiceEmail } from '@/lib/invoice-email'
 import { buildInvoicePdf } from '@/lib/invoice-pdf'
 import { siteUrl } from '@/lib/site'
@@ -64,6 +65,13 @@ export async function createInvoice(_prev: FormState, formData: FormData): Promi
   const { data } = await supabase.auth.getClaims()
   const userId = data?.claims?.sub
   if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const plan = await resolvePlan(supabase, userId)
+  const { count: invoiceCount } = await supabase
+    .from('invoices')
+    .select('id', { count: 'exact', head: true })
+  const invoiceLimitError = planLimitError(plan, 'invoices', invoiceCount ?? 0)
+  if (invoiceLimitError) return { error: invoiceLimitError }
 
   const { data: client } = await supabase.from('clients').select('id, archived_at, currency, deleted_at').eq('id', clientId).is('deleted_at', null).maybeSingle()
   if (!client) return { error: 'That client could not be found.' }

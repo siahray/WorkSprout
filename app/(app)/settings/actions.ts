@@ -11,10 +11,12 @@ import { generateApiKey } from '@/lib/api-keys'
 import { parseWebhookEventFilter, validateWebhookUrl } from '@/lib/webhooks'
 import { encryptField } from '@/lib/field-crypto'
 import { checkBreachedPassword } from '@/lib/password-check'
+import { cacheDelete } from '@/lib/cache'
 import { isInvoiceCadence } from '@/lib/automations/cadence'
 import { parseAutomationPrefs } from '@/lib/automation-prefs'
 import { round2, type Tax } from '@/lib/tax'
 import { isEmail, isUuid, optionalText, text, type FormState } from '@/lib/validation'
+import { featureError, resolvePlan } from '@/lib/plans'
 import { isCurrency, normalizeCurrency } from '@/lib/currency'
 import { redenominateCurrency } from '@/lib/currency-migration'
 import { NOTIFICATION_GROUPS } from '@/lib/notifications'
@@ -121,6 +123,7 @@ export async function updateProfileDetails(_prev: FormState, formData: FormData)
   }
 
   revalidateSettings()
+  await cacheDelete(`currency:${userId}`)
   return { ok: 'Details saved.' }
 }
 
@@ -213,6 +216,9 @@ export async function createApiKey(
   const userId = data?.claims?.sub
   if (!userId) return { error: 'Your session expired — sign in again.' }
 
+  const gateError = featureError(await resolvePlan(supabase, userId), 'apiAccess')
+  if (gateError) return { error: gateError }
+
   // A modest ceiling keeps a stray loop from piling up live credentials.
   const { count, error: countError } = await supabase
     .from('api_keys')
@@ -302,6 +308,9 @@ export async function createWebhookEndpoint(
   const { data } = await supabase.auth.getClaims()
   const userId = data?.claims?.sub
   if (!userId) return { error: 'Your session expired — sign in again.' }
+
+  const gateError = featureError(await resolvePlan(supabase, userId), 'webhooks')
+  if (gateError) return { error: gateError }
 
   const { count, error: countError } = await supabase
     .from('webhook_endpoints')

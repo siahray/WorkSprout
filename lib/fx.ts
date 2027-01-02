@@ -14,6 +14,7 @@ import 'server-only'
 // response — which keeps the SSRF surface at zero.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { cachedJson } from '@/lib/cache'
 import { manilaToday, money } from '@/lib/format'
 import { logError } from '@/lib/log'
 import { createAdminClient, adminClientConfigured } from '@/lib/supabase/admin'
@@ -28,16 +29,20 @@ const FX_FALLBACK_API =
 const FETCH_TIMEOUT_MS = 6_000
 
 // The workspace's home currency — what dashboard/report totals are shown in.
+// Read on nearly every list page, and it only changes through the settings
+// form (which deletes this key), so a short shared cache is safe.
 export async function homeCurrency(
   supabase: SupabaseClient,
   userId: string,
 ): Promise<Currency> {
-  const { data } = await supabase
-    .from('profiles')
-    .select('currency')
-    .eq('id', userId)
-    .maybeSingle()
-  return normalizeCurrency(data?.currency)
+  return cachedJson(`currency:${userId}`, 300, async () => {
+    const { data } = await supabase
+      .from('profiles')
+      .select('currency')
+      .eq('id', userId)
+      .maybeSingle()
+    return normalizeCurrency(data?.currency)
+  })
 }
 
 // Today's cached rate for a pair, or null when we have never fetched it.

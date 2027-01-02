@@ -7,6 +7,7 @@ import { createClient } from '@/lib/supabase/server'
 import { normalizeProjectLinkUrl } from '@/lib/project-links'
 import { isUuid, money, optionalText, text, type FormState } from '@/lib/validation'
 import { parseInclusionsField } from '@/lib/service-rates'
+import { planLimitError, resolvePlan } from '@/lib/plans'
 
 const PROJECT_STATUSES = ['active', 'completed', 'on_hold', 'archived']
 
@@ -73,6 +74,16 @@ export async function createProject(_prev: FormState, formData: FormData): Promi
   const supabase = await createClient()
   const { data } = await supabase.auth.getClaims()
   if (!data?.claims) return { error: 'Your session expired — sign in again.' }
+
+  const plan = await resolvePlan(supabase, data.claims.sub)
+  const { count: activeCount } = await supabase
+    .from('projects')
+    .select('id', { count: 'exact', head: true })
+    .neq('status', 'archived')
+    .is('archived_at', null)
+    .is('deleted_at', null)
+  const limitError = planLimitError(plan, 'activeProjects', activeCount ?? 0)
+  if (limitError) return { error: limitError }
 
   // The pickers hide archived clients; re-check here so a stale form or a
   // hand-built request can't start new work under one. The read is RLS-scoped,
