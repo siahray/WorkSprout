@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import { createAdminClient, adminClientConfigured } from '@/lib/supabase/admin'
-import { runScheduledJobs } from '@/lib/jobs/runner'
+import { runScheduledJobs, dispatchScheduledJobs } from '@/lib/jobs/runner'
 import { jobsForCronGroup } from '@/lib/jobs'
+import { queueConfigured } from '@/lib/queue'
 import { logError } from '@/lib/log'
 import { cronSecretMatches } from '@/lib/cron-auth'
 
@@ -32,8 +33,16 @@ export async function GET(request: Request) {
     // ?group=fast runs only the sub-daily jobs (webhook delivery, call
     // reminders); the default entry runs everything as the daily backstop.
     const group = new URL(request.url).searchParams.get('group')
-    const summary = await runScheduledJobs(createAdminClient(), jobsForCronGroup(group))
-    return NextResponse.json({ ok: true, group: group ?? 'daily', ...summary })
+    const jobs = jobsForCronGroup(group)
+    const admin = createAdminClient()
+    // With QStash configured the cron only schedules: each due item is
+    // published to /api/jobs/receive and executed there under the same
+    // automation_runs claim, so the invocation stays short no matter how
+    // much work is due. Publish failures fall back to inline execution.
+    const summary = queueConfigured()
+      ? await dispatchScheduledJobs(admin, jobs)
+      : await runScheduledJobs(admin, jobs)
+    return NextResponse.json({ ok: true, group: group ?? 'daily', mode: queueConfigured() ? 'queue' : 'inline', ...summary })
   } catch (error) {
     logError('cron run crashed', { error })
     return NextResponse.json({ error: 'cron run failed' }, { status: 500 })
